@@ -10,6 +10,8 @@ from spakky.saga.eventflow import (
     render_json,
     render_text,
 )
+from spakky.saga.eventflow.cli import app
+from typer.testing import CliRunner
 
 _TRIP = """
 from spakky.domain.models.event import AbstractIntegrationEvent
@@ -138,7 +140,7 @@ def test_render_json_expect_rollbacks_per_on_event_handler(tmp_path: Path) -> No
     rollback = next(
         item for item in payload["rollbacks"] if item["name"] == "TripHandler.hold_seat"
     )
-    assert payload["schema_version"] == 3
+    assert payload["schema_version"] == 4
     assert len(payload["rollbacks"]) == 5
     assert rollback["steps"][0] == {
         "event": "TripRequested",
@@ -187,3 +189,51 @@ class PingHandler:
     assert "2 flows, " in html
     assert ">flow 1 of 2: Pinged</text>" in html
     assert ">flow 2 of 2: " in html
+
+
+def test_cycles_expect_loop_of_handlers_reported_once(tmp_path: Path) -> None:
+    """event가 handler를 거쳐 처음 event로 돌아오면 순환 하나로 보고한다."""
+    model = analyze(_trip(tmp_path))
+
+    assert [[node.name for node in cycle] for cycle in model.cycles()] == [
+        [
+            "TripHandler.again",
+            "TripHandler.hold_seat",
+            "TripHandler.hold_room",
+            "TripHandler.confirm",
+        ]
+    ]
+    assert [
+        issue.subject for issue in model.issues if issue.kind.value == "event_cycle"
+    ] == ["TripConfirmed -> TripRequested -> SeatHeld -> RoomHeld -> TripConfirmed"]
+
+
+def test_render_text_and_json_expect_cycle_with_emitting_lines(
+    tmp_path: Path,
+) -> None:
+    """순환마다 어느 handler가 어느 줄에서 다음 event를 내는지 나온다."""
+    model = analyze(_trip(tmp_path))
+    lines = render_text(model).splitlines()
+
+    start = lines.index("== cycles ==")
+    assert lines[start + 1] == (
+        "TripConfirmed -> TripRequested -> SeatHeld -> RoomHeld -> TripConfirmed"
+    )
+    assert lines[start + 2] == (
+        "  (shared)  TripHandler.again receives TripConfirmed, "
+        "emits TripRequested at trip.py:45"
+    )
+    payload = json.loads(render_json(model))
+    assert [step["name"] for step in payload["cycles"][0]] == [
+        "TripHandler.again",
+        "TripHandler.hold_seat",
+        "TripHandler.hold_room",
+        "TripHandler.confirm",
+    ]
+
+
+def test_cli_strict_with_cycle_expect_exit_one(tmp_path: Path) -> None:
+    """--strict는 순환이 있으면 exit 1로 끝난다."""
+    result = CliRunner().invoke(app, ["analyze", str(_trip(tmp_path)), "--strict"])
+
+    assert result.exit_code == 1

@@ -20,6 +20,7 @@ app = typer.Typer(add_completion=False, no_args_is_help=True)
 
 _EXIT_ISSUES = 1
 _EXIT_USAGE = 2
+_STRICT_FAILURES = (FlowIssueKind.UNRESOLVED_EMISSION, FlowIssueKind.EVENT_CYCLE)
 
 
 class OutputFormat(StrEnum):
@@ -40,9 +41,7 @@ _RENDERERS = {
 
 
 def _unresolved(model: EventFlowModel) -> int:
-    return sum(
-        1 for issue in model.issues if issue.kind is FlowIssueKind.UNRESOLVED_EMISSION
-    )
+    return sum(1 for issue in model.issues if issue.kind in _STRICT_FAILURES)
 
 
 @app.command(name="analyze")
@@ -65,7 +64,9 @@ def analyze_command(
     ] = None,
     strict: Annotated[
         bool,
-        typer.Option(help="Exit 1 when a publish call's event type cannot be read."),
+        typer.Option(
+            help="Exit 1 on an unreadable publish call or on events that loop."
+        ),
     ] = False,
 ) -> None:
     """Find which handler receives which event and which events it emits."""

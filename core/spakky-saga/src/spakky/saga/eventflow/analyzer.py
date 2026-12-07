@@ -206,6 +206,15 @@ class _Analysis:
             FlowIssue(kind=FlowIssueKind.NO_FAULT_HANDLER, subject=event)
             for event in sorted(received - undone)
         ]
+        found += [
+            FlowIssue(
+                kind=FlowIssueKind.EVENT_CYCLE,
+                subject=" -> ".join(str(node.event) for node in (*cycle, cycle[0])),
+            )
+            for cycle in EventFlowModel(
+                events=(), nodes=tuple(nodes), issues=()
+            ).cycles()
+        ]
         return tuple(found)
 
 

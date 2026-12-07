@@ -19,6 +19,7 @@ _ISSUE_LABELS = {
     FlowIssueKind.UNRESOLVED_EMISSION: "publish call with an unreadable event type",
     FlowIssueKind.NO_SUBSCRIBER: "emitted event without a handler",
     FlowIssueKind.NO_FAULT_HANDLER: "received event without an @on_fault handler",
+    FlowIssueKind.EVENT_CYCLE: "events that lead back to themselves",
 }
 
 
@@ -61,6 +62,16 @@ def render_text(model: EventFlowModel) -> str:
             continue
         lines.append(f"{node.service}  {node.name} fails on {node.event}")
         lines += [f"  {line}" for line in _rollback_lines(model, node)]
+    lines.append("")
+    lines.append("== cycles ==")
+    for cycle in model.cycles():
+        lines.append(" -> ".join(str(node.event) for node in (*cycle, cycle[0])))
+        for node, following in zip(cycle, (*cycle[1:], cycle[0])):
+            where = next(e.source for e in node.emissions if e.event == following.event)
+            lines.append(
+                f"  {node.service}  {node.name} receives {node.event}, "
+                f"emits {following.event} at {where}"
+            )
     lines.append("")
     lines.append("== issues ==")
     for issue in model.issues:

@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from enum import StrEnum
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 
 class EventKind(StrEnum):
@@ -37,6 +37,8 @@ class FlowIssueKind(StrEnum):
     """An emitted event no handler in the analyzed code receives."""
     NO_FAULT_HANDLER = "no_fault_handler"
     """An event with a receiver but no `@on_fault` handler for its failure."""
+    EVENT_CYCLE = "event_cycle"
+    """Handlers whose events lead back to the first one, so the flow never ends."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -113,7 +115,7 @@ class FlowIssue:
 
     kind: FlowIssueKind
     subject: str
-    """Event name, or `path:line` for an unresolved emission."""
+    """Event name, `path:line` for an unresolved emission, or `A -> B -> A` for a cycle."""
 
     def to_dict(self) -> dict[str, object]:
         """Return the JSON form of this issue."""
@@ -155,6 +157,18 @@ class EventFlowModel:
             "events": [event.to_dict() for event in self.events],
             "nodes": [node.to_dict() for node in self.nodes],
             "issues": [issue.to_dict() for issue in self.issues],
+            "cycles": [
+                [
+                    {
+                        "service": node.service,
+                        "name": node.name,
+                        "receives": node.event,
+                        "source": node.source,
+                    }
+                    for node in cycle
+                ]
+                for cycle in self.cycles()
+            ],
             "rollbacks": [
                 {
                     "service": node.service,
@@ -166,6 +180,28 @@ class EventFlowModel:
                 if node.kind is FlowNodeKind.ON_EVENT
             ],
         }
+
+    def cycles(self) -> tuple[tuple[FlowNode, ...], ...]:
+        """Return every loop of `@on_event` handlers, each starting at its first node.
+
+        A loop is a run of handlers in which each one emits the event the next
+        one receives and the last one emits the event the first one receives.
+        """
+        handlers = [node for node in self.nodes if node.kind is FlowNodeKind.ON_EVENT]
+        found: list[tuple[FlowNode, ...]] = []
+
+        def walk(path: tuple[int, ...]) -> None:
+            for index, following in enumerate(handlers):
+                if following.event not in handlers[path[-1]].emits:
+                    continue
+                if index == path[0]:
+                    found.append(tuple(handlers[step] for step in path))
+                elif index > path[0] and index not in path:
+                    walk((*path, index))
+
+        for start in range(len(handlers)):
+            walk((start,))
+        return tuple(found)
 
     def rollback(self, failing: FlowNode) -> tuple[RollbackStep, ...]:
         """Return what is undone, in order, when `failing` cannot handle its event.
