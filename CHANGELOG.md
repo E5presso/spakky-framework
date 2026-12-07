@@ -1,3 +1,13 @@
+## v14.0.0 (2026-12-07)
+
+### BREAKING CHANGE
+
+- spakky-saga의 오케스트레이터 API가 없어졌습니다. 흐름을 @on_event와 @on_fault 핸들러로 다시 써야 합니다.
+
+### Feat
+
+- **saga**: 오케스트레이터를 지우고 Fault와 @on_fault로 되돌리며 분석기와 VS Code 확장을 넣습니다 (#590)
+
 ## v13.3.0 (2026-11-27)
 
 ### Feat

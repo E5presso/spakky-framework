@@ -1,15 +1,15 @@
 [project]
 name = "spakky-saga"
-version = "13.3.0"
+version = "14.0.0"
 description = "Choreography sagas for Spakky Framework: event faults and the handlers that undo"
 readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "MIT" }
 authors = [{ name = "Spakky", email = "sejong418@icloud.com" }]
 dependencies = [
-  "spakky>=13.3.0",
-  "spakky-domain>=13.3.0",
-  "spakky-event>=13.3.0",
+  "spakky>=14.0.0",
+  "spakky-domain>=14.0.0",
+  "spakky-event>=14.0.0",
   "pydantic>=2.12.5",
 ]
 
