@@ -68,7 +68,7 @@ class QuotaHandler:
 
 `Fault`에는 원래 이벤트(`event`), 포기한 구독자(`subscriber`), 실패한 핸들러와 오류(`failures`, 한 줄 요약은 `error`), 시도 횟수(`attempts`), 마지막 시도 시각(`failed_at`)이 들어 있습니다.
 
-`@on_fault` 메서드는 `@on_event` 메서드와 같은 `@EventHandler` 클래스에 두고, 구독자 이름, 재시도 정책, `@idempotent`, `@transactional`을 똑같이 씁니다. `@idempotent`는 통합 이벤트 소비자가 부른 핸들러에서만 동작합니다. mediator가 프로세스 안에서 부르는 도메인 이벤트 핸들러에는 `EventDeliveryContext`가 없어서, 이 제약은 `@on_event`와 `@on_fault`에 똑같이 적용됩니다.
+`@on_fault` 메서드는 `@on_event` 메서드와 같은 `@EventHandler` 클래스에 두고, 구독자 이름, 재시도 정책, `@idempotent`, `@transactional`을 똑같이 씁니다. `@idempotent`는 통합 이벤트 소비자가 부른 핸들러와 `spakky-mediator`가 프로세스 안에서 부르는 도메인 이벤트 핸들러에서 모두 동작합니다(mediator의 post-processor가 핸들러 호출마다 `EventDeliveryContext`를 잡습니다). `@on_event`와 `@on_fault`에 똑같이 적용됩니다.
 
 ### 2. `Fault[E]`는 이벤트 타입마다 하나씩 있는 실제 이벤트 클래스다
 

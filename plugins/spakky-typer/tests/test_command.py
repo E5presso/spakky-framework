@@ -29,7 +29,11 @@ from typer.testing import CliRunner, Result
 
 import spakky.plugins.typer
 from spakky.plugins.typer.post_processor import _with_auth_token_option
-from spakky.plugins.typer.stereotypes.cli_controller import CliController, command
+from spakky.plugins.typer.stereotypes.cli_controller import (
+    CliController,
+    cli_controller,
+    command,
+)
 
 
 @CliController("auth-boundary")
@@ -441,3 +445,17 @@ def test_existing_auth_token_option_is_preserved_and_used_for_seeding(
     assert result.exit_code == 0
     assert result.output == "cli-user:existing-token\n"
     assert _AUTH_CREDENTIALS[0].material == "existing-token"
+
+
+def test_cli_controller_shorthand_expect_group_named_after_class() -> None:
+    """괄호 없는 @cli_controller가 클래스 이름에서 command group 이름을 만든다."""
+
+    @cli_controller
+    class UserAccountController:
+        @command("list")
+        def list_command(self) -> None: ...
+
+    declared = CliController.get(UserAccountController)
+
+    assert declared.type_ is UserAccountController
+    assert declared.group_name == "user-account-controller"

@@ -10,7 +10,7 @@ from typing import Any
 from collections.abc import Awaitable, Callable
 
 from spakky.core.common.annotation import FunctionAnnotation
-from spakky.core.pod.annotations.pod import Pod
+from spakky.core.pod.annotations.pod import Pod, PodType
 from spakky.domain.models.event import AbstractEvent
 
 from spakky.event.retry import RetryPolicy
@@ -130,7 +130,8 @@ class EventHandler(Pod):
     Each subscriber reads an integration event stream on its own: it has its
     own consume position, retries and dead-letter destination. None keeps the
     handlers on the unnamed subscriber of the consumer. Domain events are
-    dispatched in process and ignore this value.
+    dispatched in process to every handler regardless of this value; it only
+    becomes the subscriber part of their idempotency key.
     """
 
     retry: RetryPolicy | None = field(kw_only=True, default=None)
@@ -171,3 +172,15 @@ class EventHandler(Pod):
                 )
             )
         return declared
+
+
+def event_handler[T: PodType](obj: T) -> T:
+    """Decorator form of `EventHandler()`.
+
+    Args:
+        obj: Class to register with the default settings.
+
+    Returns:
+        The same object registered as an `EventHandler` Pod.
+    """
+    return EventHandler()(obj)

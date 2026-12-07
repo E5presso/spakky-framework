@@ -23,6 +23,7 @@ from spakky.task.stereotype.task_handler import (
     _task_auth_requirement_from_annotation,
     collect_task_auth_metadata,
     task,
+    task_handler,
 )
 
 
@@ -371,3 +372,17 @@ def test_non_string_auth_requirement_fields_are_stringified() -> None:
     assert metadata.resource == "1"
     assert metadata.action == "2"
     assert metadata.tenant == "3"
+
+
+def test_task_handler_shorthand_expect_class_registered_as_default_task_handler() -> (
+    None
+):
+    """괄호 없는 @task_handler이 인자 없는 @TaskHandler()와 같은 Pod으로 클래스를 등록한다."""
+
+    @task_handler
+    class Sample: ...
+
+    declared = TaskHandler.get(Sample)
+
+    assert declared.type_ is Sample
+    assert declared.scope is Pod.Scope.SINGLETON

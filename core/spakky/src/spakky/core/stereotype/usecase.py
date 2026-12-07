@@ -6,7 +6,7 @@ that implement application-specific business rules.
 
 from dataclasses import dataclass
 
-from spakky.core.pod.annotations.pod import Pod
+from spakky.core.pod.annotations.pod import Pod, PodType
 
 
 @dataclass(eq=False)
@@ -18,3 +18,15 @@ class UseCase(Pod):
     """
 
     ...
+
+
+def use_case[T: PodType](obj: T) -> T:
+    """Decorator form of `UseCase()`.
+
+    Args:
+        obj: Class to register with the default settings.
+
+    Returns:
+        The same object registered as a `UseCase` Pod.
+    """
+    return UseCase()(obj)

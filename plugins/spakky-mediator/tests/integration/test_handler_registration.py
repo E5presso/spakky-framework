@@ -7,6 +7,10 @@ appropriate domain event consumers when the application starts.
 from spakky.core.application.application import SpakkyApplication
 
 from spakky.plugins.mediator.mediator import AsyncEventMediator, EventMediator
+from spakky.plugins.mediator.post_processor import (
+    AsyncDomainEventDelivery,
+    DomainEventDelivery,
+)
 from tests.integration.apps.models.order import Order
 
 
@@ -20,7 +24,11 @@ def test_sync_handler_registered_on_app_start(
     assert len(handlers) >= 1
 
     # Verify handler names contain our test handler
-    handler_names = [h.callback.__qualname__ for h in handlers]
+    handler_names = [
+        h.callback.handler
+        for h in handlers
+        if isinstance(h.callback, DomainEventDelivery)
+    ]
     assert any("SyncOrderEventHandler" in name for name in handler_names)
 
 
@@ -35,7 +43,11 @@ def test_async_handler_registered_on_app_start(
         len(handlers) >= 3
     )  # AsyncOrderEventHandler, SecondAsyncOrderEventHandler, FailingOrderEventHandler
 
-    handler_names = [h.callback.__qualname__ for h in handlers]
+    handler_names = [
+        h.callback.handler
+        for h in handlers
+        if isinstance(h.callback, AsyncDomainEventDelivery)
+    ]
     assert any("AsyncOrderEventHandler" in name for name in handler_names)
     assert any("SecondAsyncOrderEventHandler" in name for name in handler_names)
 
@@ -51,9 +63,21 @@ def test_multiple_event_types_registered_for_same_handler(
     cancelled_handlers = async_mediator._handlers.get(Order.Cancelled, [])
 
     # Check each event type has appropriate handlers
-    created_handler_names = [h.callback.__qualname__ for h in created_handlers]
-    item_added_handler_names = [h.callback.__qualname__ for h in item_added_handlers]
-    cancelled_handler_names = [h.callback.__qualname__ for h in cancelled_handlers]
+    created_handler_names = [
+        h.callback.handler
+        for h in created_handlers
+        if isinstance(h.callback, AsyncDomainEventDelivery)
+    ]
+    item_added_handler_names = [
+        h.callback.handler
+        for h in item_added_handlers
+        if isinstance(h.callback, AsyncDomainEventDelivery)
+    ]
+    cancelled_handler_names = [
+        h.callback.handler
+        for h in cancelled_handlers
+        if isinstance(h.callback, AsyncDomainEventDelivery)
+    ]
 
     assert any(
         "AsyncOrderEventHandler.on_order_created" in name
@@ -77,7 +101,11 @@ def test_sync_and_async_handlers_registered_separately(
     """Sync 핸들러는 sync mediator에, async 핸들러는 async mediator에 등록됨을 검증한다."""
     # Then - Sync mediator should have sync handlers only
     sync_handlers = sync_mediator._handlers.get(Order.Created, [])
-    sync_handler_names = [h.callback.__qualname__ for h in sync_handlers]
+    sync_handler_names = [
+        h.callback.handler
+        for h in sync_handlers
+        if isinstance(h.callback, DomainEventDelivery)
+    ]
 
     # SyncOrderEventHandler should be in sync mediator
     assert any("SyncOrderEventHandler" in name for name in sync_handler_names)
@@ -87,7 +115,11 @@ def test_sync_and_async_handlers_registered_separately(
 
     # Then - Async mediator should have async handlers only
     async_handlers = async_mediator._handlers.get(Order.Created, [])
-    async_handler_names = [h.callback.__qualname__ for h in async_handlers]
+    async_handler_names = [
+        h.callback.handler
+        for h in async_handlers
+        if isinstance(h.callback, AsyncDomainEventDelivery)
+    ]
 
     # AsyncOrderEventHandler should be in async mediator
     assert any("AsyncOrderEventHandler" in name for name in async_handler_names)

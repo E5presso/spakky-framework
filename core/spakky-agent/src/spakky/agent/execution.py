@@ -339,3 +339,15 @@ class Agent(Pod):
 
     def _is_none_annotation(self, annotation: object) -> bool:
         return annotation is None or annotation is NoneType
+
+
+def agent[T: PodType](obj: T) -> T:
+    """Decorator form of `Agent()`.
+
+    Args:
+        obj: Class to register with the default settings.
+
+    Returns:
+        The same object registered as an `Agent` Pod.
+    """
+    return Agent()(obj)

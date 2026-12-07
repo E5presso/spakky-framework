@@ -18,3 +18,15 @@ class Primary(ClassAnnotation):
     """
 
     ...
+
+
+def primary[T: object](obj: type[T]) -> type[T]:
+    """Decorator form of `Primary()`.
+
+    Args:
+        obj: Class to mark with the default settings.
+
+    Returns:
+        The same class carrying the `Primary` annotation.
+    """
+    return Primary()(obj)

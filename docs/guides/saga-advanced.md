@@ -80,9 +80,8 @@ async def release(self, fault: Fault[QuotaReserved]) -> None:
 ### `@idempotent`가 걸러 주지 않는 경우
 
 - `QuotaReserved`를 구독자 둘(`storage`, `search-index`)이 받고 둘 다 포기하면 `Fault[QuotaReserved]`가 두 개 나가고, 구독자 이름이 달라서 `event_id`도 다릅니다. `QuotaHandler.release`가 두 번 실행됩니다.
-- `@idempotent`는 통합 이벤트 소비자(Kafka, RabbitMQ, 메모리 구현체)가 부른 핸들러에서만 동작합니다. mediator가 부르는 도메인 이벤트의 Fault 핸들러에 붙이면 `EventDeliveryContextUnavailableError`가 납니다.
 
-두 경우 모두 되돌리는 유스케이스가 같은 커맨드를 두 번 받아도 결과가 같아야 합니다. `ReleaseQuotaUseCase`는 이미 해제된 예약을 그대로 두고, `RejectDocumentUseCase`는 이미 `REJECTED`인 문서를 그대로 둡니다.
+이 경우 되돌리는 유스케이스가 같은 커맨드를 두 번 받아도 결과가 같아야 합니다. `ReleaseQuotaUseCase`는 이미 해제된 예약을 그대로 두고, `RejectDocumentUseCase`는 이미 `REJECTED`인 문서를 그대로 둡니다.
 
 ## 여러 구독자와 순서
 

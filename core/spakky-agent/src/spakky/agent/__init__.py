@@ -170,6 +170,7 @@ from spakky.agent.execution import (
     AgentExecutionSpec,
     AgentTeammate,
     RecoveryStrategy,
+    agent,
     StreamingExposureMode,
 )
 from spakky.agent.hooks import (
@@ -342,6 +343,7 @@ __all__ = [
     "AbstractSpakkyAgentError",
     "AbstractAgentModelError",
     "Agent",
+    "agent",
     "AgentContext",
     "AgentApprovalBoundaryKind",
     "AgentApprovalDecisionOutcome",

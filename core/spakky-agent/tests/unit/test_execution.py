@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from spakky.core.pod.annotations.pod import Pod
 
 
+from spakky.agent import agent as agent_shorthand
 from spakky.agent import (
     Agent,
     AgentCompactionPolicy,
@@ -667,3 +668,17 @@ def test_agent_expect_consumes_full_declarative_spec_at_definition() -> None:
     )
     assert agent.spec.compaction is not None
     assert agent.spec.compaction.strategies == (provider_managed,)
+
+
+def test_agent_shorthand_expect_class_registered_with_default_spec() -> None:
+    """괄호 없는 @agent가 인자 없는 @Agent()와 같은 기본 실행 명세로 등록한다."""
+
+    @agent_shorthand
+    class DirectResultAgent:
+        def execute(self, command: str) -> str:
+            return command
+
+    declared = Agent.get(DirectResultAgent)
+
+    assert declared.type_ is DirectResultAgent
+    assert declared.spec == AgentExecutionSpec()

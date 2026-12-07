@@ -31,3 +31,15 @@ class Lazy(ClassAnnotation):
     """
 
     ...
+
+
+def lazy[T: object](obj: type[T]) -> type[T]:
+    """Decorator form of `Lazy()`.
+
+    Args:
+        obj: Class to mark with the default settings.
+
+    Returns:
+        The same class carrying the `Lazy` annotation.
+    """
+    return Lazy()(obj)

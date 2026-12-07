@@ -61,6 +61,8 @@ The role-specific consumer contracts are defined in `spakky.event.event_consumer
 
 When a plugin registers `IDeliveryListener` / `IAsyncDeliveryListener` (for example `spakky-saga`), `dispatch` tells it whether every handler completed or which ones failed. With `spakky-saga` loaded, a failed domain event handler therefore produces `Fault[Event]`, delivered in-process to `@on_fault` handlers. A listener exception leaves `dispatch`. `EventDeferredError` is re-raised without notifying the listener.
 
+Each registered handler is called as an identified delivery: the post-processor sets `EventDeliveryContext` (subscriber key of the handler class, handler name, `event_id`, attempt 1) around the call. A domain event handler declared with `@Transactional()` and `@Idempotent()` therefore skips an event it has already processed, the same way an integration event handler does. In-process dispatch is not redelivered, so this does not retry a failed handler.
+
 An application declaring a handler without the matching synchronous/asynchronous provider fails startup with `EventHandlerProviderUnavailableError`. Publishing a domain event without a dispatcher raises `DomainEventDispatcherUnavailableError`; it never silently drops the event.
 
 ## Migration

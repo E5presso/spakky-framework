@@ -11,7 +11,7 @@ pip install spakky-task
 
 ## 주요 기능
 
-- **`@TaskHandler` stereotype**: 클래스를 task handler pod로 표시합니다.
+- **`@TaskHandler` stereotype**: 클래스를 task handler pod로 표시합니다. 괄호 없는 형태는 `@task_handler`입니다.
 - **`@task` decorator**: 메서드를 on-demand dispatch 가능한 task로 표시합니다.
 - **`@schedule` decorator**: 메서드를 주기 실행 대상(interval, daily, crontab)으로 표시합니다.
 - **`Crontab` value object**: `Weekday`/`Month` enum을 사용하는 Python-native cron 명세

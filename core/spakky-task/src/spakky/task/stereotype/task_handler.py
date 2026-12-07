@@ -11,7 +11,7 @@ from collections.abc import Callable
 
 from spakky.core.common.constants import ANNOTATION_METADATA
 from spakky.core.common.annotation import FunctionAnnotation
-from spakky.core.pod.annotations.pod import Pod
+from spakky.core.pod.annotations.pod import Pod, PodType
 
 
 type TaskAuthRequirementRef = str
@@ -242,3 +242,15 @@ def _dedupe_requirements(
         seen.add(requirement)
         ordered.append(requirement)
     return tuple(ordered)
+
+
+def task_handler[T: PodType](obj: T) -> T:
+    """Decorator form of `TaskHandler()`.
+
+    Args:
+        obj: Class to register with the default settings.
+
+    Returns:
+        The same object registered as a `TaskHandler` Pod.
+    """
+    return TaskHandler()(obj)

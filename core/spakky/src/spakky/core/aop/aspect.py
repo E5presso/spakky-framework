@@ -126,3 +126,27 @@ class AsyncAspect(Pod):
             After: self.target.after_async,
             Around: self.target.around_async,
         }
+
+
+def aspect[T: PodType](obj: T) -> T:
+    """Decorator form of `Aspect()`.
+
+    Args:
+        obj: Class to register with the default settings.
+
+    Returns:
+        The same object registered as an `Aspect` Pod.
+    """
+    return Aspect()(obj)
+
+
+def async_aspect[T: PodType](obj: T) -> T:
+    """Decorator form of `AsyncAspect()`.
+
+    Args:
+        obj: Class to register with the default settings.
+
+    Returns:
+        The same object registered as an `AsyncAspect` Pod.
+    """
+    return AsyncAspect()(obj)

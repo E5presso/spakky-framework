@@ -344,6 +344,7 @@ class BillingHandler:
 - `@Transactional()`과 함께 선언합니다. 처리 기록은 처리기의 트랜잭션 안에서 본문보다 먼저 쓰이므로, 본문이 실패해 롤백되면 기록도 사라지고 다음 시도에서 다시 실행됩니다.
 - 저장소는 `IProcessedEventStore`(비동기는 `IAsyncProcessedEventStore`)입니다. `spakky-sqlalchemy[event]`가 `spakky_event_inbox` 테이블 구현을 제공합니다. 저장소가 없으면 처리기 호출이 `ProcessedEventStoreUnavailableError`로 실패합니다.
 - 처리기 이름의 기본값은 `<클래스>.<메서드>`입니다. 이름이 바뀌면 키도 달라지므로, 이름을 고정하려면 `@on_event(OrderPlaced, name="billing-charge")`처럼 지정합니다.
+- 도메인 이벤트 처리기에도 같은 선언을 씁니다. `spakky-mediator`가 처리기를 부를 때 구독자(선언이 없으면 빈 값), 처리기 이름, `event_id`를 채우므로, 같은 도메인 이벤트가 다시 전달되면 본문을 건너뜁니다. 도메인 이벤트는 프로세스 안에서 한 번 전달되고 재전달되지 않으므로, 실패한 처리기를 다시 실행해 주지는 않습니다.
 - 오래된 기록은 `purge(older_than)`으로 지웁니다. 보존 기간은 브로커가 같은 메시지를 다시 전달할 수 있는 기간보다 길어야 합니다.
 
 ### 브로커 없이 실행하기 (메모리 구현체)

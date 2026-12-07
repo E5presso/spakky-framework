@@ -6,7 +6,7 @@ configuration and factory method Pods.
 
 from dataclasses import dataclass
 
-from spakky.core.pod.annotations.pod import Pod
+from spakky.core.pod.annotations.pod import Pod, PodType
 
 
 @dataclass(eq=False)
@@ -18,3 +18,15 @@ class Configuration(Pod):
     """
 
     ...
+
+
+def configuration[T: PodType](obj: T) -> T:
+    """Decorator form of `Configuration()`.
+
+    Args:
+        obj: Class to register with the default settings.
+
+    Returns:
+        The same object registered as a `Configuration` Pod.
+    """
+    return Configuration()(obj)
