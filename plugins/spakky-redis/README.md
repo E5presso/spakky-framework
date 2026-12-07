@@ -94,6 +94,14 @@ class AnswerService:
 
 값은 pickle로 직렬화되어 `SPAKKY_REDIS__KEY_PREFIX` 아래에 저장됩니다. `clear()`와 `clear_async()`는 해당 prefix 아래의 키만 삭제합니다. Redis 실패, 예상하지 못한 응답 타입, 직렬화 실패는 cache miss로 취급하지 않고 Spakky 캐시 에러로 발생합니다.
 
+| 에러 | 발생 조건 |
+|------|-----------|
+| `RedisCacheOperationError` | Redis 명령이 실패했거나 응답 타입이 예상과 다름 |
+| `RedisCacheSerializationError` | 값을 pickle로 직렬화하거나 역직렬화하지 못함 |
+| `RedisCacheLockTimeoutError` | `get_or_set()`이 miss population lock을 제때 얻지 못함 |
+
+세 에러는 모두 `AbstractSpakkyRedisError`를 상속하고, `AbstractSpakkyRedisError`는 `spakky-cache`의 `AbstractSpakkyCacheError`를 상속합니다.
+
 `set_with_tags()` / `evict_tags()`는 Redis set 기반 tag index로 그룹 무효화를 처리합니다. `get_or_set()`은 Redis lock으로 동일 key miss population을 직렬화합니다. `write_through()`는 origin writer 성공 후 cache를 갱신하고, `write_behind()`는 cache 갱신 후 origin writer를 호출합니다. `metrics()`는 hit/miss/write/delete/clear/tag eviction/stampede wait counter를 반환하며, actuator가 로드되면 `RedisCacheHealthProbe`와 `RedisCacheMetricsInfoContributor`가 등록됩니다.
 
 ## 개발 검증

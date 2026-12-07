@@ -53,6 +53,24 @@ profiles.load_profile("42")
 
 `@cacheable()`은 메서드를 호출하기 전에 캐시를 읽고, miss이면 실행 결과를 저장합니다. `@cache_evict()`는 어노테이션이 붙은 메서드가 성공한 뒤에만 일치하는 항목을 삭제합니다. 백엔드 실패는 Spakky 캐시 에러로 전파되며, 조용히 miss로 바뀌지 않습니다.
 
+`@cache_evict()`는 `key`를 지정한 경우에만 그 키의 항목을 삭제합니다. 기본 키는 `@cacheable()`에만 적용되므로, `key` 없이 쓴 `@cache_evict()`는 `tags`만 처리합니다.
+
+### 비동기 사용
+
+`async def` 메서드에도 같은 어노테이션을 붙입니다. `AsyncCacheAspect`가 backend의 `get_async`, `set_async`, `delete_async` 경로를 사용합니다.
+
+```python
+from spakky.cache import cacheable
+from spakky.core.stereotype.usecase import UseCase
+
+
+@UseCase()
+class AnswerService:
+    @cacheable(key="answer:{0}")
+    async def load_answer(self, question_id: str) -> int:
+        return 42
+```
+
 ## 코어 계약
 
 `ICache[T]`는 `get`, `set`, `delete`, `clear`의 동기/비동기 경로를 모두 제공합니다. 키가 없으면 `CacheMiss`를 반환하며, 이는 프레임워크 에러가 아닙니다. 저장된 값이 있으면 `CacheHit[T]`를 반환합니다. Core package는 실제 저장소 backend를 직접 제공하지 않으며, 운영 backend는 `spakky-redis` 같은 backend plugin이 제공합니다.
@@ -67,8 +85,8 @@ profiles.load_profile("42")
 
 ## 운영 기능
 
-`@cacheable(tags=(...))`와 `@cache_evict(tags=(...))`는 backend가 `ITaggedCache`를 구현할 때 tag 기반 저장/무효화를 수행합니다. `RedisCache`는 tag index를 Redis set으로 유지하고 `evict_tags()` / `evict_tags_async()`를 제공합니다.
+`@cacheable(tags=(...))`와 `@cache_evict(tags=(...))`는 backend가 `ITaggedCache`를 구현할 때 tag 기반 저장/무효화를 수행합니다. `RedisCache`는 tag index를 Redis set으로 유지하고 `evict_tags()` / `evict_tags_async()`를 제공합니다. `@cache_evict(tags=...)`는 backend가 `ITaggedCache`를 구현하지 않으면 `CacheBackendCapabilityError`를 발생시킵니다. `@cacheable(tags=...)`는 backend가 `IStampedeProtectedCache`와 `ITaggedCache` 중 어느 것도 구현하지 않으면 같은 에러를 발생시킵니다.
 
-`RedisCache.get_or_set()`과 `get_or_set_async()`는 Redis lock으로 miss population을 직렬화하여 동일 key에 대한 cache stampede를 줄입니다. `metrics()`는 hit, miss, write, delete, clear, tag eviction, stampede wait counter를 반환하며, `spakky-actuator`가 함께 로드되면 Redis health와 metrics info contributor가 등록됩니다.
+`RedisCache.get_or_set()`과 `get_or_set_async()`는 Redis lock으로 miss population을 직렬화하여 동일 key에 대한 cache stampede를 줄입니다. backend가 `IStampedeProtectedCache`를 구현하면 `@cacheable()`은 `get`/`set` 대신 이 `get_or_set()` 경로를 호출합니다. lock을 제때 얻지 못하면 `RedisCacheLockTimeoutError`가 발생합니다. `metrics()`는 hit, miss, write, delete, clear, tag eviction, stampede wait counter를 반환하며, `spakky-actuator`가 함께 로드되면 Redis health와 metrics info contributor가 등록됩니다.
 
 `write_through()` / `write_through_async()`는 origin writer가 성공한 뒤 cache를 갱신합니다. `write_behind()` / `write_behind_async()`는 cache를 먼저 갱신한 뒤 origin writer를 호출합니다.

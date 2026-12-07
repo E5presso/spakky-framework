@@ -89,7 +89,9 @@ class ProfileService:
 
 기본 키는 메서드 모듈, 정규화된 이름, 위치 인자, 정렬된 키워드 인자에서 파생됩니다. 명시적 `key` 값은 메서드 호출 인자에 대해 평가되는 Python format 문자열입니다. 키 포맷이 유효하지 않으면 `CacheKeyGenerationError`가 발생합니다. 백엔드 실패는 삼키지 않고 캐시 에러로 전파합니다.
 
-`@cache_evict()`은 어노테이션이 붙은 메서드가 성공한 뒤에만 일치하는 항목을 삭제합니다. 실패한 메서드 호출은 기존 항목을 건드리지 않으므로, refresh 실패가 마지막으로 알려진 캐시 값을 지우지 않습니다.
+`@cache_evict()`은 어노테이션이 붙은 메서드가 성공한 뒤에만 일치하는 항목을 삭제합니다. 실패한 메서드 호출은 기존 항목을 건드리지 않으므로, refresh 실패가 마지막으로 알려진 캐시 값을 지우지 않습니다. `@cache_evict()`는 `key`를 지정한 경우에만 그 키의 항목을 삭제합니다. 기본 키는 `@cacheable()`에만 적용되므로, `key` 없이 쓴 `@cache_evict()`는 `tags`만 처리합니다.
+
+`@cacheable(tags=(...))`와 `@cache_evict(tags=(...))`는 tag로 항목을 묶어 저장하고 무효화합니다. `@cache_evict(tags=...)`는 backend가 `ITaggedCache`를 구현하지 않으면 `CacheBackendCapabilityError`를 발생시킵니다. `@cacheable(tags=...)`는 backend가 `IStampedeProtectedCache`와 `ITaggedCache` 중 어느 것도 구현하지 않으면 같은 에러를 발생시킵니다.
 
 ## 비동기 사용
 
