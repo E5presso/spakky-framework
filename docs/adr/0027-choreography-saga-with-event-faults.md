@@ -154,7 +154,7 @@ Fault를 브로커로 보내는 데 실패하면 예외가 `deliver()` 밖으로
 - 서비스 사이에서 되돌리는 순서는 보장되지 않습니다. Fault는 한 단계씩 올라가지만, 한 Fault를 받는 구독자가 여럿이면 그들 사이의 순서는 없습니다. 같은 Fault를 두 구독자가 처리하면 원인의 Fault도 두 번 나갑니다(id가 같아서 `@idempotent`로 걸러집니다). 한 이벤트를 구독자 둘이 각각 포기한 경우는 다릅니다. Fault의 id에 구독자 이름이 들어가므로 id가 다른 Fault 두 개가 나가고, 되돌리는 핸들러가 두 번 실행됩니다. 되돌리는 핸들러는 같은 대상을 두 번 되돌려도 결과가 같게 써야 합니다.
 - 원인 헤더에는 원인 이벤트의 본문이 들어가므로 흐름이 길수록 메시지가 커집니다. 브로커의 메시지 크기 한도(Kafka 기본 1MB) 안에서 써야 합니다.
 - dead letter를 다시 넣어(redrive) 성공시켜도 이미 나간 Fault와 그 되돌리기는 취소되지 않습니다. 다시 넣은 것이 또 실패하면 같은 id의 Fault가 한 번 더 나갑니다.
-- `@on_event`가 받는 이벤트는 JSON으로 쓸 수 있어야 합니다. 그렇지 않은 이벤트를 받는 핸들러가 있으면 시작할 때 `UnserializableCauseEventError`가 납니다.
+- `@on_event`가 받는 이벤트는 JSON으로 쓸 수 있어야 합니다. 필드 타입의 스키마를 만들 수 없으면 시작할 때 `UnserializableCauseEventError`가 납니다. 값만 JSON으로 쓸 수 없는 경우(`Any` 필드)는 경고를 남기고, 그 핸들러가 내는 이벤트에 원인을 싣지 않습니다.
 - sync 소비자가 낸 도메인 이벤트의 Fault는 sync `@on_fault` 핸들러에만, async 소비자가 낸 것은 async 핸들러에만 전달됩니다. `IEventDispatcher`와 `IAsyncEventDispatcher`가 나뉘어 있는 기존 구조를 따릅니다.
 - 역직렬화할 수 없는 메시지(poison message)는 이벤트 객체가 없어서 Fault를 내지 못하고 dead letter로만 남습니다.
 

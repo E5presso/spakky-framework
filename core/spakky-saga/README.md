@@ -273,7 +273,7 @@ Fault를 브로커로 보내는 데 실패하면 예외가 `deliver()` 밖으로
 - 한 이벤트를 구독자 둘이 각각 포기하면 Fault도 둘이 나갑니다. `QuotaReserved`를 `storage`와 `audit`이 모두 포기하면 `event_id`가 다른 `Fault[QuotaReserved]` 두 개가 나가고 `release`가 두 번 실행됩니다. `@idempotent`는 `event_id`가 달라서 걸러 주지 않으므로, 되돌리는 유스케이스는 `reservation_id` 같은 업무 키로 이미 되돌렸는지 확인합니다.
 - `@on_fault` 핸들러까지 실패하면 그 Fault는 dead letter로 남습니다. Fault의 Fault는 없습니다.
 - dead letter를 다시 넣어(redrive) 성공시켜도 이미 나간 Fault와 그 되돌리기는 취소되지 않습니다. 다시 넣은 것이 또 실패해 dead letter가 되면 같은 `event_id`의 Fault가 한 번 더 나갑니다.
-- `@on_event`가 받는 이벤트는 JSON으로 쓸 수 있어야 합니다. 원인이 헤더에 JSON으로 실리기 때문입니다. `threading.Lock` 같은 필드를 가진 도메인 이벤트를 받는 핸들러가 있으면 애플리케이션이 시작할 때 `UnserializableCauseEventError`가 납니다.
+- `@on_event`가 받는 이벤트는 JSON으로 쓸 수 있어야 합니다. 원인이 헤더에 JSON으로 실리기 때문입니다. 필드 타입이 `threading.Lock`처럼 pydantic이 스키마를 만들 수 없는 타입이면 애플리케이션이 시작할 때 `UnserializableCauseEventError`가 납니다. 필드 타입이 `Any`이고 값만 JSON으로 쓸 수 없는 경우는 시작할 때 알 수 없습니다. 그 이벤트의 핸들러는 그대로 실행되고, 경고 로그가 남으며, 그 핸들러가 내는 이벤트에는 원인이 실리지 않아 Fault가 거기서 멈춥니다.
 - 원인 헤더에는 원인 이벤트의 본문이 들어가므로 흐름이 길수록 메시지가 커집니다. 브로커의 메시지 크기 한도(Kafka 기본 1MB) 안에서 씁니다.
 - sync 소비자가 낸 도메인 이벤트의 Fault는 sync `@on_fault` 핸들러에만, async 소비자가 낸 것은 async 핸들러에만 전달됩니다.
 - 역직렬화할 수 없는 메시지는 이벤트 객체가 없어서 Fault 없이 dead letter로만 남습니다.

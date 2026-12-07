@@ -914,7 +914,7 @@ from spakky.saga.error import (
 | `AbstractSpakkySagaError`         | 사가 에러 기반 클래스                                                                         |
 | `UnsupportedFaultEventTypeError`  | `Fault.of_type()`이나 `@on_fault`가 도메인 이벤트도 통합 이벤트도 아닌 타입, 또는 Fault 클래스를 받음 |
 | `FaultDispatcherUnavailableError` | 도메인 이벤트의 Fault를 전달할 `IEventDispatcher`/`IAsyncEventDispatcher`가 컨테이너에 없음   |
-| `UnserializableCauseEventError`   | `@on_event`가 받는 이벤트에 JSON으로 쓸 수 없는 필드가 있어 원인으로 기록할 수 없음. 애플리케이션 시작 때 발생 |
+| `UnserializableCauseEventError`   | `@on_event`가 받는 이벤트에 pydantic이 스키마를 만들 수 없는 타입의 필드가 있어 원인으로 기록할 수 없음. 애플리케이션 시작 때 발생 |
 
 ### spakky-grpc
 

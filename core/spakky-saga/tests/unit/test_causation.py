@@ -1,9 +1,13 @@
 """Causes follow an event through handlers and headers."""
 
 import logging
+from threading import Lock
+from typing import Any
 
 import pytest
 from pydantic import TypeAdapter
+from spakky.core.common.mutability import immutable
+from spakky.domain.models.event import AbstractDomainEvent
 
 from spakky.saga.causation import (
     CAUSES_HEADER,
@@ -144,3 +148,25 @@ def test_cause_of_event_expect_name_and_payload_that_restores_event() -> None:
 
     assert cause.event_name == "QuotaReserved"
     assert TypeAdapter(QuotaReserved).validate_json(cause.payload) == reserved
+
+
+@immutable
+class UploadAttached(AbstractDomainEvent):
+    """An upload was attached; `handle` may hold a value JSON cannot express."""
+
+    handle: Any  # 스키마는 만들어지지만 값에 따라 JSON으로 쓰지 못하는 필드를 재현한다.
+
+
+def test_carrier_scope_of_event_with_unserializable_value_expect_no_causes_and_warning(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """값을 JSON으로 쓸 수 없는 이벤트는 핸들러를 막지 않고, 내보내는 이벤트에 원인을 싣지 않는다."""
+    carrier = CausationContextCarrier()
+    attached = UploadAttached(handle=Lock())
+
+    with caplog.at_level(logging.WARNING, logger="spakky.saga.causation"):
+        with carrier.scope(attached, {}):
+            current = Causation.current()
+
+    assert current.emitting == ()
+    assert "UploadAttached" in caplog.text

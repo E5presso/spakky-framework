@@ -14,6 +14,7 @@ from logging import getLogger
 from typing import ClassVar, override
 
 from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
+from pydantic_core import PydanticSerializationError
 from spakky.core.pod.annotations.pod import Pod
 from spakky.domain.models.event import AbstractEvent
 from spakky.event.delivery import DeliveryHeaders, IEventContextCarrier
@@ -91,11 +92,21 @@ class Causation:
         """Return the causation to hold while the handlers of `event` run.
 
         Events emitted by a fault handler start a new chain: undoing work is
-        not itself undone by passing faults further.
+        not itself undone by passing faults further. An event holding a value
+        that cannot be written as JSON cannot be a cause either: its handlers
+        still run, and the events they emit carry no causes.
         """
         if isinstance(event, Fault):
             return cls(ancestors=causes)
-        return cls(ancestors=causes, emitting=(Cause.of(event), *causes)[:MAX_CAUSES])
+        try:
+            cause = Cause.of(event)
+        except PydanticSerializationError as error:
+            logger.warning(
+                f"Events emitted while handling {event.event_name} carry no causes: "
+                f"{error}"
+            )
+            return cls(ancestors=causes)
+        return cls(ancestors=causes, emitting=(cause, *causes)[:MAX_CAUSES])
 
     @classmethod
     def encode(cls, causes: tuple[Cause, ...]) -> str:

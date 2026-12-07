@@ -272,7 +272,7 @@ class InMemoryEventConsumer(
             try:
                 self._drain(self._stop_event.wait)
             except Exception:
-                # 전달 훅이 던진 예외로 소비 루프가 끝나면 뒤의 메시지가 전부 멈춘다.
+                # 루프가 끝나면 서비스를 다시 띄울 때까지 어떤 메시지도 전달되지 않는다.
                 logger.exception("In-memory event delivery failed; continuing")
             self._stop_event.wait(self._config.poll_interval)
 
@@ -459,7 +459,7 @@ class AsyncInMemoryEventConsumer(
             try:
                 await self._drain_async(self._wait_for_stop_async)
             except Exception:
-                # 전달 훅이 던진 예외로 소비 루프가 끝나면 뒤의 메시지가 전부 멈춘다.
+                # 루프가 끝나면 서비스를 다시 띄울 때까지 어떤 메시지도 전달되지 않는다.
                 logger.exception("In-memory event delivery failed; continuing")
             await self._wait_for_stop_async(self._config.poll_interval)
 
