@@ -35,7 +35,7 @@ class AssistantAgent:
     ...
 ```
 
-plugin 초기화는 `A2AConfig`, `A2AAgentRegistry`, `A2AAgentServerSpec`, `RegisterA2AAgentServersPostProcessor`, ASGI mount post-processor, gRPC registration post-processor, remote delegate Pod를 등록합니다. 부트스트랩 후 `@A2ACompatible`와 `@Agent`가 모두 붙은 Pod는 registry에 agent name 기준으로 들어가고, Starlette/FastAPI host Pod가 있으면 자동으로 mount됩니다. `spakky-grpc`가 함께 로드되어 `GrpcServerSpec`가 있으면 `grpc_enabled=True` entry의 gRPC handler도 자동 등록됩니다.
+plugin 초기화는 `A2AConfig`, `A2AAgentRegistry`, `A2AAgentServerSpec`, `RegisterA2AAgentServersPostProcessor`, ASGI mount post-processor, gRPC registration post-processor, remote delegate Pod를 등록합니다. Container에 `IAgentRunnerFactory`가 없으면 `AgentRunnerFactory`도 등록합니다. 부트스트랩 후 `@A2ACompatible`와 `@Agent`가 모두 붙은 Pod는 registry에 agent name 기준으로 들어가고, Starlette/FastAPI host Pod가 있으면 자동으로 mount됩니다. `spakky-grpc`가 함께 로드되어 `GrpcServerSpec`가 있으면 `grpc_enabled=True` entry의 gRPC handler도 자동 등록됩니다.
 
 `A2AConfig`는 `SPAKKY_A2A_` 접두사의 환경변수를 읽습니다. `default_base_url`은 marker가 `base_url`을 생략할 때 실제 mount path와 결합되어 AgentCard interface URL을 유도합니다.
 
@@ -73,6 +73,20 @@ REST operation route가 같은 host app에 추가됩니다.
 `base_url`, `rest_base_url`, `grpc_base_url`은 AgentCard에 광고되는 public operation endpoint입니다. ASGI mount path나 reverse proxy prefix가 외부 URL에 보이면 포함해야 합니다. AgentCard discovery path인 `/.well-known/agent-card.json` 자체는 포함하지 않습니다. 값을 생략하면 JSON-RPC는 `default_base_url + mount_path`, REST는 `default_base_url + rest_mount_path`를 사용합니다. gRPC는 HTTP path 기반 mount가 아니므로 실제 listener/scheme이 다르면 `grpc_base_url`을 명시합니다.
 
 `A2AAgentServerSpec.build_app_for()`, `build_rest_app_for()`, `build_grpc_handler_for()`와 transport builder 함수들은 custom host와 테스트를 위한 lower-level API입니다.
+
+### REST route
+
+REST transport의 route 이름은 JSON-RPC method 문자열과 다릅니다. Path는 `rest_mount_path` 기준입니다.
+
+| A2A operation | REST route |
+|---------------|------------|
+| `message/send` | `POST /message:send` |
+| `message/stream` | `POST /message:stream` |
+| `tasks/get` | `GET /tasks/{id}` |
+| `tasks/cancel` | `POST /tasks/{id}:cancel` |
+| `tasks/subscribe` | `GET /tasks/{id}:subscribe` 또는 `POST /tasks/{id}:subscribe` |
+
+REST request/response body는 A2A SDK protobuf JSON encoding을 사용합니다. 예를 들어 user message는 `{"message":{"role":"ROLE_USER","messageId":"m1","parts":[{"text":"hi"}]}}` 형태로 보냅니다.
 
 ## AgentCard derivation
 

@@ -23,7 +23,7 @@ Production dependency는 core `spakky`/`spakky-agent`, `a2a-sdk[http-server]`, `
 | `SPAKKY_A2A_DEFAULT_VERSION` | `1.0.0` | derived AgentCard에 광고할 semantic version |
 | `SPAKKY_A2A_DEFAULT_MOUNT_PATH_PREFIX` | `/a2a` | 자동 mount되는 A2A agent app의 path prefix |
 
-Plugin 초기화는 `A2AConfig`, `A2AAgentRegistry`, `A2AAgentServerSpec`, A2A remote delegate Pod, 그리고 `@Agent`와 `@A2ACompatible`가 함께 붙은 class를 발견해 ASGI/gRPC host에 연결하는 post-processor를 등록합니다.
+Plugin 초기화는 `A2AConfig`, `A2AAgentRegistry`, `A2AAgentServerSpec`, A2A remote delegate Pod, 그리고 `@Agent`와 `@A2ACompatible`가 함께 붙은 class를 발견해 ASGI/gRPC host에 연결하는 post-processor를 등록합니다. Container에 `IAgentRunnerFactory`가 없으면 `AgentRunnerFactory`도 등록합니다.
 
 ## Agent 노출
 
