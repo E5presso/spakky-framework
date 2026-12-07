@@ -132,6 +132,7 @@ export SPAKKY_OUTBOX__CLAIM_TIMEOUT_SECONDS=300.0
 
 ```python
 from spakky.core.stereotype.usecase import UseCase
+from spakky.data.aspects.transactional import Transactional
 from spakky.event.event_publisher import IAsyncEventPublisher
 
 @UseCase()
@@ -141,6 +142,7 @@ class PlaceOrderUseCase:
     def __init__(self, publisher: IAsyncEventPublisher) -> None:
         self._publisher = publisher
 
+    @Transactional()
     async def execute(self, order_id: UUID, total: float) -> None:
         event = OrderPlacedEvent(order_id=order_id, total_amount=total)
         await self._publisher.publish(event)
@@ -257,6 +259,12 @@ DDL을 실행하지 않은 채 배포하면 다음 두 곳이 깨집니다.
 ## 분산 트레이싱
 
 `spakky-tracing`이 설치되면 `OutboxEventBus`가 현재 `TraceContext`를 메시지 헤더에 자동 주입합니다. Relay가 전송할 때 해당 헤더가 그대로 브로커 메시지에 포함되므로, 수신 측에서 트레이스 컨텍스트가 복원됩니다.
+
+`spakky.event.telemetry.IEventTelemetry` 구현체(예: `spakky-opentelemetry`)가 컨테이너에 있으면 `OutboxEventBus` / `AsyncOutboxEventBus`는 Outbox에 저장한 발행마다 `outbox=True`인 발행 기록을 남깁니다. 구현체가 없으면 기록하지 않습니다.
+
+- Outbox 메시지의 `traceparent` 헤더는 이 발행 기록의 span id를 가리킵니다. 그래서 소비자의 처리 스팬은 발행 스팬의 자식이 되고, 두 스팬 사이의 간격에 메시지가 Outbox에 머문 시간이 들어갑니다.
+- Relay가 브로커로 보낸 시점은 따로 기록하지 않습니다.
+- 스팬 이름과 속성은 [OpenTelemetry 통합](opentelemetry.md#이벤트-스팬)에 있습니다.
 
 ## 인증 컨텍스트 전파
 
