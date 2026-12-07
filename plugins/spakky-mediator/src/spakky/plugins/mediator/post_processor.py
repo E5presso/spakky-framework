@@ -54,13 +54,17 @@ class EventHandlerRegistrationPostProcessor(IPostProcessor, IContainerAware):
             event_type = route.event_type
 
             if declared.asynchronous:
-                async_consumer.register(event_type, method)
+                async_consumer.register(
+                    event_type, method, handler_name=declared.handler_name
+                )
                 logger.debug(
                     f"Registered async handler {pod_type.__name__}.{name} "
                     f"for {event_type.__name__}"
                 )
             else:
-                sync_consumer.register(event_type, method)
+                sync_consumer.register(
+                    event_type, method, handler_name=declared.handler_name
+                )
                 logger.debug(
                     f"Registered sync handler {pod_type.__name__}.{name} "
                     f"for {event_type.__name__}"

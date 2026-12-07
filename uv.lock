@@ -4343,8 +4343,16 @@ dependencies = [
     { name = "spakky-event" },
 ]
 
+[package.dev-dependencies]
+dev = [
+    { name = "spakky-saga" },
+]
+
 [package.metadata]
 requires-dist = [{ name = "spakky-event", editable = "core/spakky-event" }]
+
+[package.metadata.requires-dev]
+dev = [{ name = "spakky-saga", editable = "core/spakky-saga" }]
 
 [[package]]
 name = "spakky-oauth"
@@ -4572,16 +4580,18 @@ name = "spakky-saga"
 version = "13.3.0"
 source = { editable = "core/spakky-saga" }
 dependencies = [
+    { name = "pydantic" },
     { name = "spakky" },
-    { name = "spakky-auth" },
     { name = "spakky-domain" },
+    { name = "spakky-event" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "pydantic", specifier = ">=2.12.5" },
     { name = "spakky", editable = "core/spakky" },
-    { name = "spakky-auth", editable = "core/spakky-auth" },
     { name = "spakky-domain", editable = "core/spakky-domain" },
+    { name = "spakky-event", editable = "core/spakky-event" },
 ]
 
 [[package]]

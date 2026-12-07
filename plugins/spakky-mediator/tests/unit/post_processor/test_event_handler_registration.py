@@ -43,9 +43,17 @@ class InMemorySyncConsumer(IDomainEventConsumer):
 
     def __init__(self) -> None:
         self.registrations: list[tuple[type[AbstractEvent], object]] = []
+        self.handler_names: list[str | None] = []
 
-    def register(self, event: type[AbstractEvent], handler: object) -> None:
+    def register(
+        self,
+        event: type[AbstractEvent],
+        handler: object,
+        *,
+        handler_name: str | None = None,
+    ) -> None:
         self.registrations.append((event, handler))
+        self.handler_names.append(handler_name)
 
 
 class InMemoryAsyncConsumer(IAsyncDomainEventConsumer):
@@ -53,9 +61,17 @@ class InMemoryAsyncConsumer(IAsyncDomainEventConsumer):
 
     def __init__(self) -> None:
         self.registrations: list[tuple[type[AbstractEvent], object]] = []
+        self.handler_names: list[str | None] = []
 
-    def register(self, event: type[AbstractEvent], handler: object) -> None:
+    def register(
+        self,
+        event: type[AbstractEvent],
+        handler: object,
+        *,
+        handler_name: str | None = None,
+    ) -> None:
         self.registrations.append((event, handler))
+        self.handler_names.append(handler_name)
 
 
 class InMemoryContainer(IContainer):
@@ -274,3 +290,21 @@ def test_post_processor_ignores_non_domain_event_handlers() -> None:
 
     assert len(sync_consumer.registrations) == 0
     assert len(async_consumer.registrations) == 0
+
+
+def test_post_processor_expect_declared_handler_names_passed_to_consumers() -> None:
+    """선언된 처리기 이름(<클래스>.<메서드>)이 sync·async consumer에 함께 전달됨을 검증한다."""
+    sync_consumer = InMemorySyncConsumer()
+    async_consumer = InMemoryAsyncConsumer()
+    container = InMemoryContainer(sync_consumer, async_consumer)
+    post_processor = EventHandlerRegistrationPostProcessor()
+    post_processor.set_container(container)
+
+    post_processor.post_process(SyncTestEventHandler())
+    post_processor.post_process(MultiEventHandler())
+
+    assert sync_consumer.handler_names == ["SyncTestEventHandler.handle_test"]
+    assert sorted(name for name in async_consumer.handler_names if name) == [
+        "MultiEventHandler.handle_another",
+        "MultiEventHandler.handle_test",
+    ]
