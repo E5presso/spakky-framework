@@ -154,7 +154,15 @@ impl PodGraph {
             .map(|pod| {
                 pod.dependencies
                     .iter()
-                    .map(|dependency| Self::resolved(table, &pods, &providers, dependency))
+                    .map(|dependency| {
+                        Self::resolved(
+                            table,
+                            &pods,
+                            &providers,
+                            pod.place.is_test_code(),
+                            dependency,
+                        )
+                    })
                     .collect()
             })
             .collect();
@@ -197,12 +205,18 @@ impl PodGraph {
         table: &SymbolTable<'_>,
         pods: &[PodInfo],
         providers: &HashMap<&str, Vec<usize>>,
+        from_test: bool,
         dependency: &Dependency,
     ) -> Dependency {
-        let candidates = providers
+        // 테스트와 예제의 pod는 그 파일이 직접 만든 컨테이너에만 들어가므로,
+        // 애플리케이션 코드의 주입 후보가 되지 않는다.
+        let candidates: Vec<usize> = providers
             .get(dependency.requested.as_str())
             .cloned()
-            .unwrap_or_default();
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|candidate| from_test || !pods[*candidate].place.is_test_code())
+            .collect();
         let mut chosen = Vec::new();
         let mut state = dependency.state;
         let mut reason = ChoiceReason::NotChosen;
@@ -299,6 +313,11 @@ impl PodGraph {
     pub fn findings(&self) -> Vec<Finding> {
         let mut found = Vec::new();
         for pod in &self.pods {
+            // 테스트는 필요한 pod만 골라 컨테이너에 넣으므로, 작업 폴더 전체를
+            // 한 컨테이너로 본 모호함·누락 판정은 테스트 코드에서 맞지 않는다.
+            if pod.place.is_test_code() {
+                continue;
+            }
             for dependency in &pod.dependencies {
                 let names: Vec<&str> = dependency
                     .candidates
@@ -341,6 +360,9 @@ impl PodGraph {
             }
         }
         for cycle in self.cycles() {
+            if cycle.iter().any(|p| self.pods[*p].place.is_test_code()) {
+                continue;
+            }
             let mut names: Vec<&str> = cycle.iter().map(|p| self.pods[*p].name.as_str()).collect();
             names.push(self.pods[cycle[0]].name.as_str());
             let message = format!("Pod dependency cycle: {}.", names.join(" -> "));
