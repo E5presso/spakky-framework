@@ -1365,3 +1365,139 @@ fn findings_with_a_loop_through_two_applications_expect_no_cycle() {
     assert_eq!(graph.cycles().len(), 1);
     assert!(graph.findings().is_empty());
 }
+
+/// Write a workspace, analyze it within its projects, and remove it.
+fn analyzed_workspace(label: &str, files: &[(&str, &str, String)]) -> PodGraph {
+    let root = std::env::temp_dir().join(format!("spakky-analyzer-{label}-{}", std::process::id()));
+    for (directory, file, text) in files {
+        std::fs::create_dir_all(root.join(directory)).expect("create a project directory");
+        std::fs::write(root.join(directory).join(file), text).expect("write a project file");
+    }
+    let modules = spakky_analyzer::source::load(&root, None).expect("load the workspace");
+    let table = spakky_analyzer::symbols::SymbolTable::new(&modules);
+    let projects = spakky_analyzer::projects::Projects::read(&root);
+    let graph = PodGraph::analyze_within(&table, &projects);
+    std::fs::remove_dir_all(&root).expect("remove the workspace");
+    graph
+}
+
+const POD_IMPORTS: &str = "from spakky.core.pod.annotations.pod import Pod\nfrom spakky.core.pod.annotations.primary import Primary\n";
+
+#[test]
+fn findings_with_a_loop_inside_a_shared_library_broken_by_each_application_expect_no_cycle() {
+    let graph = analyzed_workspace(
+        "library-loop",
+        &[
+            (
+                "libs/l",
+                "pyproject.toml",
+                "[project]\nname = \"l\"\n".to_owned(),
+            ),
+            (
+                "libs/l/l",
+                "api.py",
+                format!(
+                    "from abc import ABC\n\n{POD_IMPORTS}\n\nclass IX(ABC): ...\n\n\nclass IZ(ABC): ...\n\n\n@Pod()\nclass Core:\n    def __init__(self, x: IX) -> None: ...\n\n\n@Pod()\nclass X1(IX):\n    def __init__(self, z: IZ) -> None: ...\n\n\n@Pod()\nclass Z1(IZ):\n    def __init__(self, core: Core) -> None: ...\n"
+                ),
+            ),
+            (
+                "apps/a",
+                "pyproject.toml",
+                "[project]\nname = \"a\"\ndependencies = [\"l\"]\n".to_owned(),
+            ),
+            (
+                "apps/a/a",
+                "impl.py",
+                format!(
+                    "{POD_IMPORTS}\nfrom l.api import IZ\n\n\n@Primary()\n@Pod()\nclass ZA(IZ): ...\n"
+                ),
+            ),
+            (
+                "apps/b",
+                "pyproject.toml",
+                "[project]\nname = \"b\"\ndependencies = [\"l\"]\n".to_owned(),
+            ),
+            (
+                "apps/b/b",
+                "impl.py",
+                format!(
+                    "{POD_IMPORTS}\nfrom l.api import IX\n\n\n@Primary()\n@Pod()\nclass XB(IX): ...\n"
+                ),
+            ),
+        ],
+    );
+
+    // apps/a에서는 X1이 ZA를 받고, apps/b에서는 Core가 XB를 받아서 어느 컨테이너에도 순환이 없다.
+    assert!(graph.findings().is_empty());
+}
+
+#[test]
+fn findings_with_a_loop_through_undeclared_dependencies_expect_cycle() {
+    let graph = analyzed_workspace(
+        "undeclared-loop",
+        &[
+            (
+                "libs/core",
+                "pyproject.toml",
+                "[project]\nname = \"core\"\n".to_owned(),
+            ),
+            (
+                "libs/core/core",
+                "api.py",
+                format!(
+                    "from abc import ABC\n\n{POD_IMPORTS}\n\nclass IX(ABC): ...\n\n\n@Pod()\nclass Core:\n    def __init__(self, x: IX) -> None: ...\n"
+                ),
+            ),
+            (
+                "apps/a",
+                "pyproject.toml",
+                "[project]\nname = \"a\"\n".to_owned(),
+            ),
+            (
+                "apps/a/a",
+                "impl.py",
+                format!(
+                    "{POD_IMPORTS}\nfrom core.api import IX, Core\n\n\n@Pod()\nclass XA(IX):\n    def __init__(self, core: Core) -> None: ...\n"
+                ),
+            ),
+        ],
+    );
+
+    // apps/a가 core 의존을 적지 않아도, 작업 폴더 전체에서 고른 두 주입은 한 컨테이너의 것이다.
+    let findings = graph.findings();
+    assert_eq!(findings.len(), 2);
+    assert!(findings[0].message.contains("Pod dependency cycle"));
+}
+
+#[test]
+fn findings_with_a_loop_inside_one_application_expect_cycle() {
+    let graph = analyzed_workspace(
+        "application-loop",
+        &[
+            (
+                "libs/l",
+                "pyproject.toml",
+                "[project]\nname = \"l\"\n".to_owned(),
+            ),
+            (
+                "libs/l/l",
+                "api.py",
+                format!(
+                    "{POD_IMPORTS}\n\n@Pod()\nclass Left:\n    def __init__(self, right: \"Right\") -> None: ...\n\n\n@Pod()\nclass Right:\n    def __init__(self, left: Left) -> None: ...\n"
+                ),
+            ),
+            (
+                "apps/a",
+                "pyproject.toml",
+                "[project]\nname = \"a\"\ndependencies = [\"l\"]\n".to_owned(),
+            ),
+            (
+                "apps/b",
+                "pyproject.toml",
+                "[project]\nname = \"b\"\ndependencies = [\"l\"]\n".to_owned(),
+            ),
+        ],
+    );
+
+    assert_eq!(graph.findings().len(), 2);
+}

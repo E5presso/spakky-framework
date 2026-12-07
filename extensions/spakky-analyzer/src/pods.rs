@@ -106,6 +106,9 @@ pub struct Dependency {
     pub candidates: Vec<usize>,
     /// Indexes of the pods injected: one when resolved, all for a collection.
     pub chosen: Vec<usize>,
+    /// Each chosen pod with the application whose container injects it; None
+    /// when the workspace is taken as one container.
+    chosen_in: Vec<(usize, Option<String>)>,
     pub state: DependencyState,
     /// Rule that picked the pod in `chosen`; meaningful when the state is resolved.
     pub reason: ChoiceReason,
@@ -131,9 +134,6 @@ pub struct PodInfo {
     /// Edits that put `@Primary()` above the pod's first decorator, with the
     /// import of `Primary` when the pod's file does not have it.
     pub mark_primary: Vec<Insertion>,
-    /// Applications whose containers hold the pod; empty when the workspace
-    /// is taken as one container.
-    pub applications: Vec<String>,
 }
 
 struct Request {
@@ -182,11 +182,6 @@ impl PodGraph {
             .collect();
         for (pod, dependencies) in pods.iter_mut().zip(resolved) {
             pod.dependencies = dependencies;
-            pod.applications = projects
-                .applications_of(&pod.service)
-                .into_iter()
-                .map(str::to_owned)
-                .collect();
         }
         Self::ordered(pods)
     }
@@ -209,6 +204,7 @@ impl PodGraph {
                         .candidates
                         .iter_mut()
                         .chain(&mut dependency.chosen)
+                        .chain(dependency.chosen_in.iter_mut().map(|(index, _)| index))
                     {
                         *index = position[*index];
                     }
@@ -257,19 +253,28 @@ impl PodGraph {
             .collect();
         // 어느 애플리케이션에도 그 타입의 pod가 없으면 프로젝트의 의존 관계를 다 읽지
         // 못한 것일 수 있으므로, 전처럼 작업 폴더 전체를 한 컨테이너로 본다.
-        let containers: Vec<Vec<usize>> = if held.iter().all(Vec::is_empty) {
-            vec![provided.clone()]
-        } else {
-            held
-        };
+        let (containers, scopes): (Vec<Vec<usize>>, Vec<Option<String>>) =
+            if held.iter().all(Vec::is_empty) {
+                (vec![provided.clone()], vec![None])
+            } else {
+                let scopes = applications
+                    .iter()
+                    .map(|application| Some((*application).to_owned()))
+                    .collect();
+                (held, scopes)
+            };
         let mut candidates: Vec<usize> = containers.iter().flatten().copied().collect();
         candidates.sort_unstable();
         candidates.dedup();
         let mut chosen = Vec::new();
+        let mut chosen_in: Vec<(usize, Option<String>)> = Vec::new();
         let mut state = dependency.state;
         let mut reason = ChoiceReason::NotChosen;
         if state == DependencyState::Collection {
             chosen = candidates.clone();
+            for (held, scope) in containers.iter().zip(&scopes) {
+                chosen_in.extend(held.iter().map(|picked| (*picked, scope.clone())));
+            }
         } else if candidates.is_empty() {
             let optional = state == DependencyState::External;
             let declared_here = table.class(&dependency.requested).is_some();
@@ -280,24 +285,33 @@ impl PodGraph {
             };
         } else if state != DependencyState::Qualified {
             // 그 타입의 pod가 없는 애플리케이션은 이 pod를 컨테이너에 넣지 않는 것으로 본다.
-            let filled = containers.iter().filter(|held| !held.is_empty());
+            let filled: Vec<(&Vec<usize>, &Option<String>)> = containers
+                .iter()
+                .zip(&scopes)
+                .filter(|(held, _)| !held.is_empty())
+                .collect();
             let picks: Vec<Option<(usize, ChoiceReason)>> = filled
-                .clone()
+                .iter()
                 // 애플리케이션 안에서 고를 수 없어도 작업 폴더 전체에서는 고를 수 있으면
                 // (다른 프로젝트의 `@Primary`), 읽지 못한 의존 관계가 있다고 보고 그 pod를 고른다.
-                .map(|held| {
+                .map(|(held, _)| {
                     Self::pick(pods, &dependency.name, held)
                         .or_else(|| Self::pick(pods, &dependency.name, &provided))
                 })
                 .collect();
-            if let Some(undecided) = filled.zip(&picks).find(|(_, pick)| pick.is_none()) {
+            if let Some(undecided) = filled.iter().zip(&picks).find(|(_, pick)| pick.is_none()) {
                 state = DependencyState::Ambiguous;
-                candidates = undecided.0.clone();
+                candidates = undecided.0.0.clone();
             } else {
                 state = DependencyState::Resolved;
                 chosen = picks.iter().flatten().map(|(picked, _)| *picked).collect();
                 chosen.sort_unstable();
                 chosen.dedup();
+                chosen_in = filled
+                    .iter()
+                    .zip(&picks)
+                    .filter_map(|((_, scope), pick)| Some((pick.as_ref()?.0, (*scope).clone())))
+                    .collect();
                 // 작업 폴더 전체에서 고른 pod는 그 애플리케이션의 후보에 없으므로 후보에 더한다.
                 if chosen.iter().any(|picked| !candidates.contains(picked)) {
                     candidates = provided.clone();
@@ -314,6 +328,7 @@ impl PodGraph {
         Dependency {
             candidates,
             chosen,
+            chosen_in,
             state,
             reason,
             ..dependency.clone()
@@ -382,6 +397,37 @@ impl PodGraph {
         }
     }
 
+    /// Whether one container makes every injection of the loop.
+    ///
+    /// A parameter of a pod several applications hold has one chosen pod per
+    /// application, so a loop can run through injections that no single
+    /// container makes.
+    fn in_one_container(&self, cycle: &[usize]) -> bool {
+        let steps: Vec<Vec<&Option<String>>> = cycle
+            .iter()
+            .enumerate()
+            .map(|(position, pod)| {
+                let following = cycle[(position + 1) % cycle.len()];
+                self.pods[*pod]
+                    .dependencies
+                    .iter()
+                    .flat_map(|dependency| &dependency.chosen_in)
+                    .filter(|(chosen, _)| *chosen == following)
+                    .map(|(_, application)| application)
+                    .collect()
+            })
+            .collect();
+        let whole = |step: &Vec<&Option<String>>| step.iter().any(|scope| scope.is_none());
+        let applications: BTreeSet<&String> =
+            steps.iter().flatten().filter_map(|s| s.as_ref()).collect();
+        steps.iter().all(whole)
+            || applications.iter().any(|application| {
+                steps.iter().all(|step| {
+                    whole(step) || step.iter().any(|s| s.as_ref() == Some(*application))
+                })
+            })
+    }
+
     /// Return the injections the container would refuse, each on its parameter.
     pub fn findings(&self) -> Vec<Finding> {
         let mut found = Vec::new();
@@ -434,20 +480,8 @@ impl PodGraph {
             }
             // 한 인자가 애플리케이션마다 다른 pod를 받으면 서로 다른 컨테이너의 pod가
             // 이어져 보인다. 구성원을 모두 담는 애플리케이션이 없으면 순환이 아니다.
-            let mut apart = cycle
-                .iter()
-                .map(|p| &self.pods[*p].applications)
-                .filter(|applications| !applications.is_empty());
-            if let Some(first) = apart.next() {
-                let shared = apart.fold(first.clone(), |shared, applications| {
-                    shared
-                        .into_iter()
-                        .filter(|application| applications.contains(application))
-                        .collect()
-                });
-                if shared.is_empty() {
-                    continue;
-                }
+            if !self.in_one_container(&cycle) {
+                continue;
             }
             let mut names: Vec<&str> = cycle.iter().map(|p| self.pods[*p].name.as_str()).collect();
             names.push(self.pods[cycle[0]].name.as_str());
@@ -843,7 +877,6 @@ impl<'t, 'a> Declarations<'t, 'a> {
                 provides: self.ancestry(&symbol.qualname),
                 dependencies,
                 mark_primary: Self::mark_primary(module, &symbol.node.decorator_list),
-                applications: Vec::new(),
             });
         }
         for (index, module) in self.table.modules.iter().enumerate() {
@@ -876,7 +909,6 @@ impl<'t, 'a> Declarations<'t, 'a> {
                     provides,
                     dependencies: self.parameters(index, &node.parameters, 0),
                     mark_primary: Self::mark_primary(module, &node.decorator_list),
-                    applications: Vec::new(),
                 });
             }
         }
@@ -1089,6 +1121,7 @@ impl<'t, 'a> Declarations<'t, 'a> {
                     requested: request.requested,
                     candidates: Vec::new(),
                     chosen: Vec::new(),
+                    chosen_in: Vec::new(),
                     state: if request.collection {
                         DependencyState::Collection
                     } else if request.qualified {
