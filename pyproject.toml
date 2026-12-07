@@ -102,7 +102,6 @@ members = [
   "plugins/spakky-oauth",
   "plugins/spakky-policy",
   "plugins/spakky-mcp",
-  "extensions/spakky-language-server",
 ]
 
 
@@ -139,7 +138,6 @@ spakky-oidc = { workspace = true }
 spakky-oauth = { workspace = true }
 spakky-policy = { workspace = true }
 spakky-mcp = { workspace = true }
-spakky-language-server = { workspace = true }
 
 [tool.pyrefly]
 python-version = "3.12"

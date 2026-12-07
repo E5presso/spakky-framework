@@ -67,7 +67,7 @@ pub struct Lens {
 }
 
 /// Text an editor inserts at the start of a line, pushing that line down.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Insertion {
     pub place: Place,
     /// Whole lines, each ending with a line break.

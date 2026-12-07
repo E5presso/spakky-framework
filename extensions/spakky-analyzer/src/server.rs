@@ -66,6 +66,13 @@ struct Server {
 /// Serve the language server over standard input and output until the editor exits.
 pub fn run() -> Result<(), Failure> {
     let (connection, threads) = Connection::stdio();
+    serve(connection)?;
+    threads.join()?;
+    Ok(())
+}
+
+/// Serve one editor over an open connection until it sends `shutdown` and `exit`.
+pub fn serve(connection: Connection) -> Result<(), Failure> {
     let (id, params) = connection.initialize_start()?;
     connection.initialize_finish(
         id,
@@ -97,10 +104,7 @@ pub fn run() -> Result<(), Failure> {
         next_request: 0,
     };
     server.analyze()?;
-    server.serve()?;
-    drop(server);
-    threads.join()?;
-    Ok(())
+    server.serve()
 }
 
 impl Server {
@@ -425,25 +429,11 @@ impl Server {
     /// Return the `file://` URI of a path relative to the root; of the root for an empty path.
     fn uri_of(&self, relative: &str) -> String {
         let root = self.root.as_deref().unwrap_or(Path::new(""));
-        let path = if relative.is_empty() {
+        file_uri(&if relative.is_empty() {
             root.to_path_buf()
         } else {
             root.join(relative)
-        };
-        let mut text = path.to_string_lossy().replace('\\', "/");
-        if !text.starts_with('/') {
-            // A Windows path starts with a drive letter, which a file URI puts after a slash.
-            text.insert(0, '/');
-        }
-        let mut uri = String::from(FILE_SCHEME);
-        for byte in text.bytes() {
-            if byte.is_ascii_alphanumeric() || b"_.-~/:".contains(&byte) {
-                uri.push(char::from(byte));
-            } else {
-                uri.push_str(&format!("%{byte:02X}"));
-            }
-        }
-        uri
+        })
     }
 
     /// Return the file path a `file://` URI names; None for any other URI.
@@ -470,4 +460,22 @@ impl Server {
             text.as_str()
         }))
     }
+}
+
+/// Return the `file://` URI of a path.
+pub fn file_uri(path: &Path) -> String {
+    let mut text = path.to_string_lossy().replace('\\', "/");
+    if !text.starts_with('/') {
+        // A Windows path starts with a drive letter, which a file URI puts after a slash.
+        text.insert(0, '/');
+    }
+    let mut uri = String::from(FILE_SCHEME);
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || b"_.-~/:".contains(&byte) {
+            uri.push(char::from(byte));
+        } else {
+            uri.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    uri
 }
