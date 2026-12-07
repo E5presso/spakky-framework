@@ -347,6 +347,46 @@ class BillingHandler:
 - 도메인 이벤트 처리기에도 같은 선언을 씁니다. `spakky-mediator`가 처리기를 부를 때 구독자(선언이 없으면 빈 값), 처리기 이름, `event_id`를 채우므로, 같은 도메인 이벤트가 다시 전달되면 본문을 건너뜁니다. 도메인 이벤트는 프로세스 안에서 한 번 전달되고 재전달되지 않으므로, 실패한 처리기를 다시 실행해 주지는 않습니다.
 - 오래된 기록은 `purge(older_than)`으로 지웁니다. 보존 기간은 브로커가 같은 메시지를 다시 전달할 수 있는 기간보다 길어야 합니다.
 
+### 소비 유예
+
+아직 처리하면 안 되는 상태(예: 외부 시스템 점검 중)는 처리기 실패와 구분해 `EventDeferredError`로 알립니다.
+
+```python
+from spakky.event import EventDeferredError
+
+
+@EventHandler(subscriber="billing")
+class BillingHandler:
+    def __init__(self, gateway: IPaymentGateway) -> None:
+        self._gateway = gateway
+
+    @on_event(OrderPlaced)
+    async def charge(self, event: OrderPlaced) -> None:
+        if await self._gateway.under_maintenance():
+            raise EventDeferredError(retry_after=30.0)
+        ...
+```
+
+- `retry_after`는 유한한 양수 초이고 기본값은 `1.0`입니다. 그 밖의 값은 `InvalidEventDeferralError`가 납니다.
+- 소비자는 시도 횟수를 세지 않고, 메시지를 확인(ack/commit)하지 않은 채 `retry_after` 뒤에 다시 전달합니다. dead-letter로 보내지 않습니다.
+- 같은 구독자의 다른 처리기는 그대로 실행되고, 다시 전달될 때는 성공하지 못한 처리기만 실행됩니다.
+- 부작용을 만들기 전에 예외를 내거나, 처리기의 트랜잭션이 롤백된 뒤에 예외가 소비자에 닿게 합니다.
+- 이미 실행 중인 처리기의 긴 작업을 중단시키지는 않습니다.
+- Domain Event를 로컬에서 dispatch할 때는 다시 전달하지 않고 `publish()`를 부른 쪽으로 예외가 올라갑니다.
+
+### 발행 헤더와 텔레메트리
+
+`DirectEventBus` / `AsyncDirectEventBus`는 통합 이벤트를 보낼 때 다음 헤더를 만들어 `IEventTransport.send(event_name, payload, headers, partition_key)`에 넘깁니다. `spakky-outbox`의 버스도 같은 헤더를 Outbox 메시지에 저장합니다.
+
+| 헤더 | 조건 | 내용 |
+| --- | --- | --- |
+| `traceparent` | `spakky-tracing`의 `ITracePropagator` | 현재 `TraceContext` |
+| `spakky.auth.context_snapshot` | `SPAKKY_AUTH_SNAPSHOT_PROPAGATION_ENABLED=true`이고 현재 scope에 `AuthContext`가 있을 때 | signed `AuthContextSnapshot` |
+
+`Authorization: Bearer ...` 헤더는 이벤트 헤더로 보내지 않습니다. 전파를 켰고 `AuthContext`도 있는데 snapshot signer가 없으면 `AuthSnapshotPropagationSignerUnavailableError`로 발행이 실패합니다.
+
+`spakky.event.telemetry.IEventTelemetry` 구현체가 컨테이너에 있으면 버스는 발행마다, 소비자는 처리기 호출마다 `EventSpanRecord`를 넘깁니다. 구현체가 없으면 아무것도 기록하지 않습니다. OpenTelemetry로 내보내는 구현체와 스팬 속성은 [OpenTelemetry 통합](opentelemetry.md#이벤트-스팬)에 있습니다.
+
 ### 브로커 없이 실행하기 (메모리 구현체)
 
 메모리 구현체는 실제 직렬화를 거치고 같은 전달 계약을 따르므로, 브로커 없이 통합 이벤트 흐름을 테스트하거나 로컬에서 실행할 수 있습니다. 플러그인 엔트리 포인트가 아니므로 자동으로 켜지지 않습니다. 직접 호출해 켜고, 브로커 플러그인과 한 애플리케이션에서 함께 쓰지 않습니다.
