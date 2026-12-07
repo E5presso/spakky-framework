@@ -208,7 +208,7 @@ class AsyncUserService:
 
 `spakky-tracing`은 필수 의존성으로 자동 설치됩니다. `ITracePropagator`가 컨테이너에 등록되어 있으면 이벤트 발행/소비 시 `TraceContext`가 자동으로 전파됩니다.
 
-- **발행 측**: `IEventTransport.send()` 시 현재 `TraceContext`를 Kafka 메시지 헤더에 주입합니다
+- **발행 측**: `DirectEventBus`(Outbox를 쓰면 `OutboxEventBus`)가 현재 `TraceContext`를 헤더에 주입하고, `IEventTransport.send()`가 그 헤더를 Kafka 메시지 헤더로 보냅니다
 - **소비 측**: 수신 메시지에서 `TraceContext`를 추출하여 자식 스팬을 생성합니다
 - 헤더가 없으면 새로운 루트 트레이스를 시작합니다
 - `IEventTelemetry` 구현체(예: `spakky-opentelemetry`)가 컨테이너에 있으면 핸들러 호출마다 처리 스팬을 남깁니다. 이때 처리 스팬의 부모는 발행 스팬입니다
@@ -471,7 +471,7 @@ class BillingOperations:
 
 | 컴포넌트 | 설명 |
 |-----------|-------------|
-| `KafkaEventTransport` | 동기 event transport(`IEventTransport`) |
+| `KafkaEventTransport` | 동기 event transport(`IEventTransport`, `IService`) |
 | `AsyncKafkaEventTransport` | 비동기 event transport(`IAsyncEventTransport`, `IAsyncService`) |
 | `KafkaEventConsumer` | 동기 event consumer(`IIntegrationEventConsumer`, `IEventRedriver`, background service) |
 | `AsyncKafkaEventConsumer` | 비동기 event consumer(`IAsyncIntegrationEventConsumer`, `IAsyncEventRedriver`, background service) |
