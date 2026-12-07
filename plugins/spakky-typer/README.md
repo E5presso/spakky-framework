@@ -235,9 +235,12 @@ if __name__ == "__main__":
 | 옵션 | 타입 | 설명 |
 |--------|------|-------------|
 | `name` | `str` | command 이름(기본값은 kebab-case 메서드명) |
+| `cls` | `type[TyperCommand]` | 커스텀 Typer command class |
+| `context_settings` | `dict` | Click context 설정 |
 | `help` | `str` | command 전체 help text |
 | `short_help` | `str` | command 목록용 짧은 help text |
 | `epilog` | `str` | command help 뒤에 표시할 text |
+| `options_metavar` | `str` | usage에 표시할 option metavar(기본값 `[OPTIONS]`) |
 | `hidden` | `bool` | help output에서 command 숨김 |
 | `deprecated` | `bool` | command를 deprecated로 표시 |
 | `no_args_is_help` | `bool` | 인자가 없을 때 help 표시 |
