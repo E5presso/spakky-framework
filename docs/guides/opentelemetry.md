@@ -14,7 +14,7 @@ Spakky의 트레이싱 아키텍처는 두 계층으로 나뉩니다:
 | 패키지 | 역할 |
 |--------|------|
 | `spakky-tracing` (Core) | `TraceContext`, `ITracePropagator` 추상화, `W3CTracePropagator` 기본 구현 |
-| `spakky-opentelemetry` (Plugin) | SDK provider/exporter, propagator 교체, Agent telemetry binding |
+| `spakky-opentelemetry` (Plugin) | SDK provider/exporter, propagator 교체, Agent telemetry binding, 이벤트 스팬 |
 
 `spakky-tracing`만 사용하면 외부 의존성 없이 W3C traceparent 전파가 동작합니다.
 `spakky-opentelemetry`를 추가하면 OTLP exporter를 통해 Jaeger, Tempo 등 외부 백엔드로 트레이스를 전송할 수 있습니다.
@@ -49,6 +49,7 @@ app = (
 2. **`OTelSetupPostProcessor`** --- `TracerProvider` 초기화 및 propagator 교체 (`IPostProcessor`)
 3. **`LogContextBridge`** --- `spakky-logging`이 있을 때 trace context를 log context로 동기화
 4. **`OpenTelemetryAgentTelemetry`** --- `IAgentTelemetry`에 자동 bind되는 Agent span sink
+5. **`OpenTelemetryEventTelemetry`** --- `IEventTelemetry`에 자동 bind되는 이벤트 span sink
 
 ---
 
@@ -146,8 +147,9 @@ def post_process(self, pod: object) -> object:
 1. `OpenTelemetryConfig`에서 설정을 읽음
 2. `Resource`에 `service.name` 설정
 3. `TraceIdRatioBased` sampler로 샘플링 비율 적용
-4. `ExporterType`에 따라 `BatchSpanProcessor`에 exporter 연결
-5. `trace.set_tracer_provider(provider)` 호출
+4. `PresetSpanIdGenerator`를 `TracerProvider`의 `id_generator`로 지정
+5. `ExporterType`에 따라 `BatchSpanProcessor`에 exporter 연결
+6. `trace.set_tracer_provider(provider)` 호출
 
 ### OTelTracePropagator
 
