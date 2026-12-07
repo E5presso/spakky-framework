@@ -63,13 +63,42 @@ def test_render_mermaid_expect_solid_and_fault_edges(tmp_path: Path) -> None:
     assert '  order_PlaceOrderUseCase_run["order<br/>PlaceOrderUseCase.run"]' in mermaid
 
 
-def test_render_html_expect_model_embedded_in_page(tmp_path: Path) -> None:
-    """HTML 출력이 자리표시자 대신 모델 JSON을 담는지 검증한다."""
+def test_render_html_expect_graph_drawn_without_scripts(tmp_path: Path) -> None:
+    """HTML 출력이 스크립트 실행 없이도 보이는 SVG 그래프, 노드 상세, 점검 결과를 담는지 검증한다."""
     html = render_html(analyze(write_shop(tmp_path)))
+    body = html.split("<script>")[0]
 
-    assert "__EVENT_FLOW_MODEL__" not in html
-    assert '"name": "OrderHandler.pay"' in html
     assert html.startswith("<!DOCTYPE html>")
+    assert "__EVENT_FLOW_" not in html
+    assert '<g class="node event domain" data-id="event:OrderPlaced"' in body
+    assert 'data-id="on_event:order:OrderHandler.pay"' in body
+    assert 'class="edge fault" data-from="event:OrderPlaced"' in body
+    assert "OrderPaid via add_event at order/domain.py:29" in body
+    assert "2 services, 6 events, 5 handlers and use cases" in body
+    assert '<div class="issue unresolved_emission">shipping/service.py:49' in body
+
+
+def test_render_html_without_issues_expect_none_text(tmp_path: Path) -> None:
+    """점검 결과가 없으면 None을 표시하고, 분석 대상 밖에서 선언한 이벤트를 그렇게 적는지 검증한다."""
+    (tmp_path / "handlers.py").write_text(
+        "from elsewhere import Ping\n"
+        "from spakky.event.stereotype.event_handler import EventHandler, on_event\n"
+        "from saga import on_fault\n"
+        "@EventHandler()\n"
+        "class PingHandler:\n"
+        "    @on_event(Ping)\n"
+        "    def on_ping(self, event: Ping) -> None:\n"
+        "        return None\n"
+        "    @on_fault(Ping)\n"
+        "    def undo(self, fault: object) -> None:\n"
+        "        return None\n",
+        encoding="utf-8",
+    )
+
+    html = render_html(analyze(tmp_path))
+
+    assert "<p>None.</p>" in html
+    assert "outside the analyzed code" in html
 
 
 def test_cli_analyze_expect_text_on_stdout(tmp_path: Path) -> None:
