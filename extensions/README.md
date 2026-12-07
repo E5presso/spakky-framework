@@ -5,6 +5,7 @@ Spakky 프레임워크 전용 개발 도구 확장을 두는 곳입니다. `core
 | 경로 | 언어 | 하는 일 |
 |------|------|---------|
 | `spakky-language-server/` | Python | Pod 의존 관계와 이벤트 흐름을 분석해 LSP로 답하는 서버입니다. 에디터에 묶이지 않습니다. |
+| `spakky-analyzer/` | Rust | 같은 분석을 하는 Rust 엔진입니다. Python 분석기와 같은 JSON을 내고, 아직 에디터에 연결하지 않았습니다. |
 | `vscode/` | TypeScript | 서버를 띄우고 결과를 보여주는 VS Code 확장입니다. VS Code 포크(Cursor 등)도 같은 `.vsix`를 설치합니다. |
 
 ## 에디터를 더할 때
