@@ -1,0 +1,286 @@
+/* Event-flow panel. Colours and fonts come from the editor theme only. */
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --card-width: 240px;
+  --code-font: var(--vscode-editor-font-family, monospace);
+}
+
+body {
+  margin: 0;
+  padding: var(--space-4);
+  color: var(--vscode-foreground);
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+  font-weight: var(--vscode-font-weight);
+  line-height: 1.4;
+}
+
+h2 {
+  margin: var(--space-4) 0 var(--space-2);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--vscode-descriptionForeground);
+}
+
+h2:first-child {
+  margin-top: 0;
+}
+
+.muted {
+  color: var(--vscode-descriptionForeground);
+}
+
+.code {
+  font-family: var(--code-font);
+}
+
+.codicon {
+  font-size: 14px;
+  vertical-align: text-bottom;
+}
+
+/* Messages above the flow: a cycle, or a result that is not current. */
+.notice {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  margin-bottom: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--vscode-inputValidation-infoBorder, var(--vscode-contrastBorder, transparent));
+  background: var(--vscode-inputValidation-infoBackground, transparent);
+  border-radius: 3px;
+}
+
+.notice.cycle {
+  border-color: var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground));
+  background: var(--vscode-inputValidation-errorBackground, transparent);
+}
+
+.notice.cycle .codicon {
+  color: var(--vscode-errorForeground);
+}
+
+/* The flow: one column per step, read left to right. */
+.flow {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  overflow-x: auto;
+  padding-bottom: var(--space-2);
+}
+
+.column {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: var(--card-width);
+}
+
+.column-title {
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.arrow {
+  flex: none;
+  margin-top: 30px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.card {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  background: var(--vscode-editorWidget-background);
+  border: 1px solid var(--vscode-editorWidget-border, var(--vscode-contrastBorder, transparent));
+  border-radius: 4px;
+}
+
+.card:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.card:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: 1px;
+}
+
+.card.here {
+  border-color: var(--vscode-focusBorder);
+  background: var(--vscode-list-inactiveSelectionBackground, var(--vscode-editorWidget-background));
+  box-shadow: inset 3px 0 0 var(--vscode-focusBorder);
+}
+
+.card.cycle {
+  box-shadow: inset 3px 0 0 var(--vscode-errorForeground);
+}
+
+.card-head {
+  display: flex;
+  gap: var(--space-1);
+  align-items: baseline;
+}
+
+.card-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--code-font);
+  font-weight: 600;
+}
+
+.card-head .cycle-mark {
+  color: var(--vscode-errorForeground);
+}
+
+.card-service {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.card-service .code {
+  font-size: 12px;
+  color: var(--vscode-foreground);
+}
+
+.events {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.events dt {
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.events dd {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--code-font);
+  font-size: 12px;
+  color: var(--vscode-textLink-foreground);
+}
+
+/* What is undone when the handler fails, in order. */
+.faults {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: fault;
+}
+
+.fault {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: flex-start;
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--vscode-widget-border, var(--vscode-editorWidget-border, transparent));
+  counter-increment: fault;
+}
+
+.fault:first-child {
+  border-top: 0;
+}
+
+.fault-name {
+  flex: none;
+  width: var(--card-width);
+  font-family: var(--code-font);
+}
+
+.fault-name::before {
+  content: counter(fault) ". ";
+  color: var(--vscode-descriptionForeground);
+}
+
+.fault .card {
+  width: var(--card-width);
+}
+
+.not-undone .codicon {
+  color: var(--vscode-editorWarning-foreground);
+}
+
+/* Legend and the states without a flow. */
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin-top: var(--space-4);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--vscode-widget-border, var(--vscode-editorWidget-border, transparent));
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.legend .swatch {
+  display: inline-block;
+  width: 3px;
+  height: 11px;
+  margin-right: var(--space-1);
+  vertical-align: -1px;
+}
+
+.legend .swatch.here {
+  background: var(--vscode-focusBorder);
+}
+
+.legend .swatch.cycle {
+  background: var(--vscode-errorForeground);
+}
+
+.state {
+  max-width: 420px;
+}
+
+.state p {
+  margin: 0 0 var(--space-2);
+}
+
+.state-title {
+  font-weight: 600;
+}
+
+.link {
+  padding: 0;
+  font: inherit;
+  color: var(--vscode-textLink-foreground);
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+.link:hover {
+  color: var(--vscode-textLink-activeForeground);
+  text-decoration: underline;
+}
+
+.link:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+}
+
+.codicon-modifier-spin {
+  animation: codicon-spin 1.5s steps(30) infinite;
+}

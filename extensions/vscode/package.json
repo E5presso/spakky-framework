@@ -1,14 +1,62 @@
 {
   "name": "spakky",
   "displayName": "Spakky",
-  "description": "Pod dependencies and event flows of a Spakky project, inside the editor",
-  "version": "0.1.0",
+  "description": "Pod injection and event flow of a Spakky (Python DI framework) project: CodeLens, navigation, diagnostics, pod tree and event-flow panel.",
+  "version": "13.3.0",
   "publisher": "spakky",
   "license": "MIT",
-  "engines": { "vscode": "^1.85.0" },
-  "categories": ["Programming Languages", "Linters", "Visualization"],
-  "activationEvents": ["onLanguage:python", "workspaceContains:**/pyproject.toml"],
-  "main": "./out/extension.js",
+  "icon": "images/icon.png",
+  "galleryBanner": {
+    "color": "#1E1B2E",
+    "theme": "dark"
+  },
+  "homepage": "https://framework.spakky.com/guides/developer-tools/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/E5presso/spakky-framework.git",
+    "directory": "extensions/vscode"
+  },
+  "bugs": {
+    "url": "https://github.com/E5presso/spakky-framework/issues"
+  },
+  "qna": "https://github.com/E5presso/spakky-framework/issues",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters",
+    "Visualization"
+  ],
+  "keywords": [
+    "spakky",
+    "python",
+    "dependency injection",
+    "di",
+    "ioc",
+    "pod",
+    "event-driven",
+    "event flow",
+    "codelens",
+    "language server"
+  ],
+  "extensionKind": [
+    "workspace"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "Spakky runs the spakky-analyzer executable found in the workspace's virtualenv or named by a workspace setting."
+    },
+    "virtualWorkspaces": {
+      "supported": false,
+      "description": "spakky-analyzer reads the project's files from the local disk."
+    }
+  },
+  "activationEvents": [
+    "onLanguage:python"
+  ],
+  "main": "./dist/extension.js",
   "contributes": {
     "configuration": {
       "title": "Spakky",
@@ -16,36 +64,142 @@
         "spakky.languageServer.command": {
           "type": "string",
           "default": "",
-          "description": "Path of the spakky-analyzer executable. Empty: use the one packaged with the extension, then the one on PATH."
+          "scope": "machine-overridable",
+          "markdownDescription": "Path of the `spakky-analyzer` executable. Leave empty to look in this order: the workspace folder's virtualenv (`.venv/bin/spakky-analyzer`, on Windows `.venv\\Scripts\\spakky-analyzer.exe`), the executable packaged with the extension, then `PATH`. The environment variable `SPAKKY_LANGUAGE_SERVER` overrides this setting."
+        },
+        "spakky.trace.server": {
+          "type": "string",
+          "enum": [
+            "off",
+            "messages",
+            "verbose"
+          ],
+          "default": "off",
+          "scope": "window",
+          "markdownDescription": "Writes the messages exchanged with `spakky-analyzer` to the **Spakky** output channel."
         }
       }
     },
     "commands": [
-      { "command": "spakky.showEventFlow", "title": "Spakky: Show Event Flow Here" },
-      { "command": "spakky.refreshPods", "title": "Spakky: Refresh Pods", "icon": "$(refresh)" }
+      {
+        "command": "spakky.showEventFlow",
+        "title": "Show Event Flow Here",
+        "category": "Spakky",
+        "icon": "$(type-hierarchy-sub)"
+      },
+      {
+        "command": "spakky.refreshPods",
+        "title": "Refresh Pods",
+        "category": "Spakky",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "spakky.restartServer",
+        "title": "Restart Server",
+        "category": "Spakky",
+        "icon": "$(debug-restart)"
+      },
+      {
+        "command": "spakky.showOutput",
+        "title": "Show Output",
+        "category": "Spakky",
+        "icon": "$(output)"
+      },
+      {
+        "command": "spakky.showInjections",
+        "title": "Show Injections",
+        "category": "Spakky",
+        "icon": "$(references)"
+      }
     ],
-    "views": {
-      "explorer": [{ "id": "spakky.pods", "name": "Spakky Pods" }]
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "spakky",
+          "title": "Spakky",
+          "icon": "images/activity.svg"
+        }
+      ]
     },
+    "views": {
+      "spakky": [
+        {
+          "id": "spakky.pods",
+          "name": "Pods",
+          "icon": "images/activity.svg",
+          "contextualTitle": "Spakky"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "spakky.pods",
+        "contents": "No pods in this workspace.\nA pod is a class or function marked with @Pod or a stereotype such as @UseCase. If the server is not running, the [Spakky output](command:spakky.showOutput) has the reason; [restart the server](command:spakky.restartServer) after fixing it."
+      }
+    ],
     "menus": {
-      "view/title": [{ "command": "spakky.refreshPods", "when": "view == spakky.pods", "group": "navigation" }],
-      "editor/context": [{ "command": "spakky.showEventFlow", "when": "editorLangId == python", "group": "navigation@9" }]
+      "commandPalette": [
+        {
+          "command": "spakky.showEventFlow",
+          "when": "editorLangId == python"
+        },
+        {
+          "command": "spakky.showInjections",
+          "when": "false"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "spakky.refreshPods",
+          "when": "view == spakky.pods",
+          "group": "navigation@1"
+        },
+        {
+          "command": "spakky.restartServer",
+          "when": "view == spakky.pods",
+          "group": "1_server@1"
+        },
+        {
+          "command": "spakky.showOutput",
+          "when": "view == spakky.pods",
+          "group": "1_server@2"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "spakky.showInjections",
+          "when": "view == spakky.pods && viewItem == spakky.pod.injected",
+          "group": "inline"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "spakky.showEventFlow",
+          "when": "editorLangId == python",
+          "group": "navigation@9"
+        }
+      ]
     }
   },
   "scripts": {
-    "compile": "tsc -p .",
-    "bundle": "cargo build --release --manifest-path ../spakky-analyzer/Cargo.toml && mkdir -p bin && cp ../spakky-analyzer/target/release/spakky-analyzer bin/",
+    "compile": "tsc -p . && esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --target=node18",
+    "test:unit": "node --test out/test/server.test.js",
+    "bundle": "cargo build --release --locked --manifest-path ../spakky-analyzer/Cargo.toml && mkdir -p bin && cp ../spakky-analyzer/target/release/spakky-analyzer bin/",
     "test": "node ./out/test/run.js",
-    "package": "vsce package --allow-missing-repository --skip-license"
+    "screenshots": "node ./out/test/screenshots.js",
+    "package": "vsce package --baseContentUrl https://github.com/E5presso/spakky-framework/blob/main/extensions/vscode --baseImagesUrl https://raw.githubusercontent.com/E5presso/spakky-framework/main/extensions/vscode",
+    "vscode:prepublish": "npm run compile"
   },
   "dependencies": {
+    "@vscode/codicons": "^0.0.46-24",
     "vscode-languageclient": "^9.0.1"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
-    "@types/vscode": "^1.85.0",
-    "@vscode/test-electron": "^2.4.0",
+    "@types/vscode": "1.85.0",
+    "@vscode/test-electron": "^3.1.0",
     "@vscode/vsce": "^3.0.0",
+    "esbuild": "^0.28.2",
     "typescript": "^5.4.0"
   }
 }

@@ -43,7 +43,7 @@ export async function run(): Promise<void> {
   }, "code lenses");
   const titles = lenses.map((lens) => lens.command?.title);
   assert.ok(titles.includes("storage ← S3BlobStorage"), `pod lens missing: ${titles.join(" | ")}`);
-  assert.ok(titles.includes("pod: injected into 3 places"));
+  assert.ok(titles.includes("pod: injected into 4 places"));
   assert.ok(titles.some((title) => title?.startsWith("DocumentRegistered: received by 1 handler")));
 
   const parameter = lineOf(document, "def __init__(self, storage: IBlobStorage) -> None:");
@@ -66,6 +66,20 @@ export async function run(): Promise<void> {
 
   await vscode.commands.executeCommand("spakky.showEventFlow");
   await vscode.commands.executeCommand("spakky.refreshPods");
+
+  const commands = await vscode.commands.getCommands(true);
+  for (const command of ["spakky.restartServer", "spakky.showOutput"]) {
+    assert.ok(commands.includes(command), `${command} is not registered`);
+  }
+  await vscode.commands.executeCommand("spakky.restartServer");
+  const again = await until(async () => {
+    const found = await vscode.commands.executeCommand<vscode.CodeLens[]>(
+      "vscode.executeCodeLensProvider",
+      document.uri,
+    );
+    return found && found.length > 0 ? found : undefined;
+  }, "code lenses after a restart");
+  assert.strictEqual(again.length, lenses.length);
 
   const report = process.env.SPAKKY_TEST_REPORT;
   if (report) {
