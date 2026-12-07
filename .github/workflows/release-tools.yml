@@ -201,7 +201,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
           cache-dependency-path: extensions/vscode/package-lock.json
 
@@ -245,17 +245,10 @@ jobs:
           fi
 
       - name: Publish to VS Code Marketplace
-        working-directory: extensions/vscode
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
-        run: |
-          if [ -z "$VSCE_PAT" ]; then
-            echo "::notice::VSCE_PAT is not set. Skipping VS Code Marketplace."
-            exit 0
-          fi
-          for FILE in "$GITHUB_WORKSPACE"/vsix/*.vsix; do
-            npx vsce publish --packagePath "$FILE" --skip-duplicate
-          done
+        # Trusted Publishing: the Marketplace exchanges this job's GitHub OIDC
+        # token for a short-lived credential. The token can be exchanged only
+        # once, so every .vsix goes into one vsce call.
+        run: npx --yes @vscode/vsce@4.1.1 publish --oidc --skip-duplicate --packagePath vsix/*.vsix
 
       - name: Publish to Open VSX
         # Runs even when the Marketplace step failed; the two registries are independent.

@@ -540,7 +540,14 @@ gh workflow run release-tools.yml --ref main -f dry_run=false      # main에서�
 
 2.  **VS Code Marketplace publisher**: [Marketplace 관리 페이지](https://marketplace.visualstudio.com/manage)에서 publisher를 만듭니다. publisher ID는 `extensions/vscode/package.json`의 `publisher` 값과 같아야 합니다. 지금 값은 `spakky`이고, 그 ID를 쓸 수 없으면 `package.json`의 `publisher`를 만든 ID로 바꿉니다.
 
-3.  **Azure DevOps Personal Access Token**: [Azure DevOps](https://dev.azure.com/)의 User settings → Personal access tokens에서 token을 만듭니다. Organization은 "All accessible organizations", Scopes는 Marketplace → Manage입니다. 이 token을 저장소 secret `VSCE_PAT`로 저장합니다. [VS Code 게시 문서](https://code.visualstudio.com/api/working-with-extensions/publishing-extension)는 이 방식의 token(global PAT)이 2026-12-01부터 폐기된다고 적고 있습니다. token을 만들 수 없으면 그 문서의 Microsoft Entra ID 인증으로 `release-tools.yml`의 "Publish to VS Code Marketplace" 단계를 바꿔야 합니다.
+3.  **Marketplace Trusted Publishing**: Marketplace 관리 페이지에서 publisher를 열고 Trusted Publishing → Create에 아래 값을 넣습니다. `release-tools.yml`은 이 정책으로 `vsce publish --oidc`를 실행하므로 token이나 secret이 필요 없습니다. Azure DevOps의 global PAT은 2026-12-01에 폐기됐습니다([VS Code 게시 문서](https://code.visualstudio.com/api/working-with-extensions/publishing-extension)).
+
+    | 항목 | 값 |
+    |------|-----|
+    | Repository owner | `E5presso` |
+    | Repository | `spakky-framework` |
+    | Workflow | `release-tools.yml` |
+    | Environment | 비워 둠 |
 
 4.  **Open VSX namespace와 token**: [open-vsx.org](https://open-vsx.org/)에 Eclipse 계정으로 로그인해 Publisher Agreement에 서명하고, Settings → Access Tokens에서 token을 만듭니다. namespace를 한 번 만든 뒤 token을 저장소 secret `OVSX_PAT`로 저장합니다.
 
@@ -548,7 +555,7 @@ gh workflow run release-tools.yml --ref main -f dry_run=false      # main에서�
     npx ovsx create-namespace spakky -p <token>
     ```
 
-`VSCE_PAT`이나 `OVSX_PAT`이 없으면 해당 게시 단계만 건너뜁니다.
+`OVSX_PAT`이 없으면 Open VSX 게시 단계만 건너뜁니다. Marketplace에 Trusted Publishing 정책이 없으면 Marketplace 게시 단계가 실패합니다.
 
 `extensions/`를 고친 PR에서는 CI가 `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`, `cargo test --locked`와 확장의 `npm run compile`, `npm run test:unit`을 실행합니다. 에디터를 띄우는 `npm test`는 CI에서 실행하지 않으므로 확장을 고쳤으면 로컬에서 실행합니다.
 

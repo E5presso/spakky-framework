@@ -2,7 +2,7 @@
   "name": "spakky",
   "displayName": "Spakky",
   "description": "Pod injection and event flow of a Spakky (Python DI framework) project: CodeLens, navigation, diagnostics, pod tree and event-flow panel.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "spakky",
   "license": "MIT",
   "icon": "images/icon.png",
