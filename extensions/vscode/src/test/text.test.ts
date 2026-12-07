@@ -96,8 +96,12 @@ test("every walkthrough step has a Korean body with the same structure", () => {
       .map((line) => /^(## |```\w*|- |\d+\. |\| )/.exec(line)?.[1] ?? "")
       .filter(Boolean);
 
+  const blocks = (file: string): number =>
+    fs.readFileSync(path.join(root, file), "utf8").trim().split(/\n{2,}/).length;
+
   assert.strictEqual(bodies.length, 5);
   for (const body of bodies) {
     assert.deepStrictEqual(shape(`${body}.nls.ko.md`), shape(`${body}.md`), body);
+    assert.strictEqual(blocks(`${body}.nls.ko.md`), blocks(`${body}.md`), body);
   }
 });
