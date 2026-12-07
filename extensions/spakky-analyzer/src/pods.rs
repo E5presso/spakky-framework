@@ -250,6 +250,17 @@ impl PodGraph {
                     .filter(|c| projects.holds(application, &pods[*c].service))
                     .collect()
             })
+            // 그 타입의 pod가 자기 자신뿐인 애플리케이션은 이 pod를 쓰지 않는 것으로 본다.
+            // 자기와 같은 타입을 감싸는 pod가 자기를 받는 가짜 순환을 막는다.
+            .map(|held: Vec<usize>| match held.as_slice() {
+                [only]
+                    if dependency.state != DependencyState::Collection
+                        && std::ptr::eq(&pods[*only], owner) =>
+                {
+                    Vec::new()
+                }
+                _ => held,
+            })
             .collect();
         // 어느 애플리케이션에도 그 타입의 pod가 없으면 프로젝트의 의존 관계를 다 읽지
         // 못한 것일 수 있으므로, 전처럼 작업 폴더 전체를 한 컨테이너로 본다.
@@ -479,7 +490,7 @@ impl PodGraph {
                 continue;
             }
             // 한 인자가 애플리케이션마다 다른 pod를 받으면 서로 다른 컨테이너의 pod가
-            // 이어져 보인다. 구성원을 모두 담는 애플리케이션이 없으면 순환이 아니다.
+            // 이어져 보인다. 순환의 모든 주입을 하는 컨테이너가 없으면 순환이 아니다.
             if !self.in_one_container(&cycle) {
                 continue;
             }

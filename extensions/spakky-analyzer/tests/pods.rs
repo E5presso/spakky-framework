@@ -1501,3 +1501,52 @@ fn findings_with_a_loop_inside_one_application_expect_cycle() {
 
     assert_eq!(graph.findings().len(), 2);
 }
+
+#[test]
+fn findings_with_a_wrapper_pod_alone_in_one_application_expect_no_cycle() {
+    let graph = analyzed_workspace(
+        "wrapper",
+        &[
+            (
+                "libs/l",
+                "pyproject.toml",
+                "[project]\nname = \"l\"\n".to_owned(),
+            ),
+            (
+                "libs/l/l",
+                "api.py",
+                format!(
+                    "from abc import ABC\n\n{POD_IMPORTS}\n\nclass IX(ABC): ...\n\n\n@Pod()\nclass Caching(IX):\n    def __init__(self, inner: IX) -> None: ...\n"
+                ),
+            ),
+            (
+                "apps/a",
+                "pyproject.toml",
+                "[project]\nname = \"a\"\ndependencies = [\"l\"]\n".to_owned(),
+            ),
+            (
+                "apps/a/a",
+                "impl.py",
+                format!(
+                    "{POD_IMPORTS}\nfrom l.api import IX\n\n\n@Primary()\n@Pod()\nclass XA(IX): ...\n"
+                ),
+            ),
+            (
+                "apps/b",
+                "pyproject.toml",
+                "[project]\nname = \"b\"\ndependencies = [\"l\"]\n".to_owned(),
+            ),
+        ],
+    );
+
+    // apps/b에는 IX pod가 Caching뿐이다. Caching이 자기를 받는다고 보지 않는다.
+    assert_eq!(
+        first_dependency(&graph, "Caching"),
+        (
+            DependencyState::Resolved,
+            ChoiceReason::Primary,
+            vec!["XA".to_owned()]
+        )
+    );
+    assert!(graph.findings().is_empty());
+}
