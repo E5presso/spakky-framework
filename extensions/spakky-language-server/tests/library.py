@@ -107,21 +107,111 @@ class Catalog:
     def __init__(self, shelf: Shelf) -> None: ...
 """
 
+STEREOTYPES = """
+from spakky.core.pod.annotations.pod import Pod
+from spakky.core.stereotype.usecase import UseCase
+
+
+class Gateway(Pod): ...
+
+
+class PaymentGateway(Gateway): ...
+
+
+class Workflow(UseCase): ...
+"""
+
+PAYMENTS = """
+from abc import ABC
+
+from spakky.core.pod.annotations.pod import Pod
+from spakky.core.pod.annotations.primary import Primary as Preferred
+
+from stereotypes import PaymentGateway, Workflow
+
+
+class IPaymentGateway(ABC): ...
+
+
+@PaymentGateway()
+class CardGateway(IPaymentGateway): ...
+
+
+@PaymentGateway(name="bank")
+class BankGateway(IPaymentGateway): ...
+
+
+class Receipt: ...
+
+
+@Pod()
+def paper_receipt() -> Receipt:
+    return Receipt()
+
+
+@Pod()
+def mail_receipt() -> Receipt:
+    return Receipt()
+
+
+class ILedger(ABC): ...
+
+
+@Preferred()
+@Pod()
+class PaperLedger(ILedger): ...
+
+
+@Preferred()
+@Pod()
+class CloudLedger(ILedger): ...
+
+
+@Workflow()
+class PayFineWorkflow:
+    def __init__(
+        self, gateway: IPaymentGateway, receipt: Receipt, ledger: ILedger
+    ) -> None: ...
+"""
+
+FINES = """
+from stereotypes import Gateway
+
+
+class IFineTable: ...
+
+
+@Gateway()
+class LocalFineTable(IFineTable): ...
+
+
+@Gateway()
+class RemoteFineTable(IFineTable): ...
+
+
+@Gateway()
+class FineCalculator:
+    def __init__(self, table: IFineTable) -> None: ...
+"""
+
 
 def write_library(root: Path) -> Path:
     """Write the project under `root` and return `root`."""
     (root / "contracts.py").write_text(CONTRACTS, encoding="utf-8")
     (root / "lending.py").write_text(LENDING, encoding="utf-8")
+    (root / "stereotypes.py").write_text(STEREOTYPES, encoding="utf-8")
+    (root / "payments.py").write_text(PAYMENTS, encoding="utf-8")
+    (root / "fines.py").write_text(FINES, encoding="utf-8")
     hidden = root / ".venv" / "lib"
     hidden.mkdir(parents=True, exist_ok=True)
     (hidden / "broken.py").write_text("def (:", encoding="utf-8")
     return root
 
 
-def line_of(text: str) -> int:
-    """Return the 1-based line of `lending.py` that contains `text`."""
+def line_of(text: str, source: str = LENDING) -> int:
+    """Return the 1-based line of `source` (`lending.py` by default) that contains `text`."""
     return next(
         number
-        for number, line in enumerate(LENDING.splitlines(), start=1)
+        for number, line in enumerate(source.splitlines(), start=1)
         if text in line
     )

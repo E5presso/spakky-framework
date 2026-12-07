@@ -12,7 +12,7 @@ from spakky.saga.eventflow.error import EventFlowSourceNotFoundError
 
 from spakky.language_server.events import FlowIndex
 from spakky.language_server.places import Finding, FindingSeverity, Lens, Place
-from spakky.language_server.pods import PodAnalyzer, PodGraph
+from spakky.language_server.pods import PodAnalyzer, PodGraph, PodInfo, PodKind
 
 SERVER_NAME = "spakky"
 SERVER_VERSION = "0.1.0"
@@ -27,6 +27,16 @@ _SEVERITIES = {
     FindingSeverity.WARNING: types.DiagnosticSeverity.Warning,
     FindingSeverity.INFORMATION: types.DiagnosticSeverity.Information,
 }
+_SYMBOL_KINDS = {
+    PodKind.CLASS: types.SymbolKind.Class,
+    PodKind.FUNCTION: types.SymbolKind.Function,
+}
+_CONTAINER = "{service} · {stereotype}"
+"""Text an editor shows beside a pod in its symbol search."""
+_MARK_PRIMARY = "Mark {name} as @Primary"
+_DATA_POD = "pod"
+_DATA_PARAMETER = "parameter"
+"""Keys of `Diagnostic.data` that name the parameter a diagnostic is about."""
 _LINE_END = 10_000
 """Column past the end of any line, so a range covers the whole line."""
 
@@ -54,6 +64,9 @@ class SpakkyLanguageServer(LanguageServer):
         self._register(types.TEXT_DOCUMENT_IMPLEMENTATION, self._on_implementation)
         self._register(types.TEXT_DOCUMENT_REFERENCES, self._on_references)
         self._register(types.TEXT_DOCUMENT_CODE_LENS, self._on_code_lens)
+        self._register(types.TEXT_DOCUMENT_HOVER, self._on_hover)
+        self._register(types.WORKSPACE_SYMBOL, self._on_workspace_symbol)
+        self._register(types.TEXT_DOCUMENT_CODE_ACTION, self._on_code_action)
         self._register(FOCUS_REQUEST, self._on_focus)
         self._register(PODS_REQUEST, self._on_pods)
 
@@ -108,6 +121,76 @@ class SpakkyLanguageServer(LanguageServer):
             for lens in lenses
         ]
 
+    def _on_hover(self, params: types.HoverParams) -> types.Hover | None:
+        path = self._relative(params.text_document.uri)
+        if self._pods is None or path is None:
+            return None
+        position = params.position
+        text = self._pods.hover(path, position.line + 1, position.character)
+        if text is None:
+            return None
+        return types.Hover(
+            contents=types.MarkupContent(kind=types.MarkupKind.Markdown, value=text)
+        )
+
+    def _on_workspace_symbol(
+        self, params: types.WorkspaceSymbolParams
+    ) -> list[types.SymbolInformation]:
+        if self._pods is None:
+            return []
+        return [
+            types.SymbolInformation(
+                name=pod.name,
+                kind=_SYMBOL_KINDS[pod.kind],
+                location=self._location(pod.place),
+                container_name=_CONTAINER.format(
+                    service=pod.service, stereotype=pod.stereotype
+                ),
+            )
+            for pod in self._pods.symbols(params.query)
+        ]
+
+    def _on_code_action(self, params: types.CodeActionParams) -> list[types.CodeAction]:
+        if self._pods is None:
+            return []
+        return [
+            types.CodeAction(
+                title=_MARK_PRIMARY.format(name=candidate.name),
+                kind=types.CodeActionKind.QuickFix,
+                diagnostics=[diagnostic],
+                edit=self._mark_primary(candidate),
+            )
+            for diagnostic in params.context.diagnostics
+            for candidate in self._pods.primary_fixes(*self._parameter(diagnostic))
+        ]
+
+    def _parameter(self, diagnostic: types.Diagnostic) -> tuple[str, str]:
+        """Read the pod and parameter a diagnostic of this server is about.
+
+        Two empty strings, which name no parameter, when it carries none.
+        """
+        data = diagnostic.data
+        if not isinstance(data, dict):
+            return "", ""
+        return str(data.get(_DATA_POD, "")), str(data.get(_DATA_PARAMETER, ""))
+
+    def _mark_primary(self, pod: PodInfo) -> types.WorkspaceEdit:
+        root = self._root if self._root is not None else Path()
+        return types.WorkspaceEdit(
+            changes={
+                (root / pod.place.path).as_uri(): [
+                    types.TextEdit(
+                        range=types.Range(
+                            start=types.Position(insertion.place.line - 1, 0),
+                            end=types.Position(insertion.place.line - 1, 0),
+                        ),
+                        new_text=insertion.text,
+                    )
+                    for insertion in pod.mark_primary
+                ]
+            }
+        )
+
     def _on_focus(self, params: object) -> dict[str, object] | None:
         # getattr: pygls hands the params of a custom request as a generated tuple type.
         uri, line = getattr(params, "uri", None), getattr(params, "line", None)
@@ -156,6 +239,12 @@ class SpakkyLanguageServer(LanguageServer):
                             severity=_SEVERITIES[finding.severity],
                             source=SERVER_NAME,
                             message=finding.message,
+                            data={
+                                _DATA_POD: finding.parameter[0],
+                                _DATA_PARAMETER: finding.parameter[1],
+                            }
+                            if finding.parameter is not None
+                            else None,
                         )
                         for finding in by_path.get(path, [])
                     ],

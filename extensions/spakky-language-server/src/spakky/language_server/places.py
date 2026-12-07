@@ -43,9 +43,23 @@ class Lens:
 
 
 @dataclass(frozen=True, slots=True)
+class Insertion:
+    """Text an editor inserts at the start of a line, pushing that line down."""
+
+    place: Place
+    text: str
+    """Whole lines, each ending with a line break."""
+
+
+@dataclass(frozen=True, slots=True)
 class Finding:
     """A problem an editor marks on a line."""
 
     place: Place
     severity: FindingSeverity
     message: str
+    parameter: tuple[str, str] | None = None
+    """Pod identifier and parameter name the finding is about.
+
+    None when the finding is not about one constructor parameter.
+    """
