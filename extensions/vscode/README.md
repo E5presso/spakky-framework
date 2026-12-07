@@ -61,7 +61,7 @@ uv add --dev spakky-analyzer
 
 ## 언어
 
-VS Code의 표시 언어가 한국어면 CodeLens, 인레이 힌트, hover, 진단, Pods 뷰, Event Flow 패널, 명령 이름, 설정 설명이 한국어로 나옵니다. 그 밖의 표시 언어에서는 영어로 나옵니다. 따로 고르는 설정은 없습니다. 시작하기 화면의 본문은 영어입니다.
+VS Code의 표시 언어가 한국어면 CodeLens, 인레이 힌트, hover, 진단, Pods 뷰, Event Flow 패널, 명령 이름, 설정 설명, 시작하기 화면이 한국어로 나옵니다. 그 밖의 표시 언어에서는 영어로 나옵니다. 따로 고르는 설정은 없습니다.
 
 위 그림 넷은 이 확장의 테스트용 예제 프로젝트(`src/test/workspace`, 지어낸 문서 업로드 서비스)를 VS Code에서 열어 찍은 화면입니다.
 
@@ -125,7 +125,7 @@ npm run package -- --target darwin-arm64
 
 - `npm test`는 `SPAKKY_TEST_EDITOR`(에디터 실행 파일), `SPAKKY_TEST_WORKSPACE`, `SPAKKY_LANGUAGE_SERVER`로 대상을 바꿉니다.
 - `npm run screenshots`는 `SPAKKY_SCREENSHOT_THEME`(예: `Default Light Modern`)과 `SPAKKY_SCREENSHOT_DIRECTORY`를 받습니다. `SPAKKY_LANGUAGE=ko`를 주면 표시 언어와 상관없이 한국어 화면을 찍습니다.
-- 문구를 더하면 `src/l10n/ko.json`(실행 중 문구)과 `package.nls.ko.json`(명령, 설정, 시작하기)에 번역을 함께 넣습니다. 빠지면 `npm run test:unit`이 실패합니다. 분석기가 내는 문구는 `extensions/spakky-analyzer/src/text.rs`에 있습니다.
+- 문구를 더하면 `src/l10n/ko.json`(실행 중 문구)과 `package.nls.ko.json`(명령, 설정, 시작하기의 제목)에 번역을 함께 넣습니다. 시작하기 화면의 본문 `walkthrough/<단계>.md`를 고치면 한국어 본문 `walkthrough/<단계>.nls.ko.md`도 같은 구조로 고칩니다. 빠지면 `npm run test:unit`이 실패합니다. 분석기가 내는 문구는 `extensions/spakky-analyzer/src/text.rs`에 있습니다.
 - `images/icon.png`와 `images/banner.png`는 같은 폴더의 SVG를 headless Chrome으로 그린 것입니다.
 - `.vsix`는 플랫폼마다 따로 만듭니다. `bin/`의 실행 파일이 그 플랫폼용이기 때문입니다. 릴리스 workflow가 다섯 플랫폼의 `.vsix`를 만듭니다.
 - `CHANGELOG.md`는 버전을 올리는 PR에서 직접 씁니다. `release-tools.yml`이 그 버전의 절을 GitHub Release 노트로 씁니다.
