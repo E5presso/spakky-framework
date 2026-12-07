@@ -1,88 +1,52 @@
-"""Spakky Saga package - Distributed transaction saga orchestration."""
+"""Choreography sagas for Spakky: faults of events and the handlers that undo."""
 
 from spakky.core.application.plugin import Plugin
-from spakky.saga.auth import SAGA_AUTH_BOUNDARY, SagaAuthExecutionContext
-from spakky.saga.base import AbstractSaga, saga_step
-from spakky.saga.data import AbstractSagaData
+
+from spakky.saga.causation import (
+    CAUSES_HEADER,
+    MAX_CAUSES,
+    Causation,
+    CausationContextCarrier,
+    Cause,
+)
 from spakky.saga.error import (
     AbstractSpakkySagaError,
-    SagaCompensationFailedError,
-    SagaEngineNotConnectedError,
-    SagaFlowDefinitionError,
-    SagaParallelMergeConflictError,
-    SagaStepTimeoutError,
+    FaultDispatcherUnavailableError,
+    UnsupportedFaultEventTypeError,
 )
-from spakky.saga.stereotype import Saga
-from spakky.saga.flow import (
-    ActionFn,
-    CompensateFn,
-    FlowItem,
-    Parallel,
-    SagaFlow,
-    SagaStep,
-    Transaction,
-    parallel,
-    saga_flow,
-    step,
+from spakky.saga.fault import (
+    FAULT_EVENT_NAME_SUFFIX,
+    DomainFault,
+    Fault,
+    FaultTypes,
+    IntegrationFault,
 )
-from spakky.saga.engine import run_saga_flow
-from spakky.saga.result import SagaResult, StepRecord, StepStatus
-from spakky.saga.status import SagaStatus
-from spakky.saga.strategy import (
-    Compensate,
-    ErrorStrategy,
-    ExponentialBackoff,
-    Retry,
-    Skip,
-)
+from spakky.saga.known_events import KnownEventPostProcessor, KnownEvents
+from spakky.saga.listener import AsyncFaultDeliveryListener, FaultDeliveryListener
+from spakky.saga.routing import FaultHandlerMethod, on_fault
 
 PLUGIN_NAME = Plugin(name="spakky-saga")
 """Plugin identifier for the Spakky Saga package."""
 
 __all__ = [
-    # Stereotype
-    "Saga",
-    # Base
-    "AbstractSaga",
-    "saga_step",
-    # Auth
-    "SAGA_AUTH_BOUNDARY",
-    "SagaAuthExecutionContext",
-    # Data
-    "AbstractSagaData",
-    # Status
-    "SagaStatus",
-    # Result
-    "SagaResult",
-    "StepRecord",
-    "StepStatus",
-    # Strategy
-    "Compensate",
-    "Skip",
-    "ExponentialBackoff",
-    "Retry",
-    "ErrorStrategy",
-    # Flow
-    "SagaStep",
-    "Transaction",
-    "Parallel",
-    "SagaFlow",
-    "ActionFn",
-    "CompensateFn",
-    "FlowItem",
-    # Engine
-    "run_saga_flow",
-    # Builder
-    "step",
-    "parallel",
-    "saga_flow",
-    # Errors
-    "AbstractSpakkySagaError",
-    "SagaFlowDefinitionError",
-    "SagaCompensationFailedError",
-    "SagaParallelMergeConflictError",
-    "SagaEngineNotConnectedError",
-    "SagaStepTimeoutError",
-    # Plugin
+    "CAUSES_HEADER",
+    "FAULT_EVENT_NAME_SUFFIX",
+    "MAX_CAUSES",
     "PLUGIN_NAME",
+    "AbstractSpakkySagaError",
+    "AsyncFaultDeliveryListener",
+    "Causation",
+    "CausationContextCarrier",
+    "Cause",
+    "DomainFault",
+    "Fault",
+    "FaultDeliveryListener",
+    "FaultDispatcherUnavailableError",
+    "FaultHandlerMethod",
+    "FaultTypes",
+    "IntegrationFault",
+    "KnownEventPostProcessor",
+    "KnownEvents",
+    "UnsupportedFaultEventTypeError",
+    "on_fault",
 ]

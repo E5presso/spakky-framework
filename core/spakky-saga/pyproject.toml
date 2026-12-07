@@ -1,12 +1,17 @@
 [project]
 name = "spakky-saga"
 version = "13.3.0"
-description = "Distributed transaction saga orchestration for Spakky Framework"
+description = "Choreography sagas for Spakky Framework: event faults and the handlers that undo"
 readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "MIT" }
 authors = [{ name = "Spakky", email = "sejong418@icloud.com" }]
-dependencies = ["spakky>=13.3.0", "spakky-domain>=13.3.0", "spakky-auth>=13.3.0"]
+dependencies = [
+  "spakky>=13.3.0",
+  "spakky-domain>=13.3.0",
+  "spakky-event>=13.3.0",
+  "pydantic>=2.12.5",
+]
 
 [project.entry-points."spakky.plugins"]
 spakky-saga = "spakky.saga.main:initialize"
@@ -21,7 +26,7 @@ module-name = "spakky.saga"
 
 [tool.pyrefly]
 python-version = "3.12"
-search_path = ["src", ".", "../spakky-auth/src"]
+search_path = ["src", "."]
 project_excludes = ["**/__pycache__", "**/*.pyc"]
 
 [tool.ruff]
@@ -29,7 +34,7 @@ builtins = ["_"]
 cache-dir = "~/.cache/ruff"
 
 [tool.pytest.ini_options]
-pythonpath = ["src", "../spakky-auth/src"]
+pythonpath = ["src"]
 testpaths = "tests"
 python_files = ["test_*.py"]
 asyncio_mode = "auto"
@@ -67,4 +72,4 @@ exclude_lines = [
 [tool.uv.sources]
 spakky = { workspace = true }
 spakky-domain = { workspace = true }
-spakky-auth = { workspace = true }
+spakky-event = { workspace = true }

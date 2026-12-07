@@ -11,31 +11,27 @@ class AbstractSpakkySagaError(AbstractSpakkyFrameworkError, ABC):
     ...
 
 
-class SagaFlowDefinitionError(AbstractSpakkySagaError):
-    """Raised when a saga flow definition is invalid (static validation)."""
+class UnsupportedFaultEventTypeError(AbstractSpakkySagaError):
+    """Raised when a fault is requested for a type that cannot have one."""
 
-    message = "Invalid saga flow definition"
+    message = "A fault needs a domain or integration event type that is not a fault"
 
+    event_type: type
+    """What was given in place of an event type."""
 
-class SagaCompensationFailedError(AbstractSpakkySagaError):
-    """Raised when compensation fails during saga rollback."""
-
-    message = "Saga compensation failed"
-
-
-class SagaStepTimeoutError(AbstractSpakkySagaError):
-    """Raised internally when a step exceeds its timeout (routed through on_error)."""
-
-    message = "Saga step timed out"
+    def __init__(self, event_type: type) -> None:
+        super().__init__()
+        self.event_type = event_type
 
 
-class SagaParallelMergeConflictError(AbstractSpakkySagaError):
-    """Raised when parallel steps modify the same field during data merge."""
+class FaultDispatcherUnavailableError(AbstractSpakkySagaError):
+    """Raised when the fault of a domain event has no in-process dispatcher."""
 
-    message = "Parallel steps modified the same field"
+    message = "No domain event dispatcher is registered to deliver a fault"
 
+    event_type: type
+    """Domain event type whose fault could not be dispatched."""
 
-class SagaEngineNotConnectedError(AbstractSpakkySagaError):
-    """Raised when execute() is called before the saga engine is connected."""
-
-    message = "Saga engine is not connected"
+    def __init__(self, event_type: type) -> None:
+        super().__init__()
+        self.event_type = event_type
