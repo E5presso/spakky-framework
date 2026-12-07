@@ -281,7 +281,7 @@ plugin이 해당 문서를 DI-managed `PolicyDocument`로 로드합니다. 형�
 반환합니다. Condition은 `all`, `any`, `not` composition과 `equals`, `not_equals`, `in`,
 `contains`, `exists` operator를 지원합니다.
 
-Policy document의 top-level 필드는 다음과 같습니다. `version`과 `metadata` 외에는 모두 생략할 수 있습니다.
+Policy document의 top-level 필드는 다음과 같습니다. 모두 생략할 수 있습니다. `version`을 생략하면 `"1"`, `metadata`를 생략하면 `name: policy`가 됩니다.
 
 | 필드 | 의미 |
 | --- | --- |

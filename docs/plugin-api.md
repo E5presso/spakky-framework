@@ -447,7 +447,7 @@ feature package를 의존성에 포함해야 합니다:
 [project]
 name = "spakky-rabbitmq"
 dependencies = [
-    "spakky-event>=13.3.0",  # spakky-event에 의존
+    "spakky-event>=14.1.0",  # spakky-event에 의존
     "aio-pika>=9.6.2",
 ]
 ```
