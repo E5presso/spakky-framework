@@ -103,6 +103,18 @@ class CronHandler:
         print("분기 리포트...")
 ```
 
+`Crontab`의 필드는 다음과 같습니다. `None`은 모든 값(wildcard)을 뜻하고, `tuple`은 여러 값을 뜻합니다.
+
+| 필드 | 타입 | 기본값 |
+|------|------|--------|
+| `month` | `Month \| tuple[Month, ...] \| None` | `None` |
+| `day` | `int \| tuple[int, ...] \| None` | `None` |
+| `weekday` | `Weekday \| tuple[Weekday, ...] \| None` | `None` |
+| `hour` | `int` | `0` |
+| `minute` | `int` | `0` |
+
+`@schedule`에는 `interval`, `at`, `crontab` 중 정확히 하나만 지정합니다. 하나도 없거나 둘 이상이면 `InvalidScheduleSpecificationError`가 발생합니다.
+
 ---
 
 ## @task와 @schedule 동시 적용
@@ -131,7 +143,20 @@ class MixedHandler:
 ```
 
 !!! tip "실제 실행은 플러그인이 담당"
-`@task`와 `@schedule`은 메타데이터만 부여합니다. 실제 실행은 `spakky-celery` 같은 플러그인이 처리합니다.
+    `@task`와 `@schedule`은 메타데이터만 부여합니다. 실제 실행은 `spakky-celery` 같은 플러그인이 처리합니다.
+
+---
+
+## Task route 조회
+
+`TaskRegistrationPostProcessor`는 `@TaskHandler` Pod의 `@task` 메서드를 모읍니다. `get_task_routes()`는 bound method를 키로, `TaskRoute`를 값으로 하는 `dict`의 복사본을 반환합니다.
+
+```python
+from spakky.task import TaskRegistrationPostProcessor
+
+post_processor = app.container.get(type_=TaskRegistrationPostProcessor)
+routes = post_processor.get_task_routes()
+```
 
 ---
 
@@ -162,3 +187,16 @@ executor.execute(
 ```
 
 보호된 task는 기존 auth AOP metadata를 route metadata로 보존합니다. 따라서 `spakky-auth` enforcement가 함께 적용된 같은 프로세스 직접 실행에서는 `ALLOW`만 사용자 task를 호출하고, `CHALLENGE`, `DENY`, `ERROR` 결정은 fail-closed로 처리됩니다.
+
+`spakky-task` 플러그인을 로드하면 `DirectTaskExecutor`가 Pod로 등록됩니다. `execute()`는 동기 task만 실행하므로, `async def` task는 `await executor.execute_async(...)`로 실행합니다.
+
+---
+
+## 에러
+
+| 에러 | 발생 조건 |
+|------|-----------|
+| `InvalidScheduleSpecificationError` | `@schedule`에 `interval`, `at`, `crontab`을 하나도 주지 않았거나 둘 이상 준 경우 |
+| `TaskNotFoundError` | `DirectTaskExecutor`가 handler에서 `method_name`과 같은 이름의 메서드를 찾지 못한 경우 |
+| `TaskApplicationContextNotFoundError` | `ApplicationContext`가 주입되지 않은 `DirectTaskExecutor`로 실행한 경우 |
+| `TaskAsyncInvocationRequiredError` | `async def` task를 `DirectTaskExecutor.execute()`로 실행한 경우 |

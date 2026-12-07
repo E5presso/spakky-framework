@@ -137,6 +137,8 @@ result = executor.execute(
 )
 ```
 
+`spakky-task` 플러그인을 로드하면 `DirectTaskExecutor`가 Pod로 등록됩니다. `execute()`는 동기 task만 실행합니다. `async def` task를 넘기면 `TaskAsyncInvocationRequiredError`가 발생하므로 `await executor.execute_async(...)`를 사용합니다.
+
 ## 구성 요소
 
 | 구성 요소 | 설명 |
@@ -145,6 +147,7 @@ result = executor.execute(
 | `@task` | on-demand 태스크 dispatch용 메서드 decorator |
 | `@schedule` | 주기 실행용 메서드 decorator(`interval`, `at`, `crontab`) |
 | `TaskRoute` | `@task` 메서드용 annotation |
+| `TaskAuthMetadata` | `TaskRoute.auth_metadata`에 담기는 인증 요구사항 metadata |
 | `ScheduleRoute` | `@schedule` 메서드용 annotation |
 | `Crontab` | cron 유사 schedule 명세용 frozen dataclass |
 | `Weekday` | 요일용 `IntEnum`(Monday=0 ... Sunday=6) |
@@ -152,12 +155,15 @@ result = executor.execute(
 | `DirectTaskExecutor` | request-scope context를 유지하는 같은 프로세스 task 실행기 |
 | `DirectTaskInvocation` | 직접 실행 대상 handler/method/argument metadata |
 | `TaskRegistrationPostProcessor` | `@TaskHandler` pod를 스캔하고 `@task` 메서드를 수집 |
+| `ITaskResult` | dispatch된 task의 결과 핸들(`task_id`, `get()`, `get_async()`). `spakky.task.interfaces.task_result`에서 import |
 
 ## 에러
 
 | 에러 | 설명 |
 |-------|-------------|
-| `TaskNotFoundError` | registry에서 task reference를 찾을 수 없음 |
+| `TaskNotFoundError` | registry에서 task reference를 찾을 수 없음. `DirectTaskExecutor`는 handler에 `method_name`과 같은 이름의 메서드가 없을 때 발생시킴 |
+| `TaskApplicationContextNotFoundError` | `ApplicationContext`가 주입되지 않은 `DirectTaskExecutor`로 실행한 경우 |
+| `TaskAsyncInvocationRequiredError` | `async def` task를 `DirectTaskExecutor.execute()`로 실행한 경우 |
 | `DuplicateTaskError` | 이미 등록된 task를 다시 등록하려는 경우 |
 | `InvalidScheduleSpecificationError` | `@schedule` called with zero or multiple schedule options |
 
