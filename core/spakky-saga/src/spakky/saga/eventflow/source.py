@@ -6,6 +6,11 @@ from pathlib import Path
 
 _SHARED_SERVICE = "(shared)"
 _PACKAGE_FILE = "__init__"
+_HIDDEN_PREFIX = "."
+_SKIPPED_DIRECTORIES = frozenset(
+    {"venv", "node_modules", "__pycache__", "build", "dist"}
+)
+"""Directories that hold installed or generated code, not the project's own."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,6 +32,11 @@ def load_modules(root: Path, service: str | None) -> dict[str, SourceModule]:
     modules: dict[str, SourceModule] = {}
     for path in sorted(root.rglob("*.py")):
         relative = path.relative_to(root)
+        if any(
+            part.startswith(_HIDDEN_PREFIX) or part in _SKIPPED_DIRECTORIES
+            for part in relative.parts[:-1]
+        ):
+            continue
         parts = relative.with_suffix("").parts
         is_package = parts[-1] == _PACKAGE_FILE
         name = ".".join(parts[:-1] if is_package else parts)

@@ -1,0 +1,50 @@
+{
+  "name": "spakky",
+  "displayName": "Spakky",
+  "description": "Pod dependencies and event flows of a Spakky project, inside the editor",
+  "version": "0.1.0",
+  "publisher": "spakky",
+  "license": "MIT",
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Programming Languages", "Linters", "Visualization"],
+  "activationEvents": ["onLanguage:python", "workspaceContains:**/pyproject.toml"],
+  "main": "./out/extension.js",
+  "contributes": {
+    "configuration": {
+      "title": "Spakky",
+      "properties": {
+        "spakky.languageServer.command": {
+          "type": "string",
+          "default": "",
+          "description": "Path of the spakky-language-server executable. Empty: use .venv/bin/spakky-language-server of the workspace, then the one on PATH."
+        }
+      }
+    },
+    "commands": [
+      { "command": "spakky.showEventFlow", "title": "Spakky: Show Event Flow Here" },
+      { "command": "spakky.refreshPods", "title": "Spakky: Refresh Pods", "icon": "$(refresh)" }
+    ],
+    "views": {
+      "explorer": [{ "id": "spakky.pods", "name": "Spakky Pods" }]
+    },
+    "menus": {
+      "view/title": [{ "command": "spakky.refreshPods", "when": "view == spakky.pods", "group": "navigation" }],
+      "editor/context": [{ "command": "spakky.showEventFlow", "when": "editorLangId == python", "group": "navigation@9" }]
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p .",
+    "test": "node ./out/test/run.js",
+    "package": "vsce package --allow-missing-repository --skip-license"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "^1.85.0",
+    "@vscode/test-electron": "^2.4.0",
+    "@vscode/vsce": "^3.0.0",
+    "typescript": "^5.4.0"
+  }
+}

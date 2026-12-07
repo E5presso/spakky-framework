@@ -123,6 +123,10 @@ class SymbolTable:
                     continue
         self._classes[symbol.qualname] = symbol
 
+    def modules(self) -> list[SourceModule]:
+        """Return every parsed module."""
+        return list(self._modules.values())
+
     def classes(self) -> list[ClassSymbol]:
         return list(self._classes.values())
 
