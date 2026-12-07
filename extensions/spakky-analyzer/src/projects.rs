@@ -31,11 +31,12 @@ pub struct Projects {
 impl Projects {
     /// Read every `pyproject.toml` below `root`; the root's own names no service.
     ///
-    /// A file whose dependencies cannot be read (it does not parse, it has no
-    /// `[project]` table, or the table leaves `dependencies` or
-    /// `optional-dependencies` to the build backend) declares no project: its directory is treated like files
-    /// outside every project. Projects under a test or example directory are
-    /// skipped too, since they are built from the applications they exercise.
+    /// A file whose dependencies cannot be read declares no project, and its
+    /// directory is treated like files outside every project: a file that
+    /// does not parse, one with no `[project]` table, and one whose table
+    /// leaves `dependencies` or `optional-dependencies` to the build backend.
+    /// Projects under a test or example directory are skipped too, since they
+    /// are built from the applications they exercise.
     pub fn read(root: &Path) -> Self {
         let mut declared: Vec<(String, String, Vec<String>)> = Vec::new();
         Self::collect(root, &mut Vec::new(), &mut declared);
