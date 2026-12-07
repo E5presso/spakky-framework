@@ -1,6 +1,6 @@
 """Tests for the context scope and delivery listener of the event mediators."""
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import AbstractContextManager, contextmanager
 from datetime import UTC, datetime
 from typing import override
@@ -55,7 +55,7 @@ class TimelineCarrier(IEventContextCarrier):
         return self._scope(dict(headers))
 
     @contextmanager
-    def _scope(self, headers: dict[str, str]) -> Iterator[None]:
+    def _scope(self, headers: dict[str, str]) -> Generator[None]:
         self.arrived.append(headers)
         self.timeline.append("enter")
         try:

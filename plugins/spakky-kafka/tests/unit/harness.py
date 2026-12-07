@@ -8,7 +8,7 @@ client shapes.
 import asyncio
 import threading
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from typing import Any, override
@@ -116,7 +116,7 @@ class DeliveryProbe(IEventTelemetry, IEventContextCarrier):
         return self._scope(dict(headers))
 
     @contextmanager
-    def _scope(self, headers: dict[str, str]) -> Iterator[None]:
+    def _scope(self, headers: dict[str, str]) -> Generator[None]:
         self.arrived.append(headers)
         self.open_scopes += 1
         try:

@@ -1,6 +1,6 @@
 """Context carriers and delivery listeners reach every delivery through one Pod."""
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import AbstractContextManager, contextmanager
 from typing import override
 from unittest.mock import AsyncMock, Mock
@@ -80,7 +80,7 @@ class TenantCarrier(IEventContextCarrier):
         return self._scope(dict(headers))
 
     @contextmanager
-    def _scope(self, headers: dict[str, str]) -> Iterator[None]:
+    def _scope(self, headers: dict[str, str]) -> Generator[None]:
         self.arrived.append(headers)
         self.timeline.append("enter")
         try:

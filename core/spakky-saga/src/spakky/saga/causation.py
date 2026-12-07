@@ -6,7 +6,7 @@ of integration events and in a `ContextVar` inside one process, so that a fault
 of `QuotaReserved` can later be passed on as a fault of `DocumentSubmitted`.
 """
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import AbstractContextManager, contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -78,7 +78,7 @@ class Causation:
         return cls._CURRENT.get() or cls()
 
     @contextmanager
-    def active(self) -> Iterator[None]:
+    def active(self) -> Generator[None]:
         """Put this causation in effect until the block ends."""
         token = self._CURRENT.set(self)
         try:

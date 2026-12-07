@@ -1,6 +1,6 @@
 """Test doubles for the instruments a consumer hands to its deliveries."""
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import AbstractContextManager, contextmanager
 from typing import override
 
@@ -54,7 +54,7 @@ class DeliveryProbe(IEventTelemetry, IEventContextCarrier):
         return self._scope(dict(headers))
 
     @contextmanager
-    def _scope(self, headers: dict[str, str]) -> Iterator[None]:
+    def _scope(self, headers: dict[str, str]) -> Generator[None]:
         self.arrived.append(headers)
         self.open_scopes += 1
         try:
