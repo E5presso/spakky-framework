@@ -62,6 +62,7 @@ export SPAKKY_MCP__SERVERS='[
 | `command`, `args`, `env` | `stdio` 서버 프로세스를 구동할 명령, 인자, 환경변수 |
 | `url` | `streamable_http` 서버의 `http(s)` endpoint |
 | `auth.headers` | HTTP 요청에 붙일 정적 headers |
+| `auth.bearer_token` | bearer token 값. `auth.bearer_token_env`와 함께 쓸 수 없습니다. |
 | `auth.bearer_token_env` | bearer token을 읽을 환경변수 이름 |
 | `auth.oauth_client_credentials` | OAuth2 client-credentials token 요청 설정 |
 | `call_timeout_seconds` | MCP tool 호출 타임아웃. 기본 `60.0` |
@@ -122,6 +123,8 @@ run_input = RunAgentInput(
 운영 서비스에서는 raw token을 request payload에 직접 싣지 않습니다. `RunAgentInput.metadata`는 model adapter나 로그 경계까지 전달될 수 있으므로, 실제 token은 서버의 DB/vault에 두고 `IMcpRuntimeServerResolver`가 `connection_id`를 서버 쪽에서 해석하게 만듭니다.
 
 ```python
+from collections.abc import Mapping
+
 from spakky.agent import RunAgentInput
 from spakky.core.pod.annotations.pod import Pod
 from spakky.plugins.mcp import IMcpRuntimeServerResolver, McpServerConfig, McpTransport
@@ -139,7 +142,10 @@ class UserMcpResolver(IMcpRuntimeServerResolver):
     ) -> tuple[McpServerConfig, ...]:
         if run_input is None:
             return ()
-        connection_ids = run_input.metadata["mcp"]["servers"]
+        mcp = run_input.metadata.get("mcp")
+        if not isinstance(mcp, Mapping):
+            return ()
+        connection_ids = mcp.get("servers", ())
         return tuple(
             McpServerConfig(
                 name=connection.name,

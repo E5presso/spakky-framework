@@ -49,6 +49,7 @@ Server fields:
 | `command`, `args`, `env` | stdio server process command, arguments, and environment |
 | `url` | streamable HTTP MCP endpoint |
 | `auth.headers` | Static HTTP headers |
+| `auth.bearer_token` | Bearer token value. Cannot be combined with `auth.bearer_token_env` |
 | `auth.bearer_token_env` | Environment variable containing a bearer token |
 | `auth.oauth_client_credentials` | OAuth2 client-credentials token request config |
 | `call_timeout_seconds` | Per-tool call timeout. Default `60.0` |
