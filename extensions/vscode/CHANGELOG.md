@@ -2,6 +2,10 @@
 
 Spakky VS Code 확장과 `spakky-analyzer`의 변경 내역입니다. 두 도구는 같은 버전으로 함께 릴리스하고, 프레임워크 패키지의 버전과는 따로 올립니다.
 
+## 0.2.1
+
+- VS Code의 표시 언어가 한국어면 시작하기 화면(`Spakky: Get Started`)의 다섯 단계 본문도 한국어로 나옵니다. 0.2.0에서는 제목과 설명만 한국어였습니다.
+
 ## 0.2.0
 
 - 생성자 인자 뒤에 주입될 Pod를 인레이 힌트로 적습니다(`clock: IClock ← SystemClock`). `editor.codeLens`를 꺼 둔 에디터에서도 보입니다. 이름을 `Ctrl`/`Cmd`-클릭하면 그 Pod로 갑니다. 설정 `spakky.injections.display`(`inlayHint`, `codeLens`, `both`, `off`)로 적는 곳을 바꿉니다. 기본값이 `inlayHint`라서 인자 윗줄의 CodeLens는 기본으로 나오지 않습니다.

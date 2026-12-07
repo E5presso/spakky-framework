@@ -83,3 +83,25 @@ test("the Korean manifest translates exactly the keys of the English one", () =>
   assert.deepStrictEqual(Object.keys(read("package.nls.ko.json")).sort(), Object.keys(read("package.nls.json")).sort());
   assert.deepStrictEqual([...new Set(used)], Object.keys(read("package.nls.json")).sort());
 });
+
+test("every walkthrough step has a Korean body with the same structure", () => {
+  const root = path.resolve(SOURCE, "..");
+  const manifest = fs.readFileSync(path.join(root, "package.json"), "utf8");
+  const bodies = [...manifest.matchAll(/"markdown": "([^"]+)\.md"/g)].map((match) => match[1]);
+  // VS Code reads `<name>.nls.<display language>.md` in place of `<name>.md` when that file exists.
+  const shape = (file: string): string[] =>
+    fs
+      .readFileSync(path.join(root, file), "utf8")
+      .split("\n")
+      .map((line) => /^(## |```\w*|- |\d+\. |\| )/.exec(line)?.[1] ?? "")
+      .filter(Boolean);
+
+  const blocks = (file: string): number =>
+    fs.readFileSync(path.join(root, file), "utf8").trim().split(/\n{2,}/).length;
+
+  assert.strictEqual(bodies.length, 5);
+  for (const body of bodies) {
+    assert.deepStrictEqual(shape(`${body}.nls.ko.md`), shape(`${body}.md`), body);
+    assert.strictEqual(blocks(`${body}.nls.ko.md`), blocks(`${body}.md`), body);
+  }
+});
