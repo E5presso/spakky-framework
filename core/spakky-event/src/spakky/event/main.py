@@ -13,6 +13,7 @@ from spakky.event.bus.transport_event_bus import (
     DirectEventBus,
 )
 from spakky.event.auth_propagation import AuthContextSnapshotHeaderInjector
+from spakky.event.delivery import EventDeliveryInstruments
 from spakky.event.post_processor import EventHandlerProviderValidationPostProcessor
 from spakky.event.publisher.domain_event_publisher import (
     AsyncEventPublisher,
@@ -33,6 +34,7 @@ def initialize(app: SpakkyApplication) -> None:
     app.add(EventPublisher)
     app.add(AsyncEventPublisher)
     app.add(AuthContextSnapshotHeaderInjector)
+    app.add(EventDeliveryInstruments)
     app.add(DirectEventBus)
     app.add(AsyncDirectEventBus)
 

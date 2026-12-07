@@ -8,6 +8,7 @@ from spakky.domain.models.event import AbstractIntegrationEvent
 from spakky.tracing.propagator import ITracePropagator
 
 from spakky.event.auth_propagation import AuthContextSnapshotHeaderInjector
+from spakky.event.delivery import IEventContextCarrier
 from spakky.event.error import IntegrationEventTransportUnavailableError
 from spakky.event.event_publisher import (
     IAsyncEventBus,
@@ -26,6 +27,7 @@ class DirectEventBus(IEventBus):
     _propagator: ITracePropagator
     _auth_snapshot_headers: AuthContextSnapshotHeaderInjector
     _telemetry: IEventTelemetry | None
+    _carrier: IEventContextCarrier | None
     _adapters: dict[type, TypeAdapter[AbstractIntegrationEvent]]
 
     def __init__(
@@ -34,6 +36,7 @@ class DirectEventBus(IEventBus):
         propagator: ITracePropagator,
         auth_snapshot_headers: AuthContextSnapshotHeaderInjector | None = None,
         telemetry: IEventTelemetry | None = None,
+        carrier: IEventContextCarrier | None = None,
     ) -> None:
         """Initialize with the given transport and trace propagator."""
         self._transport = transport
@@ -42,6 +45,7 @@ class DirectEventBus(IEventBus):
             auth_snapshot_headers or AuthContextSnapshotHeaderInjector()
         )
         self._telemetry = telemetry
+        self._carrier = carrier
         self._adapters = {}
 
     @override
@@ -63,6 +67,8 @@ class DirectEventBus(IEventBus):
             headers: dict[str, str] = {}
             self._propagator.inject(headers)
             self._auth_snapshot_headers.inject(headers)
+            if self._carrier is not None:
+                self._carrier.inject(headers)
             self._transport.send(
                 event.event_name,
                 adapter.dump_json(event),
@@ -86,6 +92,7 @@ class AsyncDirectEventBus(IAsyncEventBus):
     _propagator: ITracePropagator
     _auth_snapshot_headers: AuthContextSnapshotHeaderInjector
     _telemetry: IEventTelemetry | None
+    _carrier: IEventContextCarrier | None
     _adapters: dict[type, TypeAdapter[AbstractIntegrationEvent]]
 
     def __init__(
@@ -94,6 +101,7 @@ class AsyncDirectEventBus(IAsyncEventBus):
         propagator: ITracePropagator,
         auth_snapshot_headers: AuthContextSnapshotHeaderInjector | None = None,
         telemetry: IEventTelemetry | None = None,
+        carrier: IEventContextCarrier | None = None,
     ) -> None:
         """Initialize with the given async transport and trace propagator."""
         self._transport = transport
@@ -102,6 +110,7 @@ class AsyncDirectEventBus(IAsyncEventBus):
             auth_snapshot_headers or AuthContextSnapshotHeaderInjector()
         )
         self._telemetry = telemetry
+        self._carrier = carrier
         self._adapters = {}
 
     @override
@@ -123,6 +132,8 @@ class AsyncDirectEventBus(IAsyncEventBus):
             headers: dict[str, str] = {}
             self._propagator.inject(headers)
             self._auth_snapshot_headers.inject(headers)
+            if self._carrier is not None:
+                self._carrier.inject(headers)
             await self._transport.send(
                 event.event_name,
                 adapter.dump_json(event),

@@ -49,9 +49,47 @@ class IAsyncEventConsumer(ABC):
 class IDomainEventConsumer(IEventConsumer, ABC):
     """Synchronous provider that registers in-process domain event handlers."""
 
+    @abstractmethod
+    @override
+    def register[EventT_contra: AbstractEvent](
+        self,
+        event: type[EventT_contra],
+        handler: EventHandlerCallback[EventT_contra],
+        *,
+        handler_name: HandlerName | None = None,
+    ) -> None:
+        """Register a handler callback for the given domain event type.
+
+        Args:
+            event: Domain event type the handler receives.
+            handler: Callback invoked with the event.
+            handler_name: Stable name of the handler, reported when it fails;
+                None derives a positional name.
+        """
+        ...
+
 
 class IAsyncDomainEventConsumer(IAsyncEventConsumer, ABC):
     """Asynchronous provider that registers in-process domain event handlers."""
+
+    @abstractmethod
+    @override
+    def register[EventT_contra: AbstractEvent](
+        self,
+        event: type[EventT_contra],
+        handler: AsyncEventHandlerCallback[EventT_contra],
+        *,
+        handler_name: HandlerName | None = None,
+    ) -> None:
+        """Register an async handler callback for the given domain event type.
+
+        Args:
+            event: Domain event type the handler receives.
+            handler: Callback awaited with the event.
+            handler_name: Stable name of the handler, reported when it fails;
+                None derives a positional name.
+        """
+        ...
 
 
 class IIntegrationEventConsumer(IEventConsumer, ABC):

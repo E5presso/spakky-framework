@@ -14,6 +14,7 @@ from spakky.event.delivery import (
     DeliveryCompleted,
     DeliveryDeadLettered,
     DeliveryRetry,
+    EventDeliveryInstruments,
     SubscriptionDelivery,
 )
 from spakky.event.error import EventDeferredError
@@ -120,7 +121,11 @@ def test_publish_without_ambient_trace_expect_root_span_named_in_traceparent() -
     """트레이스 없이 발행하면 새 트레이스의 발행 기록이 남고 헤더가 그 기록을 가리킨다."""
     telemetry = RecordingTelemetry()
     transport = RecordingTransport()
-    bus = DirectEventBus(transport, W3CTracePropagator(), telemetry=telemetry)
+    bus = DirectEventBus(
+        transport,
+        W3CTracePropagator(),
+        telemetry=telemetry,
+    )
 
     bus.send(DocumentRegistered(blob_key="documents/1"))
 
@@ -144,7 +149,11 @@ async def test_async_publish_inside_trace_expect_child_span_and_trace_restored()
     """진행 중인 트레이스 안에서 발행하면 그 자식 기록이 남고 원래 트레이스로 돌아온다."""
     telemetry = RecordingTelemetry()
     transport = AsyncRecordingTransport()
-    bus = AsyncDirectEventBus(transport, W3CTracePropagator(), telemetry=telemetry)
+    bus = AsyncDirectEventBus(
+        transport,
+        W3CTracePropagator(),
+        telemetry=telemetry,
+    )
     ambient = TraceContext.new_root()
     TraceContext.set(ambient)
 
@@ -223,7 +232,8 @@ def test_delivery_expect_one_record_per_handler_with_settled_result() -> None:
     TraceContext.set(publisher)
 
     outcome = delivery.deliver(
-        DocumentRegistered(blob_key="documents/1"), telemetry=telemetry
+        DocumentRegistered(blob_key="documents/1"),
+        instruments=EventDeliveryInstruments(telemetry=telemetry),
     )
 
     assert isinstance(outcome, DeliveryRetry)
@@ -255,7 +265,8 @@ async def test_async_delivery_last_attempt_expect_dead_lettered_result() -> None
     delivery.add("StorageHandler.promote", promote)
 
     outcome = await delivery.deliver(
-        DocumentRegistered(blob_key="documents/1"), telemetry=telemetry
+        DocumentRegistered(blob_key="documents/1"),
+        instruments=EventDeliveryInstruments(telemetry=telemetry),
     )
 
     assert isinstance(outcome, DeliveryDeadLettered)
@@ -279,7 +290,8 @@ async def test_async_delivery_deferred_expect_deferred_result() -> None:
     delivery.add("IndexHandler.index", index)
 
     await delivery.deliver(
-        DocumentRegistered(blob_key="documents/1"), telemetry=telemetry
+        DocumentRegistered(blob_key="documents/1"),
+        instruments=EventDeliveryInstruments(telemetry=telemetry),
     )
 
     [record] = telemetry.records
@@ -307,10 +319,15 @@ def test_in_memory_flow_expect_handler_span_child_of_publish_span() -> None:
     propagator = W3CTracePropagator()
     broker = InMemoryEventBroker()
     consumer = InMemoryEventConsumer(
-        broker, InMemoryEventConfig(), propagator, telemetry
+        broker,
+        InMemoryEventConfig(),
+        propagator,
+        EventDeliveryInstruments(telemetry=telemetry),
     )
     bus = DirectEventBus(
-        InMemoryEventTransport(broker), propagator, telemetry=telemetry
+        InMemoryEventTransport(broker),
+        propagator,
+        telemetry=telemetry,
     )
 
     def index(event: DocumentRegistered) -> None:
@@ -348,7 +365,10 @@ async def test_async_in_memory_flow_without_trace_headers_expect_root_handler_sp
     propagator = W3CTracePropagator()
     broker = InMemoryEventBroker()
     consumer = AsyncInMemoryEventConsumer(
-        broker, InMemoryEventConfig(), propagator, telemetry
+        broker,
+        InMemoryEventConfig(),
+        propagator,
+        EventDeliveryInstruments(telemetry=telemetry),
     )
     seen: list[DocumentRegistered] = []
 

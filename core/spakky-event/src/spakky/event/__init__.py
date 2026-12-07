@@ -12,7 +12,11 @@ from spakky.event.delivery import (
     DeliveryHeader,
     DeliveryState,
     EventDeliveryContext,
+    EventDeliveryInstruments,
     HandlerFailure,
+    IAsyncDeliveryListener,
+    IDeliveryListener,
+    IEventContextCarrier,
 )
 from spakky.event.retry import RetryMode, RetryPolicy
 from spakky.event.idempotency import (
@@ -117,6 +121,10 @@ __all__ = [
     "DeadLetterHeader",
     "HandlerFailure",
     "EventDeliveryContext",
+    "EventDeliveryInstruments",
+    "IEventContextCarrier",
+    "IDeliveryListener",
+    "IAsyncDeliveryListener",
     "IEventRedriver",
     "IAsyncEventRedriver",
     "RedriveResult",

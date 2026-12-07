@@ -28,6 +28,7 @@ from spakky.event.delivery import (
     DeliveryOutcome,
     DeliveryRetry,
     DeliveryState,
+    EventDeliveryInstruments,
     EventRouting,
     EventSubscriptions,
     HandlerFailure,
@@ -49,7 +50,6 @@ from spakky.event.memory.broker import (
 from spakky.event.memory.config import InMemoryEventConfig
 from spakky.event.redrive import IAsyncEventRedriver, IEventRedriver, RedriveResult
 from spakky.event.subscription import HandlerName, SubscriberName
-from spakky.event.telemetry import IEventTelemetry
 
 
 class InMemorySettlement:
@@ -210,7 +210,7 @@ class InMemoryEventConsumer(
     _broker: InMemoryEventBroker
     _config: InMemoryEventConfig
     _propagator: ITracePropagator | None
-    _telemetry: IEventTelemetry | None
+    _instruments: EventDeliveryInstruments | None
     _subscriptions: EventSubscriptions
     _adapters: dict[type[AbstractEvent], TypeAdapter[AbstractEvent]]
 
@@ -219,13 +219,13 @@ class InMemoryEventConsumer(
         broker: InMemoryEventBroker,
         config: InMemoryEventConfig,
         propagator: ITracePropagator | None = None,
-        telemetry: IEventTelemetry | None = None,
+        instruments: EventDeliveryInstruments | None = None,
     ) -> None:
         super().__init__()
         self._broker = broker
         self._config = config
         self._propagator = propagator
-        self._telemetry = telemetry
+        self._instruments = instruments
         self._subscriptions = EventSubscriptions(config.retry)
         self._adapters = {}
         broker.attach(self.drain)
@@ -287,16 +287,23 @@ class InMemoryEventConsumer(
         key = self._key(delivery)
         succeeded = 0
         failed = 0
-        for entry in self._broker.take_dead_letters(key, limit):
-            outcome = self._deliver(
-                delivery,
-                entry.message.model_copy(
-                    update={
-                        "state": DeliveryState(pending=entry.dead_letter.pending),
-                        "not_before": 0.0,
-                    }
-                ),
-            )
+        entries = self._broker.take_dead_letters(key, limit)
+        for index, entry in enumerate(entries):
+            try:
+                outcome = self._deliver(
+                    delivery,
+                    entry.message.model_copy(
+                        update={
+                            "state": DeliveryState(pending=entry.dead_letter.pending),
+                            "not_before": 0.0,
+                        }
+                    ),
+                )
+            except BaseException:
+                # 판정 없이 끝난 redrive는 꺼낸 dead letter를 잃지 않도록 되돌린다.
+                for kept in entries[index:]:
+                    self._broker.add_dead_letter(key, kept)
+                raise
             if isinstance(outcome, DeliveryCompleted):
                 succeeded += 1
                 continue
@@ -367,7 +374,12 @@ class InMemoryEventConsumer(
             )
         previous = InMemoryTracing.enter(self._propagator, message)
         try:
-            return delivery.deliver(event, message.state, telemetry=self._telemetry)
+            return delivery.deliver(
+                event,
+                message.state,
+                instruments=self._instruments,
+                headers=message.headers,
+            )
         finally:
             InMemoryTracing.leave(previous)
 
@@ -381,7 +393,7 @@ class AsyncInMemoryEventConsumer(
     _broker: InMemoryEventBroker
     _config: InMemoryEventConfig
     _propagator: ITracePropagator | None
-    _telemetry: IEventTelemetry | None
+    _instruments: EventDeliveryInstruments | None
     _subscriptions: AsyncEventSubscriptions
     _adapters: dict[type[AbstractEvent], TypeAdapter[AbstractEvent]]
 
@@ -390,13 +402,13 @@ class AsyncInMemoryEventConsumer(
         broker: InMemoryEventBroker,
         config: InMemoryEventConfig,
         propagator: ITracePropagator | None = None,
-        telemetry: IEventTelemetry | None = None,
+        instruments: EventDeliveryInstruments | None = None,
     ) -> None:
         super().__init__()
         self._broker = broker
         self._config = config
         self._propagator = propagator
-        self._telemetry = telemetry
+        self._instruments = instruments
         self._subscriptions = AsyncEventSubscriptions(config.retry)
         self._adapters = {}
         broker.attach_async(self.drain_async)
@@ -458,16 +470,23 @@ class AsyncInMemoryEventConsumer(
         key = self._key(delivery)
         succeeded = 0
         failed = 0
-        for entry in self._broker.take_dead_letters(key, limit):
-            outcome = await self._deliver_async(
-                delivery,
-                entry.message.model_copy(
-                    update={
-                        "state": DeliveryState(pending=entry.dead_letter.pending),
-                        "not_before": 0.0,
-                    }
-                ),
-            )
+        entries = self._broker.take_dead_letters(key, limit)
+        for index, entry in enumerate(entries):
+            try:
+                outcome = await self._deliver_async(
+                    delivery,
+                    entry.message.model_copy(
+                        update={
+                            "state": DeliveryState(pending=entry.dead_letter.pending),
+                            "not_before": 0.0,
+                        }
+                    ),
+                )
+            except BaseException:
+                # 판정 없이 끝난 redrive는 꺼낸 dead letter를 잃지 않도록 되돌린다.
+                for kept in entries[index:]:
+                    self._broker.add_dead_letter(key, kept)
+                raise
             if isinstance(outcome, DeliveryCompleted):
                 succeeded += 1
                 continue
@@ -546,7 +565,10 @@ class AsyncInMemoryEventConsumer(
         previous = InMemoryTracing.enter(self._propagator, message)
         try:
             return await delivery.deliver(
-                event, message.state, telemetry=self._telemetry
+                event,
+                message.state,
+                instruments=self._instruments,
+                headers=message.headers,
             )
         finally:
             InMemoryTracing.leave(previous)

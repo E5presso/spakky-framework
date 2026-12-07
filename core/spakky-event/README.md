@@ -329,7 +329,7 @@ await broker.drain_async()
 `spakky.event.telemetry.IEventTelemetry`는 끝난 발행 한 건과 핸들러 호출 한 건을 받는 선택적 포트입니다. 구현체가 컨테이너에 없으면 아무것도 기록하지 않고, 트레이스 헤더는 이전과 같이 실립니다.
 
 - **발행**: `DirectEventBus`·`AsyncDirectEventBus.send`가 `EventSpanKind.PUBLISH` 기록을 남깁니다. 이벤트에 실리는 `traceparent`는 이 기록의 span id를 가리킵니다.
-- **처리**: `SubscriptionDelivery`·`AsyncSubscriptionDelivery.deliver(..., telemetry=)`가 핸들러 호출마다 `EventSpanKind.PROCESS` 기록을 남깁니다. `result`는 그 전달 시도가 `completed`, `retry`, `deferred`, `dead_lettered` 중 무엇으로 끝났는지입니다.
+- **처리**: `SubscriptionDelivery`·`AsyncSubscriptionDelivery.deliver(..., instruments=)`가 `EventDeliveryInstruments.telemetry`로 핸들러 호출마다 `EventSpanKind.PROCESS` 기록을 남깁니다. `result`는 그 전달 시도가 `completed`, `retry`, `deferred`, `dead_lettered` 중 무엇으로 끝났는지입니다.
 - **`EventSpanRecord`**: `kind`, `event_name`, `trace_id`, `span_id`, `parent_span_id`, `trace_flags`, `started_at_ns`, `ended_at_ns`, `subscriber`, `handler`, `attempt`, `error_type`, `error_message`, `result`, `outbox`.
 - **`outbox`**: 이벤트를 바로 보내지 않고 outbox에 저장한 발행이면 `True`입니다. `spakky-outbox`의 버스가 설정합니다.
 
