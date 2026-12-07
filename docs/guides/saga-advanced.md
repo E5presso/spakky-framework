@@ -158,7 +158,7 @@ async def retry_release(redriver: IAsyncEventRedriver) -> None:
 
 핸들러가 여러 클래스와 서비스에 흩어져 있으므로 흐름은 도구로 봅니다.
 
-- **정적 분석**: `spakky-analyzer`가 소스를 읽어 이벤트 흐름, 이벤트 순환, 핸들러가 실패했을 때 되돌려지는 순서를 계산합니다. 에디터 확장이 그 결과를 보여 주고, `spakky-analyzer events <폴더>`가 같은 내용을 JSON으로 냅니다. 위쪽에 되돌릴 일이 있는데 `@on_fault` 핸들러가 없는 이벤트는 `No @on_fault handler undoes …` 진단으로 알려 줍니다.
+- **정적 분석**: `spakky-analyzer`가 소스를 읽어 이벤트 흐름, 이벤트 순환, 핸들러가 실패했을 때 되돌려지는 순서를 계산합니다. 에디터 확장이 그 결과를 보여 주고, `spakky-analyzer events <폴더>`가 같은 내용을 JSON으로 냅니다. 설치와 화면은 [개발 도구 가이드](developer-tools.md)에 있습니다. 위쪽에 되돌릴 일이 있는데 `@on_fault` 핸들러가 없는 이벤트는 `No @on_fault handler undoes …` 진단으로 알려 줍니다.
 - **런타임**: `spakky-opentelemetry`가 이벤트 발행과 처리를 스팬으로 기록합니다. 설정은 [OpenTelemetry 가이드](opentelemetry.md)에 있습니다.
 
 ## `spakky-event`의 확장 지점

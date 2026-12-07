@@ -316,6 +316,10 @@ Fault를 브로커로 보내는 데 실패하면 예외가 `deliver()` 밖으로
 
 결정의 배경은 [ADR-0027](../../docs/adr/0027-choreography-saga-with-event-faults.md)에 있습니다.
 
+## 흐름 보기
+
+핸들러가 여러 클래스에 흩어져 있으므로 흐름은 도구로 봅니다. [개발 도구 가이드](../../docs/guides/developer-tools.md)의 `spakky-analyzer events`와 VS Code 확장이 이벤트 흐름, 이벤트 순환, 실패했을 때 되돌려지는 순서를 보여 줍니다.
+
 ## 라이선스
 
 MIT License

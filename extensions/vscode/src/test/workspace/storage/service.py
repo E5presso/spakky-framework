@@ -4,7 +4,7 @@ from spakky.core.pod.annotations.pod import Pod
 from spakky.core.stereotype.usecase import UseCase
 from spakky.event.event_publisher import IAsyncEventBus
 from spakky.event.stereotype.event_handler import EventHandler
-from spakky.saga import on_fault
+from spakky.saga import Fault, on_fault
 
 from documents.events import DocumentRegistered
 
@@ -45,4 +45,6 @@ class RegistrationUndoHandler:
         self._storage = storage
 
     @on_fault(DocumentRegistered)
-    async def remove_stored_file(self, fault) -> None: ...
+    async def remove_stored_file(
+        self, fault: Fault[DocumentRegistered]
+    ) -> None: ...
