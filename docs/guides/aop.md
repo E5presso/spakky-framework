@@ -178,7 +178,8 @@ class TimingAspect(IAspect):
 ```
 
 !!! warning "Around에서 joinpoint 호출 필수"
-`joinpoint(*args, **kwargs)`를 호출하지 않으면 원래 메서드가 실행되지 않습니다.
+
+    `joinpoint(*args, **kwargs)`를 호출하지 않으면 원래 메서드가 실행되지 않습니다.
 
 ---
 
@@ -229,6 +230,30 @@ class AsyncLogAspect(IAsyncAspect):
     @Before(Log.exists)
     async def before_async(self, *args: Any, **kwargs: Any) -> None:
         print("async before")
+```
+
+---
+
+## Aspect 실행 순서
+
+한 메서드에 여러 Aspect가 걸리면 `@Order`로 순서를 정합니다. 값이 작은 Aspect가 바깥쪽에서 먼저 실행됩니다. `@Order`를 붙이지 않은 Aspect는 `sys.maxsize`로 취급되어 가장 안쪽에서 실행됩니다. 음수를 주면 `NegativeOrderValueError`가 발생합니다.
+
+```python
+from spakky.core.pod.annotations.order import Order
+
+@Order(0)  # 바깥쪽: 먼저 시작하고 나중에 끝남
+@Aspect()
+class OuterAspect(IAspect):
+    @Around(Log.exists)
+    def around(self, joinpoint: Func, *args: Any, **kwargs: Any) -> Any:
+        return joinpoint(*args, **kwargs)
+
+@Order(1)  # 안쪽
+@Aspect()
+class InnerAspect(IAspect):
+    @Around(Log.exists)
+    def around(self, joinpoint: Func, *args: Any, **kwargs: Any) -> Any:
+        return joinpoint(*args, **kwargs)
 ```
 
 ---

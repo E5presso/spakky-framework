@@ -200,3 +200,35 @@ email_tags = app.application_context.list_tags(
 
 exists = app.application_context.contains_tag(NotificationTag(channel="email"))
 ```
+
+Pod 안에서 태그 레지스트리가 필요하면 `ITagRegistryAware`를 구현합니다. 컨테이너가 Pod를 만든 뒤 `set_tag_registry()`로 레지스트리를 넘겨줍니다.
+
+```python
+from spakky.core.pod.interfaces.aware.tag_registry_aware import ITagRegistryAware
+from spakky.core.pod.interfaces.tag_registry import ITagRegistry
+
+
+@Pod()
+class NotificationChannelRegistry(ITagRegistryAware):
+    def set_tag_registry(self, tag_registry: ITagRegistry) -> None:
+        self.email_tags = tag_registry.list_tags(
+            lambda t: isinstance(t, NotificationTag) and t.channel == "email"
+        )
+```
+
+## Context 값 저장
+
+`ApplicationContext`는 context 단위로 값을 저장하는 저장소를 제공합니다. `Pod.Scope.CONTEXT` Pod의 인스턴스도 같은 저장소에 보관됩니다.
+
+```python
+context = app.application_context
+
+context_id = context.get_context_id()  # 현재 context의 UUID
+
+context.set_context_value("user_id", 123)
+user_id = context.get_context_value("user_id")  # 123
+
+context.clear_context()  # 저장한 값과 context ID를 모두 지움
+```
+
+`"__spakky_context_id__"` key는 `set_context_value()`로 덮어쓸 수 없고, 시도하면 `CannotAssignSystemContextIDError`가 발생합니다. `clear_context()` 뒤에 `get_context_id()`를 호출하면 새 ID가 발급됩니다.
