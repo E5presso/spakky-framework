@@ -39,6 +39,11 @@ struct Editor {
 impl Editor {
     /// Start the server on the library project and wait for its first analysis.
     fn start() -> Self {
+        Self::start_with(json!({"capabilities": {}}))
+    }
+
+    /// Start the server with these `initialize` parameters; the root is added to them.
+    fn start_with(mut initialize: Value) -> Self {
         let project = Project::write();
         let (server_side, client) = Connection::memory();
         let server = thread::spawn(move || serve(server_side).expect("the server runs"));
@@ -51,8 +56,8 @@ impl Editor {
             requests: 0,
         };
         let root = file_uri(&editor.project.root);
-        let initialized =
-            editor.request("initialize", json!({"capabilities": {}, "rootUri": root}));
+        initialize["rootUri"] = json!(root);
+        let initialized = editor.request("initialize", initialize);
         editor.capabilities = initialized["capabilities"].clone();
         editor.notify("initialized", json!({}));
         editor.analyzed();
@@ -647,4 +652,175 @@ fn initialize_expect_hover_symbol_and_code_action_announced() {
     assert_eq!(editor.capabilities["hoverProvider"], true);
     assert_eq!(editor.capabilities["workspaceSymbolProvider"], true);
     assert!(editor.capabilities["codeActionProvider"].is_object());
+    assert_eq!(editor.capabilities["inlayHintProvider"], true);
+}
+
+#[test]
+fn inlay_hint_expect_injected_pod_after_the_parameters_in_range() {
+    let mut editor = Editor::start();
+    let line = line_of("        loans: ILoanRepository,") - 1;
+    let range = |first: u32, last: u32| {
+        json!({
+            "start": {"line": first, "character": 0},
+            "end": {"line": last, "character": 0},
+        })
+    };
+
+    let params =
+        json!({"textDocument": editor.document(LENDING_FILE), "range": range(line, line + 1)});
+    let hints = editor.request("textDocument/inlayHint", params);
+    let whole = editor.request(
+        "textDocument/inlayHint",
+        json!({"textDocument": editor.document(LENDING_FILE)}),
+    );
+    let outside = editor.request(
+        "textDocument/inlayHint",
+        json!({"textDocument": {"uri": OUTSIDE}, "range": range(0, 1)}),
+    );
+
+    let hints = hints.as_array().expect("a list of hints");
+    let labels: Vec<&str> = hints
+        .iter()
+        .filter_map(|hint| hint["label"][0]["value"].as_str())
+        .collect();
+    assert_eq!(labels, ["← CachedLoanRepository", "← 2 pods, none chosen"]);
+    assert_eq!(
+        hints[0]["position"],
+        json!({"line": line, "character": "        loans: ILoanRepository".len()})
+    );
+    assert_eq!(hints[0]["paddingLeft"], true);
+    assert_eq!(
+        hints[0]["label"][0]["location"]["uri"],
+        editor.uri(LENDING_FILE)
+    );
+    assert_eq!(
+        hints[0]["label"][0]["location"]["range"]["start"]["line"],
+        line_of("class CachedLoanRepository") - 1
+    );
+    assert_eq!(hints[0]["label"][0]["tooltip"]["kind"], "markdown");
+    assert!(hints[1]["label"][0]["location"].is_null());
+    assert!(whole.as_array().expect("a list of hints").len() > hints.len());
+    assert_eq!(outside, json!([]));
+}
+
+#[test]
+fn initialization_options_expect_parameter_lenses_and_hints_turned_off() {
+    let mut editor = Editor::start_with(json!({
+        "capabilities": {},
+        "initializationOptions": {"parameterLenses": false, "parameterHints": false},
+    }));
+    let params = json!({"textDocument": editor.document(LENDING_FILE)});
+
+    let lenses = editor.request("textDocument/codeLens", params.clone());
+    let hints = editor.request("textDocument/inlayHint", params);
+
+    let titles: Vec<&str> = lenses
+        .as_array()
+        .expect("a list of lenses")
+        .iter()
+        .filter_map(|lens| lens["command"]["title"].as_str())
+        .collect();
+    assert!(titles.contains(&"pod: injected into 2 places"));
+    assert!(titles.iter().all(|title| !title.contains(" ← ")));
+    assert_eq!(hints, json!([]));
+}
+
+#[test]
+fn save_expect_lens_and_hint_refresh_requests_when_the_editor_supports_them() {
+    let mut editor = Editor::start_with(json!({
+        "capabilities": {"workspace": {
+            "codeLens": {"refreshSupport": true},
+            "inlayHint": {"refreshSupport": true},
+        }},
+    }));
+
+    editor.saved();
+    let mut methods = Vec::new();
+    while methods.len() < 2 {
+        if let Message::Request(request) = editor.receive() {
+            methods.push(request.method);
+        }
+    }
+
+    assert_eq!(
+        methods,
+        ["workspace/codeLens/refresh", "workspace/inlayHint/refresh"]
+    );
+}
+
+#[test]
+fn korean_locale_expect_lenses_hints_hover_and_diagnostics_in_korean() {
+    let mut editor = Editor::start_with(json!({"capabilities": {}, "locale": "ko-KR"}));
+    let params = json!({"textDocument": editor.document(LENDING_FILE)});
+
+    let lenses = editor.request("textDocument/codeLens", params.clone());
+    let hints = editor.request("textDocument/inlayHint", params);
+    let hover = editor.request(
+        "textDocument/hover",
+        editor.at("        loans: ILoanRepository,", PARAMETER_COLUMN),
+    );
+
+    let titles: Vec<&str> = lenses
+        .as_array()
+        .expect("a list of lenses")
+        .iter()
+        .filter_map(|lens| lens["command"]["title"].as_str())
+        .collect();
+    for expected in [
+        "pod: 2곳에 주입",
+        "이벤트 흐름 보기",
+        "ReminderSent: 핸들러 1개가 받음",
+        "notifier ← 후보 2개, 고를 수 없음",
+    ] {
+        assert!(titles.contains(&expected), "missing {expected}: {titles:?}");
+    }
+    let labels: Vec<&str> = hints
+        .as_array()
+        .expect("a list of hints")
+        .iter()
+        .filter_map(|hint| hint["label"][0]["value"].as_str())
+        .collect();
+    assert!(labels.contains(&"← Pod 없음"), "{labels:?}");
+    let text = hover["contents"]["value"].as_str().expect("a hover text");
+    assert!(text.contains("주입: "), "{text}");
+    let messages = editor.messages(LENDING_FILE);
+    assert!(
+        messages.iter().any(|message| message
+            .starts_with("이 워크스페이스에 IClock 타입을 제공하는 Pod가 없습니다.")),
+        "{messages:?}"
+    );
+}
+
+#[test]
+fn language_of_locale_expect_korean_only_for_ko() {
+    use spakky_analyzer::text::Language;
+
+    assert_eq!(Language::of("ko"), Language::Korean);
+    assert_eq!(Language::of("KO_kr"), Language::Korean);
+    for locale in ["", "en", "en-US", "kok", "ja"] {
+        assert_eq!(Language::of(locale), Language::English, "{locale}");
+    }
+}
+
+#[test]
+fn language_option_expect_it_wins_over_the_locale() {
+    let mut editor = Editor::start_with(json!({
+        "capabilities": {},
+        "locale": "ko",
+        "initializationOptions": {"language": "en"},
+    }));
+    let params = json!({"textDocument": editor.document(LENDING_FILE)});
+
+    let lenses = editor.request("textDocument/codeLens", params);
+
+    let titles: Vec<&str> = lenses
+        .as_array()
+        .expect("a list of lenses")
+        .iter()
+        .filter_map(|lens| lens["command"]["title"].as_str())
+        .collect();
+    assert!(
+        titles.contains(&"pod: injected into 2 places"),
+        "{titles:?}"
+    );
 }

@@ -111,3 +111,17 @@ pub struct Insertion {
     /// Whole lines, each ending with a line break.
     pub text: String,
 }
+
+/// Text an editor writes inside a line, after a constructor parameter.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Hint {
+    /// Line the hint is written in.
+    pub place: Place,
+    /// UTF-16 column the hint is written at.
+    pub column: u32,
+    pub label: String,
+    /// Declaration the label leads to; None when no single pod is injected.
+    pub target: Option<Place>,
+    /// Markdown shown when the pointer rests on the hint.
+    pub tooltip: String,
+}

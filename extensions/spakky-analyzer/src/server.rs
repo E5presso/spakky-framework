@@ -15,6 +15,7 @@ use crate::places::{Finding, LensAction, Place, Severity};
 use crate::pods::{PodGraph, PodInfo, PodKind};
 use crate::source::load;
 use crate::symbols::SymbolTable;
+use crate::text::Language;
 
 const SERVER_NAME: &str = "spakky";
 const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -31,6 +32,12 @@ const FOCUS_REQUEST: &str = "spakky/eventflow/focus";
 const PODS_REQUEST: &str = "spakky/pods";
 /// Column past the end of any line, so a range covers the whole line.
 const LINE_END: u32 = 10_000;
+/// Initialization options, both true unless the editor says otherwise: where
+/// the pod a constructor parameter receives is written.
+const PARAMETER_LENSES_OPTION: &str = "parameterLenses";
+const PARAMETER_HINTS_OPTION: &str = "parameterHints";
+/// Initialization option that names the language (`en`, `ko`) instead of the editor's `locale`.
+const LANGUAGE_OPTION: &str = "language";
 const FILE_SCHEME: &str = "file://";
 const SOURCE_SUFFIX: &str = ".py";
 const METHOD_NOT_FOUND: i32 = -32601;
@@ -66,6 +73,14 @@ struct Server {
     marked: BTreeSet<String>,
     /// The editor re-requests code lenses when asked to.
     refreshes_lenses: bool,
+    /// The editor re-requests inlay hints when asked to.
+    refreshes_hints: bool,
+    /// Whether a lens above each constructor parameter names the pod it receives.
+    parameter_lenses: bool,
+    /// Whether an inlay hint after each constructor parameter names the pod it receives.
+    parameter_hints: bool,
+    /// Language of everything the editor shows, from the editor's `locale`.
+    language: Language,
     next_request: i32,
 }
 
@@ -88,6 +103,7 @@ pub fn serve(connection: Connection) -> Result<(), Failure> {
                 "implementationProvider": true,
                 "referencesProvider": true,
                 "codeLensProvider": {"resolveProvider": false},
+                "inlayHintProvider": true,
                 "hoverProvider": true,
                 "workspaceSymbolProvider": true,
                 "codeActionProvider": {"codeActionKinds": ["quickfix"]},
@@ -104,6 +120,22 @@ pub fn serve(connection: Connection) -> Result<(), Failure> {
         refreshes_lenses: params["capabilities"]["workspace"]["codeLens"]["refreshSupport"]
             .as_bool()
             .unwrap_or(false),
+        refreshes_hints: params["capabilities"]["workspace"]["inlayHint"]["refreshSupport"]
+            .as_bool()
+            .unwrap_or(false),
+        parameter_lenses: params["initializationOptions"][PARAMETER_LENSES_OPTION]
+            .as_bool()
+            .unwrap_or(true),
+        parameter_hints: params["initializationOptions"][PARAMETER_HINTS_OPTION]
+            .as_bool()
+            .unwrap_or(true),
+        // The editor's own choice of language wins over the display language it reports.
+        language: Language::of(
+            params["initializationOptions"][LANGUAGE_OPTION]
+                .as_str()
+                .or_else(|| params["locale"].as_str())
+                .unwrap_or_default(),
+        ),
         connection,
         analysis: None,
         marked: BTreeSet::new(),
@@ -140,7 +172,7 @@ impl Server {
                         self.refresh_lenses()?;
                     }
                 }
-                // The only request this server sends is the lens refresh, whose answer is empty.
+                // The only requests this server sends are the lens and hint refreshes, whose answers are empty.
                 Message::Response(_) => {}
             }
         }
@@ -152,6 +184,7 @@ impl Server {
         let result = match request.method.as_str() {
             "textDocument/implementation" | "textDocument/references" => self.targets(params),
             "textDocument/codeLens" => self.code_lenses(params),
+            "textDocument/inlayHint" => self.inlay_hints(params),
             "textDocument/hover" => self.hover(params),
             "workspace/symbol" => self.symbols(params),
             "textDocument/codeAction" => self.code_actions(params),
@@ -204,7 +237,7 @@ impl Server {
         let uri = &params["textDocument"]["uri"];
         analysis
             .pods
-            .lenses(&path)
+            .lenses(&path, self.parameter_lenses)
             .iter()
             .chain(&analysis.flow.lenses(&path))
             .map(|lens| {
@@ -231,6 +264,40 @@ impl Server {
                     }),
                 };
                 json!({"range": Self::range(&lens.place), "command": command})
+            })
+            .collect()
+    }
+
+    /// Write the pod each constructor parameter receives after the parameter.
+    fn inlay_hints(&self, params: &Value) -> Value {
+        let Some((path, analysis)) = self.document(params) else {
+            return json!([]);
+        };
+        if !self.parameter_hints {
+            return json!([]);
+        }
+        let line = |value: &Value| value["line"].as_u64().unwrap_or(0);
+        let first = line(&params["range"]["start"]);
+        // A request without a range asks for the whole file.
+        let last = params["range"]["end"]["line"].as_u64().unwrap_or(u64::MAX);
+        analysis
+            .pods
+            .hints(&path)
+            .iter()
+            .filter(|hint| (first..=last).contains(&u64::from(hint.place.line - 1)))
+            .map(|hint| {
+                let mut part = json!({
+                    "value": hint.label,
+                    "tooltip": {"kind": "markdown", "value": self.linked(&hint.tooltip)},
+                });
+                if let Some(target) = &hint.target {
+                    part["location"] = self.location(target);
+                }
+                json!({
+                    "position": {"line": hint.place.line - 1, "character": hint.column},
+                    "label": [part],
+                    "paddingLeft": true,
+                })
             })
             .collect()
     }
@@ -301,7 +368,7 @@ impl Server {
             let parameter = diagnostic["data"]["parameter"].as_str().unwrap_or_default();
             for candidate in analysis.pods.primary_fixes(pod, parameter) {
                 actions.push(json!({
-                    "title": format!("Mark {} as @Primary", candidate.name),
+                    "title": self.language.mark_primary(&candidate.name),
                     "kind": "quickfix",
                     "diagnostics": [diagnostic],
                     "edit": self.mark_primary(candidate),
@@ -368,10 +435,12 @@ impl Server {
             }
         };
         let table = SymbolTable::new(&modules);
-        let analysis = Analysis {
+        let mut analysis = Analysis {
             pods: PodGraph::analyze(&table),
             flow: EventFlow::analyze(&table),
         };
+        analysis.pods.language = self.language;
+        analysis.flow.language = self.language;
         let mut by_path: BTreeMap<String, Vec<Finding>> = BTreeMap::new();
         for finding in analysis
             .pods
@@ -437,18 +506,24 @@ impl Server {
         Ok(())
     }
 
-    /// Ask the editor to request the code lenses again, when it supports that.
+    /// Ask the editor to request the code lenses and inlay hints again, where it supports that.
     fn refresh_lenses(&mut self) -> Result<(), Failure> {
-        if !self.refreshes_lenses || self.analysis.is_none() {
+        if self.analysis.is_none() {
             return Ok(());
         }
-        self.next_request += 1;
-        let request = Request::new(
-            RequestId::from(self.next_request),
-            "workspace/codeLens/refresh".to_owned(),
-            Value::Null,
-        );
-        self.connection.sender.send(Message::Request(request))?;
+        let refreshes = [
+            (self.refreshes_lenses, "workspace/codeLens/refresh"),
+            (self.refreshes_hints, "workspace/inlayHint/refresh"),
+        ];
+        for (_, method) in refreshes.iter().filter(|(supported, _)| *supported) {
+            self.next_request += 1;
+            let request = Request::new(
+                RequestId::from(self.next_request),
+                (*method).to_owned(),
+                Value::Null,
+            );
+            self.connection.sender.send(Message::Request(request))?;
+        }
         Ok(())
     }
 

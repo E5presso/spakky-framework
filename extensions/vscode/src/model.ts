@@ -28,6 +28,8 @@ export interface Pod extends PodReference {
   stereotype: string;
   service: string;
   primary: boolean;
+  /** Declared in a test or an example, whose container is its own. */
+  test: boolean;
   dependencies: PodDependency[];
   injectedInto: PodUse[];
 }

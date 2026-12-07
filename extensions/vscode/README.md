@@ -18,9 +18,12 @@ uv add --dev spakky-analyzer
 
 ## 주입되는 Pod를 인자 옆에서 봅니다
 
-![생성자 인자 위의 CodeLens와 hover](images/feature-injection.png)
+![생성자 인자 뒤의 인레이 힌트와 hover](images/feature-injection.png)
 
-생성자 위의 CodeLens가 인자마다 주입될 Pod를 `storage ← S3BlobStorage`처럼 적습니다. 인자에 마우스를 올리면 그 Pod를 고른 이유와 선언 위치가 나오고, 위치를 누르면 그 줄로 갑니다. **Go to Implementations**와 **Find All References**는 인자에서 Pod로, Pod에서 주입되는 곳으로 이동합니다.
+생성자 인자마다 그 뒤에 주입될 Pod가 인레이 힌트로 적힙니다: `storage: IBlobStorage ← S3BlobStorage`. 힌트의 이름을 `Ctrl`/`Cmd`-클릭하면 그 Pod의 선언으로 갑니다. 인자에 마우스를 올리면 그 Pod를 고른 이유와 선언 위치가 나오고, 위치를 누르면 그 줄로 갑니다. **Go to Implementations**와 **Find All References**는 인자에서 Pod로, Pod에서 주입되는 곳으로 이동합니다. Pod 선언 위에는 CodeLens `pod: injected into 4 places`가 붙습니다.
+
+- 인레이 힌트는 VS Code 설정 `editor.inlayHints.enabled`가, CodeLens는 `editor.codeLens`가 켜져 있어야 보입니다. `editor.codeLens`가 꺼져 있으면 확장이 한 번 알리고, Python 파일에서만 켜는 버튼을 줍니다.
+- 설정 `spakky.injections.display`를 `codeLens`로 두면 주입될 Pod를 인자 윗줄의 CodeLens(`storage ← S3BlobStorage`)로 적습니다. `both`는 둘 다, `off`는 둘 다 끕니다.
 
 ## 주입 오류와 순환을 그 줄에 표시합니다
 
@@ -30,11 +33,19 @@ uv add --dev spakky-analyzer
 
 테스트와 예제의 Pod(`tests/`, `test/`, `examples/` 폴더, `test_*.py`, `*_test.py`, `conftest.py`)는 애플리케이션 코드의 주입 후보로 세지 않습니다. 그 파일들 안에서는 모호한 주입, 없는 Pod, Pod 순환 진단도 내지 않습니다. 테스트는 필요한 Pod만 골라 자기 컨테이너에 넣기 때문입니다.
 
-## Pod를 서비스별로 봅니다
+## Pod를 서비스와 종류별로 봅니다
 
 ![Spakky 사이드바의 Pods 뷰](images/feature-pods.png)
 
-활동 표시줄의 **Spakky**를 누르면 **Pods** 뷰가 열립니다. 서비스 아래에 Pod가 있고, Pod를 펼치면 **Dependencies**(그 Pod가 받는 것)와 **Injected into**(그 Pod가 주입되는 곳)가 나옵니다. 줄을 누르면 선언으로 갑니다. `Cmd+T`/`Ctrl+T`(**Go to Symbol in Workspace**)에서도 Pod 이름으로 찾습니다.
+활동 표시줄의 **Spakky**를 누르면 **Pods** 뷰가 열립니다.
+
+- 맨 위는 서비스입니다. 서비스는 그 파일에서 위로 올라가며 처음 만나는 `pyproject.toml`이 있는 폴더입니다(예: `apps/billing`). 그런 폴더가 없으면 워크스페이스 바로 아래 폴더입니다. 서비스가 넷 이상이면 접힌 채로 나옵니다.
+- 서비스 아래는 Pod의 종류입니다: Controllers, Use Cases, Event Handlers, Task Handlers, Repositories, Agents, Aspects, Configurations, Pods(그 밖의 `@Pod`). 종류 안에서는 이름순입니다.
+- Pod를 펼치면 **Dependencies**(그 Pod가 받는 것)와 **Injected into**(그 Pod가 주입되는 곳)가 나옵니다. 줄을 누르면 선언으로 갑니다.
+- 주입할 Pod가 없거나 고를 수 없는 인자가 있으면 서비스, 종류, Pod 줄에 `1 problem`처럼 수가 붙습니다.
+- 테스트와 예제의 Pod는 숨깁니다. 뷰 제목의 플라스크 버튼(`Spakky: Show Pods of Tests and Examples`)으로 켜고 끕니다.
+
+뷰 제목의 돋보기나 명령 `Spakky: Find Pod...`는 Pod를 이름, 종류, 서비스로 찾아 선언을 엽니다. `Cmd+T`/`Ctrl+T`(**Go to Symbol in Workspace**)에서도 Pod 이름으로 찾습니다. 상태 표시줄 왼쪽의 `11 pods ⚠ 5`는 Pod 수와 Spakky 진단 수이고, 누르면 Pods 뷰가 열립니다.
 
 ## 이벤트가 어디로 흐르고, 실패하면 무엇을 되돌리는지 봅니다
 
@@ -43,6 +54,14 @@ uv add --dev spakky-analyzer
 핸들러 위의 CodeLens **Show event flow**를 누르면 옆에 **Event Flow** 패널이 열립니다. 커서가 있는 핸들러를 가운데 두고 앞 단계와 뒤 단계를 보여주며, 커서를 옮기면 따라옵니다. **If this fails**에는 그 핸들러가 실패했을 때 `<이벤트 이름>.fault`를 받는 `@on_fault` 핸들러가 순서대로 나옵니다. `@on_fault` 핸들러가 없는 이벤트가 나오면 거기서 끝납니다. 런타임이 그 앞 이벤트의 fault를 발행하지 않기 때문입니다. 카드를 누르면 그 메서드로 갑니다.
 
 발행 줄 위에는 `DocumentIndexed: received by 1 handler`, 핸들러 위에는 `DocumentRegistered: emitted at 1 place`와 `if this fails: 1 handler undoes earlier steps`가 붙고, 누르면 그곳으로 갑니다.
+
+## 처음 쓸 때
+
+명령 `Spakky: Get Started`가 VS Code의 시작하기 화면에 다섯 단계(분석기 설치, 주입되는 Pod 보기, Pod 찾기, 이벤트 따라가기, 주입 문제 고치기)를 엽니다. Pods 뷰가 비어 있을 때 나오는 안내와 뷰의 `...` 메뉴에도 같은 명령이 있습니다.
+
+## 언어
+
+VS Code의 표시 언어가 한국어면 CodeLens, 인레이 힌트, hover, 진단, Pods 뷰, Event Flow 패널, 명령 이름, 설정 설명이 한국어로 나옵니다. 그 밖의 표시 언어에서는 영어로 나옵니다. 따로 고르는 설정은 없습니다. 시작하기 화면의 본문은 영어입니다.
 
 위 그림 넷은 이 확장의 테스트용 예제 프로젝트(`src/test/workspace`, 지어낸 문서 업로드 서비스)를 VS Code에서 열어 찍은 화면입니다.
 
@@ -57,6 +76,9 @@ uv add --dev spakky-analyzer
 | 명령 | 하는 일 |
 |------|---------|
 | `Spakky: Show Event Flow Here` | 커서가 있는 핸들러나 유스케이스의 이벤트 흐름 패널을 엽니다. 편집기 우클릭 메뉴에도 있습니다. |
+| `Spakky: Find Pod...` | Pod를 이름, 종류, 서비스로 찾아 선언을 엽니다. |
+| `Spakky: Show Pods of Tests and Examples` / `Hide ...` | Pods 뷰에 테스트와 예제의 Pod를 보이거나 숨깁니다. |
+| `Spakky: Get Started` | 시작하기 화면을 엽니다. |
 | `Spakky: Refresh Pods` | Pods 뷰를 다시 읽습니다. |
 | `Spakky: Restart Server` | `spakky-analyzer`를 다시 찾아 띄웁니다. |
 | `Spakky: Show Output` | **Spakky** 출력 채널을 엽니다. |
@@ -66,6 +88,7 @@ uv add --dev spakky-analyzer
 | 설정 | 기본값 | 뜻 |
 |------|--------|----|
 | `spakky.languageServer.command` | `""` | `spakky-analyzer` 실행 파일의 경로. 비워 두면 아래 순서로 찾습니다. |
+| `spakky.injections.display` | `inlayHint` | 생성자 인자가 받는 Pod를 적는 곳. `inlayHint`(인자 뒤), `codeLens`(인자 윗줄), `both`, `off`. |
 | `spakky.trace.server` | `off` | `messages`나 `verbose`로 두면 서버와 주고받은 메시지를 **Spakky** 출력 채널에 씁니다. |
 
 ### 실행 파일을 찾는 순서
@@ -85,6 +108,7 @@ uv add --dev spakky-analyzer
 | "the spakky-analyzer executable was not found" | 프로젝트에서 `uv add --dev spakky-analyzer`를 실행한 뒤 `Spakky: Restart Server`를 실행합니다. |
 | "could not start ..." | `Spakky: Show Output`으로 출력 채널을 봅니다. `spakky.languageServer.command`의 경로가 실행 파일인지 확인합니다. |
 | CodeLens와 진단이 예전 내용입니다 | 분석은 저장할 때 합니다. 파싱되지 않는 파일이 있으면 직전 결과를 그대로 두고, Event Flow 패널에 그 사실을 적습니다. |
+| 에디터에 아무것도 안 보입니다 | VS Code 설정 `editor.inlayHints.enabled`와 `editor.codeLens`를 확인합니다. 둘 다 꺼져 있으면 hover와 진단만 보입니다. |
 | Pods 뷰가 비어 있습니다 | 워크스페이스에 `@Pod`나 스테레오타입(`@UseCase` 등)이 붙은 선언이 있는지, 서버가 떠 있는지 봅니다. |
 
 ## 개발
@@ -92,7 +116,7 @@ uv add --dev spakky-analyzer
 ```bash
 npm ci
 npm run compile
-npm run test:unit      # 실행 파일을 찾는 순서 (Node 테스트 10개)
+npm run test:unit      # 실행 파일을 찾는 순서, Pods 뷰의 묶음과 정렬, 번역 누락 (Node 테스트 19개)
 npm run bundle         # spakky-analyzer를 빌드해 bin/에 넣습니다 (Rust 필요)
 npm test               # VS Code를 내려받아 src/test/workspace를 열고 검사합니다
 npm run screenshots    # images/feature-*.png를 다시 찍습니다
@@ -100,7 +124,8 @@ npm run package -- --target darwin-arm64
 ```
 
 - `npm test`는 `SPAKKY_TEST_EDITOR`(에디터 실행 파일), `SPAKKY_TEST_WORKSPACE`, `SPAKKY_LANGUAGE_SERVER`로 대상을 바꿉니다.
-- `npm run screenshots`는 `SPAKKY_SCREENSHOT_THEME`(예: `Default Light Modern`)과 `SPAKKY_SCREENSHOT_DIRECTORY`를 받습니다.
+- `npm run screenshots`는 `SPAKKY_SCREENSHOT_THEME`(예: `Default Light Modern`)과 `SPAKKY_SCREENSHOT_DIRECTORY`를 받습니다. `SPAKKY_LANGUAGE=ko`를 주면 표시 언어와 상관없이 한국어 화면을 찍습니다.
+- 문구를 더하면 `src/l10n/ko.json`(실행 중 문구)과 `package.nls.ko.json`(명령, 설정, 시작하기)에 번역을 함께 넣습니다. 빠지면 `npm run test:unit`이 실패합니다. 분석기가 내는 문구는 `extensions/spakky-analyzer/src/text.rs`에 있습니다.
 - `images/icon.png`와 `images/banner.png`는 같은 폴더의 SVG를 headless Chrome으로 그린 것입니다.
 - `.vsix`는 플랫폼마다 따로 만듭니다. `bin/`의 실행 파일이 그 플랫폼용이기 때문입니다. 릴리스 workflow가 다섯 플랫폼의 `.vsix`를 만듭니다.
 - `CHANGELOG.md`는 버전을 올리는 PR에서 직접 씁니다. `release-tools.yml`이 그 버전의 절을 GitHub Release 노트로 씁니다.

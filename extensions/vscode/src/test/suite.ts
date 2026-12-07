@@ -2,6 +2,7 @@ import * as assert from "assert";
 import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
+import type { SpakkyExtension } from "../extension";
 
 const WAIT_MS = 30_000;
 const POLL_MS = 200;
@@ -42,8 +43,37 @@ export async function run(): Promise<void> {
     return found && found.length > 0 ? found : undefined;
   }, "code lenses");
   const titles = lenses.map((lens) => lens.command?.title);
-  assert.ok(titles.includes("storage ← S3BlobStorage"), `pod lens missing: ${titles.join(" | ")}`);
-  assert.ok(titles.includes("pod: injected into 4 places"));
+  assert.ok(titles.includes("pod: injected into 4 places"), `pod lens missing: ${titles.join(" | ")}`);
+  // The pod a parameter receives is an inlay hint unless spakky.injections.display says otherwise.
+  assert.ok(!titles.some((title) => title?.includes(" ← ")), `parameter lens shown: ${titles.join(" | ")}`);
+  const hints = await until(async () => {
+    const found = await vscode.commands.executeCommand<vscode.InlayHint[]>(
+      "vscode.executeInlayHintProvider",
+      document.uri,
+      new vscode.Range(0, 0, document.lineCount, 0),
+    );
+    return found && found.length > 0 ? found : undefined;
+  }, "inlay hints");
+  const hintLabels = hints.map((hint) =>
+    typeof hint.label === "string" ? hint.label : hint.label.map((part) => part.value).join(""),
+  );
+  assert.ok(hintLabels.includes("← S3BlobStorage"), `injection hint missing: ${hintLabels.join(" | ")}`);
+
+  const spakky = vscode.extensions.getExtension("spakky.spakky")!.exports as SpakkyExtension;
+  const services = await until(() => {
+    const rows = spakky.podTree.getChildren();
+    return rows.length > 0 ? rows : undefined;
+  }, "the pod tree");
+  assert.deepStrictEqual(
+    services.map((row) => row.label),
+    [...services.map((row) => String(row.label))].sort(),
+  );
+  const storageService = services.find((row) => row.label === "storage");
+  assert.ok(storageService, "storage service missing");
+  for (const kind of storageService.children) {
+    const names = kind.children.map((row) => String(row.label));
+    assert.deepStrictEqual(names, [...names].sort((left, right) => left.localeCompare(right)));
+  }
   assert.ok(titles.some((title) => title?.startsWith("DocumentRegistered: received by 1 handler")));
 
   const parameter = lineOf(document, "def __init__(self, storage: IBlobStorage) -> None:");
@@ -68,7 +98,14 @@ export async function run(): Promise<void> {
   await vscode.commands.executeCommand("spakky.refreshPods");
 
   const commands = await vscode.commands.getCommands(true);
-  for (const command of ["spakky.restartServer", "spakky.showOutput"]) {
+  for (const command of [
+    "spakky.restartServer",
+    "spakky.showOutput",
+    "spakky.findPod",
+    "spakky.showTestPods",
+    "spakky.hideTestPods",
+    "spakky.openWalkthrough",
+  ]) {
     assert.ok(commands.includes(command), `${command} is not registered`);
   }
   await vscode.commands.executeCommand("spakky.restartServer");
@@ -89,6 +126,7 @@ export async function run(): Promise<void> {
         {
           editor: `${vscode.env.appName} ${vscode.version}`,
           lenses: titles,
+          hints: hintLabels,
           implementationLines: lines.map((line) => line + 1),
           billingDiagnostics: diagnostics.map((d) => `${d.range.start.line + 1}: ${d.message}`),
         },

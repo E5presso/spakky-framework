@@ -3,6 +3,14 @@
   const vscode = acquireVsCodeApi();
   const root = document.getElementById("root");
   let lastShown = "";
+  /** The panel's words in the editor's display language, keyed by the English words. */
+  const strings = JSON.parse(document.body.dataset.strings || "{}");
+
+  function t(text, ...values) {
+    return (strings[text] ?? text).replace(/\{(\d+)\}/g, (placeholder, index) =>
+      Number(index) < values.length ? String(values[Number(index)]) : placeholder,
+    );
+  }
 
   function element(tag, className, text) {
     const node = document.createElement(tag);
@@ -27,7 +35,10 @@
   }
 
   function steps(count, direction) {
-    return `${count} step${count === 1 ? "" : "s"} ${direction}`;
+    if (direction === "before") {
+      return count === 1 ? t("{0} step before", count) : t("{0} steps before", count);
+    }
+    return count === 1 ? t("{0} step after", count) : t("{0} steps after", count);
   }
 
   /** Events of the cycles the focused handler is in: "A -> B -> A" names A and B. */
@@ -49,7 +60,7 @@
     const button = element("button", "card");
     button.type = "button";
     const kind =
-      node.kind === "on_fault" ? "Fault handler" : node.kind === "on_event" ? "Event handler" : "Use case";
+      node.kind === "on_fault" ? t("Fault handler") : node.kind === "on_event" ? t("Event handler") : t("Use case");
     button.title = `${kind} ${node.name} — ${node.place.path}:${node.place.line}`;
     button.addEventListener("click", () => vscode.postMessage({ type: "open", root: focusRoot, place: node.place }));
     if (options.here) {
@@ -65,7 +76,7 @@
     head.append(element("span", "card-name", owner));
     if (options.cycle) {
       button.classList.add("cycle");
-      const mark = icon("sync", "In an event cycle");
+      const mark = icon("sync", t("In an event cycle"));
       mark.classList.add("cycle-mark");
       head.append(mark);
     }
@@ -80,12 +91,12 @@
       const name = node.kind === "on_fault" ? `${node.receives}.fault` : node.receives;
       const value = element("dd", "", name);
       value.title = name;
-      events.append(element("dt", "", "receives"), value);
+      events.append(element("dt", "", t("receives")), value);
     }
     for (const event of node.emits) {
       const value = element("dd", "", event);
       value.title = event;
-      events.append(element("dt", "", "emits"), value);
+      events.append(element("dt", "", t("emits")), value);
     }
     if (events.childElementCount > 0) {
       button.append(events);
@@ -107,20 +118,20 @@
       const notice = element("div", "notice");
       notice.append(
         icon("info"),
-        element("span", "", "A file does not parse, so this is the flow of the last analysis that succeeded."),
+        element("span", "", t("A file does not parse, so this is the flow of the last analysis that succeeded.")),
       );
       nodes.push(notice);
     }
     for (const cycle of focus.cycles) {
       const notice = element("div", "notice cycle");
       notice.setAttribute("role", "alert");
-      const text = element("span", "", "Event cycle: ");
+      const text = element("span", "", t("Event cycle: "));
       text.append(element("span", "code", cycle.split(" -> ").join(" → ")));
       notice.append(icon("sync"), text);
       nodes.push(notice);
     }
 
-    nodes.push(element("h2", "", "Flow"));
+    nodes.push(element("h2", "", t("Flow")));
     const flow = element("div", "flow");
     const columns = [];
     const before = [...focus.before].reverse();
@@ -128,7 +139,7 @@
       const cards = hop.map((node) => card(focus.root, node, { cycle: inCycle(node, events) }));
       columns.push(column(steps(before.length - index, "before"), cards));
     });
-    columns.push(column("At the cursor", [card(focus.root, focus.node, { here: true, cycle: inCycle(focus.node, events) })]));
+    columns.push(column(t("At the cursor"), [card(focus.root, focus.node, { here: true, cycle: inCycle(focus.node, events) })]));
     focus.after.forEach((hop, index) => {
       const cards = hop.map((node) => card(focus.root, node, { cycle: inCycle(node, events) }));
       columns.push(column(steps(index + 1, "after"), cards));
@@ -143,9 +154,9 @@
     });
     nodes.push(flow);
 
-    nodes.push(element("h2", "", "If this fails"));
+    nodes.push(element("h2", "", t("If this fails")));
     if (focus.rollback.length === 0) {
-      nodes.push(element("p", "muted", "This method receives no event, so nothing is undone when it fails."));
+      nodes.push(element("p", "muted", t("This method receives no event, so nothing is undone when it fails.")));
     } else {
       const list = element("ol", "faults");
       for (const step of focus.rollback) {
@@ -155,7 +166,7 @@
         item.append(name);
         if (step.handlers.length === 0) {
           const none = element("span", "not-undone muted");
-          none.append(icon("warning"), document.createTextNode(" No @on_fault handler undoes this, so nothing before it is undone."));
+          none.append(icon("warning"), document.createTextNode(t(" No @on_fault handler undoes this, so nothing before it is undone.")));
           item.append(none);
         }
         for (const handler of step.handlers) {
@@ -168,15 +179,15 @@
 
     const legend = element("div", "legend");
     const here = element("span");
-    here.append(element("span", "swatch here"), document.createTextNode("Method at the cursor"));
+    here.append(element("span", "swatch here"), document.createTextNode(t("Method at the cursor")));
     const cycle = element("span");
-    cycle.append(element("span", "swatch cycle"), document.createTextNode("In an event cycle"));
+    cycle.append(element("span", "swatch cycle"), document.createTextNode(t("In an event cycle")));
     const handler = element("span");
-    handler.append(icon("symbol-event"), document.createTextNode(" Event handler"));
+    handler.append(icon("symbol-event"), document.createTextNode(" " + t("Event handler")));
     const entry = element("span");
-    entry.append(icon("play"), document.createTextNode(" Use case"));
+    entry.append(icon("play"), document.createTextNode(" " + t("Use case")));
     const fault = element("span");
-    fault.append(icon("discard"), document.createTextNode(" Fault handler"));
+    fault.append(icon("discard"), document.createTextNode(" " + t("Fault handler")));
     legend.append(here, cycle, handler, entry, fault);
     nodes.push(legend);
     return nodes;
@@ -193,27 +204,27 @@
     const box = element("div", "state");
     if (state.kind === "loading") {
       const line = element("p", "muted");
-      line.append(icon("loading codicon-modifier-spin"), document.createTextNode(" Reading the event flow…"));
+      line.append(icon("loading codicon-modifier-spin"), document.createTextNode(t(" Reading the event flow…")));
       box.append(line);
     } else if (state.kind === "empty") {
       box.append(
-        element("p", "state-title", "No event flow at the cursor"),
+        element("p", "state-title", t("No event flow at the cursor")),
         element(
           "p",
           "muted",
-          "Put the cursor inside an @on_event or @on_fault handler, or inside the run method of a use case that emits an event.",
+          t("Put the cursor inside an @on_event or @on_fault handler, or inside the run method of a use case that emits an event."),
         ),
       );
     } else {
       box.append(
-        element("p", "state-title", "The Spakky server is not running"),
-        element("p", "muted", "The event flow is read by spakky-analyzer. The Spakky output says why it is not running."),
+        element("p", "state-title", t("The Spakky server is not running")),
+        element("p", "muted", t("The event flow is read by spakky-analyzer. The Spakky output says why it is not running.")),
       );
       const actions = element("p");
       actions.append(
-        command("Restart Server", "spakky.restartServer"),
+        command(t("Restart Server"), "spakky.restartServer"),
         document.createTextNode(" · "),
-        command("Show Output", "spakky.showOutput"),
+        command(t("Show Output"), "spakky.showOutput"),
       );
       box.append(actions);
     }

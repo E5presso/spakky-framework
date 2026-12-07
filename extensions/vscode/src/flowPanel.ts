@@ -1,9 +1,38 @@
 import * as vscode from "vscode";
 import { Focus, FlowState, Place } from "./model";
 import { openPlace } from "./places";
+import { language, t } from "./text";
 
 const VIEW_TYPE = "spakky.eventFlow";
 const TITLE = "Event Flow";
+/** English words of `media/flow.js`; the page receives them in the editor's display language. */
+const PAGE_WORDS = [
+  "Fault handler",
+  "Event handler",
+  "Use case",
+  "In an event cycle",
+  "receives",
+  "emits",
+  "A file does not parse, so this is the flow of the last analysis that succeeded.",
+  "Event cycle: ",
+  "Flow",
+  "{0} step before",
+  "{0} steps before",
+  "{0} step after",
+  "{0} steps after",
+  "At the cursor",
+  "If this fails",
+  "This method receives no event, so nothing is undone when it fails.",
+  " No @on_fault handler undoes this, so nothing before it is undone.",
+  "Method at the cursor",
+  " Reading the event flow…",
+  "No event flow at the cursor",
+  "Put the cursor inside an @on_event or @on_fault handler, or inside the run method of a use case that emits an event.",
+  "The Spakky server is not running",
+  "The event flow is read by spakky-analyzer. The Spakky output says why it is not running.",
+  "Restart Server",
+  "Show Output"
+];
 const FOCUS_DELAY_MS = 150;
 /** Commands the panel's links may run. */
 const PANEL_COMMANDS = ["spakky.restartServer", "spakky.showOutput"];
@@ -42,7 +71,7 @@ export class FlowPanel {
       const codicons = vscode.Uri.joinPath(this.extensionUri, "node_modules", "@vscode", "codicons", "dist");
       this.panel = vscode.window.createWebviewPanel(
         VIEW_TYPE,
-        TITLE,
+        t(TITLE),
         { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
         { enableScripts: true, localResourceRoots: [media, codicons] },
       );
@@ -111,17 +140,19 @@ export class FlowPanel {
 
   private shell(webview: vscode.Webview, media: vscode.Uri, codicons: vscode.Uri): string {
     const script = nonce();
+    const words = Object.fromEntries(PAGE_WORDS.map((text) => [text, t(text)]));
+    const strings = JSON.stringify(words).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
     const uri = (folder: vscode.Uri, file: string) => webview.asWebviewUri(vscode.Uri.joinPath(folder, file));
     return `<!DOCTYPE html>
-<html lang="en">
+<html lang="${language()}">
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource}; font-src ${webview.cspSource}; script-src 'nonce-${script}';">
   <link rel="stylesheet" href="${uri(codicons, "codicon.css")}">
   <link rel="stylesheet" href="${uri(media, "flow.css")}">
-  <title>${TITLE}</title>
+  <title>${t(TITLE)}</title>
 </head>
-<body>
+<body data-strings="${strings}">
   <main id="root"></main>
   <script nonce="${script}" src="${uri(media, "flow.js")}"></script>
 </body>
