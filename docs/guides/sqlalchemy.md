@@ -55,6 +55,7 @@ export SPAKKY_DATA__SUPPORT_ASYNC_MODE="true"
 | 환경변수 | 의미 | 기본값 |
 | --- | --- | --- |
 | `SPAKKY_SQLALCHEMY__CONNECTION_STRING` | SQLAlchemy database URL | 필수 |
+| `SPAKKY_SQLALCHEMY__SYNC_CONNECTION_STRING` | 동기 `ConnectionManager`만 쓰는 database URL. 생략하면 `CONNECTION_STRING`을 사용 | 없음 |
 | `SPAKKY_SQLALCHEMY__ECHO` | SQL statement logging | `false` |
 | `SPAKKY_SQLALCHEMY__ECHO_POOL` | pool checkout/checkin logging | `false` |
 | `SPAKKY_SQLALCHEMY__POOL_SIZE` | persistent pool connection 수 | `5` |
@@ -62,6 +63,7 @@ export SPAKKY_DATA__SUPPORT_ASYNC_MODE="true"
 | `SPAKKY_SQLALCHEMY__POOL_TIMEOUT` | pool 고갈 시 대기 시간(초) | `30.0` |
 | `SPAKKY_SQLALCHEMY__POOL_RECYCLE` | connection recycle 초, `-1`은 비활성 | `-1` |
 | `SPAKKY_SQLALCHEMY__POOL_PRE_PING` | checkout 전 liveness check | `false` |
+| `SPAKKY_SQLALCHEMY__ASYNC_POOL_MODE` | 비동기 엔진의 pool 방식. `queue` 또는 `null`(`NullPool`) | `queue` |
 | `SPAKKY_SQLALCHEMY__SESSION_AUTOFLUSH` | query 전 pending change flush | `true` |
 | `SPAKKY_SQLALCHEMY__SESSION_EXPIRE_ON_COMMIT` | commit 후 ORM object expire | `true` |
 | `SPAKKY_SQLALCHEMY__AUTOCOMMIT` | transaction context 종료 시 자동 commit | `true` |
@@ -94,6 +96,31 @@ SQLAlchemy의 `AsyncConnectionManager`, `AsyncSessionManager`,
 쓰지 않는 서비스에서는 false로 둘 수 있고, async Repository를 쓰는 서비스에서는 true가
 필요합니다. 이전 `SPAKKY_SQLALCHEMY__SUPPORT_ASYNC_MODE`는 제거됐으므로
 기존 배포 환경변수도 Data의 공통 변수로 변경해야 합니다.
+
+### 여러 event loop에서 비동기 엔진 사용
+
+HTTP와 ApplicationContext background service처럼 같은 `AsyncConnectionManager`를
+서로 다른 event loop가 사용하면 `SPAKKY_SQLALCHEMY__ASYNC_POOL_MODE=null`을 설정합니다.
+
+```bash
+export SPAKKY_SQLALCHEMY__ASYNC_POOL_MODE="null" # queue(기본) 또는 null
+```
+
+- `null` 모드는 SQLAlchemy `NullPool`을 씁니다. checkout마다 연결을 만들고 반환할 때 닫으므로 loop에 묶인 연결을
+  다른 loop와 공유하지 않습니다. 이 모드에서는 `POOL_SIZE`, `POOL_MAX_OVERFLOW`, `POOL_TIMEOUT`이 비동기 엔진에
+  적용되지 않습니다. 동시 연결 상한은 DB 서버나 외부 pooler에서 제한합니다.
+- `null` 모드의 `AsyncConnectionManager`는 `start_async()`에서 한 번 연결해 dialect의 최초 연결 초기화를 마치고,
+  `stop_async()`에서 엔진을 dispose합니다. manager를 직접 구성하는 코드도 `await manager.start_async()`를 먼저 호출합니다.
+- 기본 `queue` 모드는 단일 loop용 bounded pool입니다. 이 모드에서는 `start_async()`/`stop_async()`가 연결을 열거나
+  닫지 않으므로, 연결을 사용한 loop에서 `dispose()`를 호출합니다.
+- 동기 `ConnectionManager`의 pool 설정은 `ASYNC_POOL_MODE`와 무관합니다.
+
+### 별도 동기 driver URL
+
+`SPAKKY_SQLALCHEMY__SYNC_CONNECTION_STRING`은 `ConnectionManager`에만 적용됩니다. 생략하면 `CONNECTION_STRING`을
+그대로 씁니다. `postgresql+psycopg`처럼 driver 하나가 동기와 비동기를 모두 지원하면 설정할 필요가 없습니다.
+SQLite에서는 `CONNECTION_STRING`을 `sqlite+aiosqlite:///...`, `SYNC_CONNECTION_STRING`을 같은 파일의
+`sqlite+pysqlite:///...`로 지정하면 비동기와 동기 코드를 함께 쓸 수 있습니다.
 
 ---
 
@@ -284,10 +311,10 @@ from spakky.data import EntityAlreadyExistsError
 
 try:
     async with transaction:
-        await user_repo.save(User.create(username="alice", ...))
+        await user_repo.save(user)
 except EntityAlreadyExistsError:
     async with transaction:
-        user = await user_repo.get_by_username("alice")  # 이미 있는 것을 읽습니다
+        ...  # 새 트랜잭션에서 이미 있는 Aggregate를 읽습니다(유일 키 조회는 QueryUseCase)
 ```
 
 - 오류 인자는 `save`에서는 그 Aggregate의 `uid`, `save_all`에서는 새로 넣으려던 Aggregate의 `uid` 목록입니다. 일괄 `flush()`는 어느 행이 부딪혔는지 알려 주지 않습니다. 원래 `IntegrityError`는 `__cause__`에 있습니다.
@@ -535,7 +562,31 @@ class BillingHandler:
 - 테이블은 `SchemaRegistry` 메타데이터에 포함됩니다. 마이그레이션 도구를 쓴다면 `spakky_event_inbox` 테이블 생성을 마이그레이션에 추가하세요.
 - 오래된 기록은 트랜잭션 안에서 `store.purge(older_than)`으로 지웁니다. 보존 기간은 브로커가 같은 메시지를 다시 전달할 수 있는 기간보다 길게 잡습니다.
 
-자세한 전달 규칙은 [이벤트 시스템 — Integration Event 전달 계약](events.md#integration-event-전달-계약)을 참고하세요.
+자세한 전달 규칙은 [이벤트 시스템 — Integration Event 전달 계약](events.md#integration-event)을 참고하세요.
+
+---
+
+## Agent Persistence Contribution
+
+`spakky-agent`의 state, signal, evidence repository와 `ITaskStore`의 SQLAlchemy 구현은
+`spakky.contributions.spakky.agent` contribution이 등록합니다. `spakky-agent`와 `spakky-sqlalchemy`가 모두 active일 때
+로드됩니다.
+
+```bash
+pip install "spakky-sqlalchemy[agent]"
+```
+
+| 구성 요소 | 역할 |
+| --- | --- |
+| `SqlAlchemyAgentStateRepository` | `IAgentStateRepository` 구현 |
+| `SqlAlchemyAgentSignalRepository` | `IAgentSignalRepository` 구현 |
+| `SqlAlchemyAgentEvidenceRepository` | `IAgentEvidenceRepository` 구현 |
+| `SqlAlchemyAgentTaskStore` | `ITaskStore` 구현 |
+| `AgentStateTable`, `AgentSignalTable`, `AgentEvidenceTable`, `AgentEvidenceOriginTable`, `AgentConversationTurnTable` | `spakky_agent_state`, `spakky_agent_signal`, `spakky_agent_evidence`, `spakky_agent_evidence_origin`, `spakky_agent_conversation_turn` 테이블 |
+
+네 구현 모두 동기 `SessionManager`의 현재 transactional session을 사용합니다. 테이블은 `SchemaRegistry` 메타데이터에
+포함되므로 마이그레이션 도구를 쓴다면 테이블 생성을 마이그레이션에 추가하세요. Agent 쪽 사용법은
+[AI Agent 심화](agents-advanced.md)를 참고하세요.
 
 ---
 
