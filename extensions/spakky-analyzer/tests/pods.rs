@@ -740,6 +740,7 @@ fn is_test_code_expect_tests_examples_and_test_files_only() {
         "app/test_reports.py",
         "app/reports_test.py",
         "app/conftest.py",
+        "apps/billing/src/billing/conftest.py",
         "apps/billing/src/billing/tests/fakes.py",
     ] {
         assert!(place(path).is_test_code(), "{path} is test code");
@@ -1156,4 +1157,56 @@ fn analyze_with_several_projects_expect_one_container_for_the_workspace() {
         first_dependency(&graph, "Charge").0,
         DependencyState::Ambiguous
     );
+}
+
+#[test]
+fn analyze_within_with_no_application_holding_a_pod_expect_the_whole_workspace() {
+    // apps/payout의 pyproject.toml이 shop-ports 의존을 적지 않아도, 전처럼 그 pod를 찾는다.
+    let (_, graph) = ledger_workspace(
+        "undeclared",
+        &[
+            (
+                "apps/payout",
+                "pyproject.toml",
+                "[project]\nname = \"payout\"\n",
+            ),
+            (
+                "apps/payout/payout",
+                "audit.py",
+                "from spakky.core.pod.annotations.pod import Pod\n\nfrom shop_ports.ledger import Audit\n\n\n@Pod()\nclass Payout:\n    def __init__(self, audit: Audit) -> None:\n        self.audit = audit\n",
+            ),
+        ],
+    );
+
+    assert_eq!(
+        first_dependency(&graph, "Payout"),
+        (
+            DependencyState::Resolved,
+            ChoiceReason::OnlyCandidate,
+            vec!["Audit".to_owned()]
+        )
+    );
+    assert!(graph.findings().is_empty());
+}
+
+#[test]
+fn analyze_within_with_a_test_project_over_the_applications_expect_them_apart() {
+    let (_, graph) = ledger_workspace(
+        "e2e",
+        &[(
+            "tests/e2e",
+            "pyproject.toml",
+            "[project]\nname = \"e2e\"\ndependencies = [\"billing\", \"refund\"]\n",
+        )],
+    );
+
+    assert_eq!(
+        first_dependency(&graph, "Charge").0,
+        DependencyState::Resolved
+    );
+    assert_eq!(
+        first_dependency(&graph, "Refund").0,
+        DependencyState::Resolved
+    );
+    assert!(graph.findings().is_empty());
 }

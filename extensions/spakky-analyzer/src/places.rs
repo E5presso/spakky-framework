@@ -11,7 +11,7 @@ pub struct Place {
 }
 
 /// Directories whose files assemble their own containers: tests and runnable examples.
-const TEST_DIRECTORIES: [&str; 3] = ["tests", "test", "examples"];
+pub(crate) const TEST_DIRECTORIES: [&str; 3] = ["tests", "test", "examples"];
 const TEST_FILE_PREFIX: &str = "test_";
 const TEST_FILE_SUFFIX: &str = "_test.py";
 const TEST_SUPPORT_FILE: &str = "conftest.py";
@@ -24,8 +24,8 @@ impl Place {
     /// A test registers the fakes it needs into a container of its own, so a
     /// pod declared there is never a candidate for application code.
     /// A file under a `tests`, `test` or `examples` directory is one. So is a
-    /// file named `test_*.py`, `*_test.py` or `conftest.py`, unless it is under
-    /// a `src` directory: there the name describes what the code does.
+    /// `conftest.py`, and a file named `test_*.py` or `*_test.py` unless it is
+    /// under a `src` directory: there the name describes what the code does.
     pub fn is_test_code(&self) -> bool {
         let mut parts: Vec<&str> = self.path.split('/').collect();
         let file = parts.pop().unwrap_or_default();
@@ -33,10 +33,8 @@ impl Place {
             return true;
         }
         // `src/` 아래의 `send_channel_test.py`는 이름에 test가 든 애플리케이션 코드다.
-        let named_as_test = file.starts_with(TEST_FILE_PREFIX)
-            || file.ends_with(TEST_FILE_SUFFIX)
-            || file == TEST_SUPPORT_FILE;
-        named_as_test && !parts.contains(&SOURCE_DIRECTORY)
+        let named_as_test = file.starts_with(TEST_FILE_PREFIX) || file.ends_with(TEST_FILE_SUFFIX);
+        file == TEST_SUPPORT_FILE || (named_as_test && !parts.contains(&SOURCE_DIRECTORY))
     }
 
     /// Read the `path:line` form the event-flow model stores.

@@ -61,25 +61,34 @@ fn read_expect_applications_built_from_the_projects_they_depend_on() {
 }
 
 #[test]
-fn read_with_unreadable_declarations_expect_projects_that_depend_on_nothing() {
+fn read_with_unreadable_dependencies_expect_no_project() {
     let root = workspace(
         "broken",
         &[
             ("apps/broken", "[project\nname ="),
-            ("apps/tool", "[tool.ruff]\nline-length = 88\n"),
+            ("apps/tool", "[tool.poetry]\nname = \"tool\"\n"),
+            (
+                "apps/dynamic",
+                "[project]\nname = \"dynamic\"\ndynamic = [\"version\", \"dependencies\"]\n",
+            ),
             (
                 "apps/odd",
-                "[project]\nname = \"odd\"\ndependencies = [1, \"\", \"missing-project\"]\n",
+                "[project]\nname = \"odd\"\ndynamic = [\"version\"]\ndependencies = [1, \"\", \" missing-project\"]\n",
+            ),
+            (
+                "tests/e2e",
+                "[project]\nname = \"e2e\"\ndependencies = [\"odd\"]\n",
             ),
         ],
     );
     let projects = Projects::read(&root);
     fs::remove_dir_all(&root).expect("remove the workspace");
 
-    for project in ["apps/broken", "apps/tool", "apps/odd"] {
-        assert_eq!(projects.applications_of(project), [project]);
+    for unknown in ["apps/broken", "apps/tool", "apps/dynamic", "tests/e2e"] {
+        assert!(projects.applications_of(unknown).is_empty(), "{unknown}");
+        assert!(projects.holds("apps/odd", unknown), "{unknown}");
     }
-    assert!(!projects.holds("apps/odd", "apps/tool"));
+    assert_eq!(projects.applications_of("apps/odd"), ["apps/odd"]);
 }
 
 #[test]

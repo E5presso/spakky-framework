@@ -237,20 +237,22 @@ impl PodGraph {
             .filter(|candidate| from_test || !pods[*candidate].place.is_test_code())
             .collect();
         let applications = projects.applications_of(&owner.service);
-        // 어느 애플리케이션에도 들지 않는 pod는 작업 폴더 전체를 한 컨테이너로 본다.
-        let containers: Vec<Vec<usize>> = if applications.is_empty() {
+        let held: Vec<Vec<usize>> = applications
+            .iter()
+            .map(|application| {
+                provided
+                    .iter()
+                    .copied()
+                    .filter(|c| projects.holds(application, &pods[*c].service))
+                    .collect()
+            })
+            .collect();
+        // 어느 애플리케이션에도 그 타입의 pod가 없으면 프로젝트의 의존 관계를 다 읽지
+        // 못한 것일 수 있으므로, 전처럼 작업 폴더 전체를 한 컨테이너로 본다.
+        let containers: Vec<Vec<usize>> = if held.iter().all(Vec::is_empty) {
             vec![provided]
         } else {
-            applications
-                .iter()
-                .map(|application| {
-                    provided
-                        .iter()
-                        .copied()
-                        .filter(|c| projects.holds(application, &pods[*c].service))
-                        .collect()
-                })
-                .collect()
+            held
         };
         let mut candidates: Vec<usize> = containers.iter().flatten().copied().collect();
         candidates.sort_unstable();
@@ -283,8 +285,11 @@ impl PodGraph {
                 chosen = picks.iter().flatten().map(|(picked, _)| *picked).collect();
                 chosen.sort_unstable();
                 chosen.dedup();
-                reason = match (chosen.as_slice(), picks.first()) {
-                    ([_], Some(Some((_, rule)))) => *rule,
+                let rules: Vec<ChoiceReason> = picks.iter().flatten().map(|pick| pick.1).collect();
+                reason = match chosen.as_slice() {
+                    [_] if rules.iter().all(|rule| *rule == rules[0]) => rules[0],
+                    // 애플리케이션마다 다른 규칙으로 같은 pod를 고르면 규칙을 하나로 말할 수 없다.
+                    [_] => ChoiceReason::NotChosen,
                     _ => ChoiceReason::Application,
                 };
             }

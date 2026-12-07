@@ -12,12 +12,14 @@ use std::path::Path;
 
 use toml::Table;
 
+use crate::places::TEST_DIRECTORIES;
 use crate::source::{HIDDEN_PREFIX, PROJECT_FILE, SKIPPED_DIRECTORIES};
 
 const PROJECT_TABLE: &str = "project";
 const NAME_KEY: &str = "name";
 const DEPENDENCIES_KEY: &str = "dependencies";
 const EXTRAS_KEY: &str = "optional-dependencies";
+const DYNAMIC_KEY: &str = "dynamic";
 
 /// The projects under a root, by the path of their directory (`apps/billing`).
 #[derive(Debug, Default)]
@@ -29,7 +31,11 @@ pub struct Projects {
 impl Projects {
     /// Read every `pyproject.toml` below `root`; the root's own names no service.
     ///
-    /// A file that cannot be read or parsed declares a project that depends on nothing.
+    /// A file whose dependencies cannot be read (it does not parse, it has no
+    /// `[project]` table, or the table leaves `dependencies` to the build
+    /// backend) declares no project: its directory is treated like files
+    /// outside every project. Projects under a test or example directory are
+    /// skipped too, since they are built from the applications they exercise.
     pub fn read(root: &Path) -> Self {
         let mut declared: Vec<(String, String, Vec<String>)> = Vec::new();
         Self::collect(root, &mut Vec::new(), &mut declared);
@@ -71,8 +77,8 @@ impl Projects {
     ) {
         if !prefix.is_empty()
             && let Ok(text) = fs::read_to_string(directory.join(PROJECT_FILE))
+            && let Some((name, needs)) = Self::declaration(&text)
         {
-            let (name, needs) = Self::declaration(&text);
             declared.push((prefix.join("/"), name, needs));
         }
         let Ok(entries) = fs::read_dir(directory) else {
@@ -83,7 +89,9 @@ impl Projects {
             .filter(|entry| entry.path().is_dir())
             .map(|entry| entry.file_name().to_string_lossy().into_owned())
             .filter(|name| {
-                !name.starts_with(HIDDEN_PREFIX) && !SKIPPED_DIRECTORIES.contains(&name.as_str())
+                !name.starts_with(HIDDEN_PREFIX)
+                    && !SKIPPED_DIRECTORIES.contains(&name.as_str())
+                    && !TEST_DIRECTORIES.contains(&name.as_str())
             })
             .collect();
         names.sort();
@@ -96,16 +104,20 @@ impl Projects {
     }
 
     /// The project's name and the names it depends on, both normalized.
-    fn declaration(text: &str) -> (String, Vec<String>) {
-        let Ok(document) = text.parse::<Table>() else {
-            return (String::new(), Vec::new());
-        };
-        let Some(project) = document
-            .get(PROJECT_TABLE)
-            .and_then(|value| value.as_table())
-        else {
-            return (String::new(), Vec::new());
-        };
+    ///
+    /// None when the file does not say what the project depends on.
+    fn declaration(text: &str) -> Option<(String, Vec<String>)> {
+        let document = text.parse::<Table>().ok()?;
+        let project = document.get(PROJECT_TABLE)?.as_table()?;
+        let dynamic = project
+            .get(DYNAMIC_KEY)
+            .and_then(|value| value.as_array())
+            .into_iter()
+            .flatten()
+            .any(|field| field.as_str() == Some(DEPENDENCIES_KEY));
+        if dynamic {
+            return None;
+        }
         let name = project
             .get(NAME_KEY)
             .and_then(|value| value.as_str())
@@ -128,11 +140,12 @@ impl Projects {
             .filter_map(|value| value.as_str())
             .map(Self::required_name)
             .collect();
-        (name, needs)
+        Some((name, needs))
     }
 
     /// The distribution name a requirement starts with (`spakky-data` of `spakky-data[x]>=1; ...`).
     fn required_name(requirement: &str) -> String {
+        let requirement = requirement.trim_start();
         let end = requirement
             .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')))
             .unwrap_or(requirement.len());
