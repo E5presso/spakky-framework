@@ -517,15 +517,11 @@ PyPI trusted publishing은 PyPI 프로젝트와 workflow 파일 단위로 등록
 
 `extensions/` 아래의 `spakky-analyzer`(PyPI)와 VS Code 확장(VS Code Marketplace, Open VSX)은 workspace 패키지와 같은 version으로 `release.yml`이 게시합니다. `release.yml`은 다섯 플랫폼(Linux x64·arm64, macOS x64·arm64, Windows x64)의 wheel과 sdist를 만들어 PyPI에 올리고, wheel에서 꺼낸 실행 파일을 넣어 플랫폼마다 `.vsix`를 만들어 GitHub Release에 붙입니다. 아래는 처음 한 번 저장소 소유자가 직접 해야 하는 일입니다.
 
-1.  **PyPI pending publisher**: [PyPI publishing 설정](https://pypi.org/manage/account/publishing/)에 pending publisher를 추가합니다. `spakky-analyzer`는 workspace 멤버가 아니라서 `publish-package.yml`로 게시할 수 없으므로 Workflow name을 처음부터 `release.yml`로 등록합니다. 등록하지 않으면 `Publish spakky-analyzer` job만 실패합니다.
+1.  **PyPI 첫 게시**: `spakky-analyzer`는 다른 새 패키지와 같은 순서([새 패키지의 첫 릴리스](#새-패키지의-첫-릴리스))로 올립니다. PyPI에 Workflow name `publish-package.yml`로 pending publisher를 등록하고, `main`에서 `Publish Package` workflow를 `package=spakky-analyzer`로 실행한 뒤, 생성된 PyPI 프로젝트에 `release.yml` publisher를 추가합니다. `spakky-analyzer`는 workspace 멤버가 아니지만 `publish-package.yml`이 이 이름을 받으면 maturin으로 다섯 플랫폼의 wheel과 sdist를 만들어 올립니다. `release.yml` publisher를 추가하지 않으면 정식 릴리스에서 `Publish spakky-analyzer` job만 실패합니다.
 
-    | 항목 | 값 |
-    | ---- | ---- |
-    | PyPI Project Name | `spakky-analyzer` |
-    | Owner | `E5presso` |
-    | Repository name | `spakky-framework` |
-    | Workflow name | `release.yml` |
-    | Environment name | 비워 둠 |
+    ```bash
+    gh workflow run publish-package.yml --ref main -f package=spakky-analyzer -f dry_run=false
+    ```
 
 2.  **VS Code Marketplace publisher**: [Marketplace 관리 페이지](https://marketplace.visualstudio.com/manage)에서 publisher를 만듭니다. publisher ID는 `extensions/vscode/package.json`의 `publisher` 값과 같아야 합니다. 지금 값은 `spakky`이고, 그 ID를 쓸 수 없으면 `package.json`의 `publisher`를 만든 ID로 바꿉니다.
 
