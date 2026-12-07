@@ -12,7 +12,7 @@ PyPI의 `spakky-analyzer` wheel에는 실행 파일만 들어 있습니다(ruff�
 uv add --dev spakky-analyzer
 ```
 
-wheel은 Linux x86_64·aarch64, macOS x86_64·arm64, Windows x64용으로 올립니다. 그 밖의 플랫폼은 sdist에서 빌드하므로 Rust가 필요합니다. 이 패키지는 uv workspace 멤버가 아니어서 저장소 루트의 `uv sync`는 Rust 없이 동작합니다. 버전은 workspace 버전과 같고, `cz bump`가 `pyproject.toml`, `Cargo.toml`, `Cargo.lock`을 함께 올립니다.
+wheel은 Linux x86_64·aarch64, macOS x86_64·arm64, Windows x64용으로 올립니다. 그 밖의 플랫폼은 sdist에서 빌드하므로 Rust가 필요합니다. 이 패키지는 uv workspace 멤버가 아니어서 저장소 루트의 `uv sync`는 Rust 없이 동작합니다. 버전은 프레임워크 패키지의 버전과 따로이고 VS Code 확장과 같습니다. 올릴 때는 `pyproject.toml`, `Cargo.toml`, `Cargo.lock`을 PR에서 함께 고칩니다.
 
 ## 실행
 

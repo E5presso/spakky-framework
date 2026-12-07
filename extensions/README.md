@@ -16,4 +16,4 @@ Spakky 프레임워크 전용 개발 도구 확장을 두는 곳입니다. `core
 
 ## 버전과 배포
 
-두 패키지의 버전은 workspace 버전과 같습니다. `cz bump`가 `spakky-analyzer/pyproject.toml`, `spakky-analyzer/Cargo.toml`, `vscode/package.json`을 올리고, `scripts/bump_packages.py`가 `Cargo.lock`, `package-lock.json`, `vscode/CHANGELOG.md`를 맞춥니다. 빌드와 게시는 `.github/workflows/release.yml`이 하고, PR 검사는 `.github/workflows/ci.yml`의 `extensions` job들이 합니다. 처음 게시하기 전에 저장소 소유자가 할 일은 `CONTRIBUTING.md`의 "개발 도구 확장의 첫 게시"에 있습니다.
+두 도구는 프레임워크 패키지가 아니라 개발을 돕는 도구라서 프레임워크의 통합 버전을 따르지 않습니다. 둘이 같은 버전을 쓰고(`spakky-analyzer/Cargo.toml`, `spakky-analyzer/pyproject.toml`, `vscode/package.json`), 버전은 PR에서 직접 올립니다. 빌드와 게시는 `.github/workflows/release-tools.yml`이 하고, PR 검사는 `.github/workflows/ci.yml`의 `extensions` job들이 합니다. 릴리스 방법과 처음 게시하기 전에 저장소 소유자가 할 일은 `CONTRIBUTING.md`의 "개발 도구의 릴리스"에 있습니다.

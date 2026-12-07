@@ -101,7 +101,7 @@ npm run package -- --target darwin-arm64
 - `npm run screenshots`는 `SPAKKY_SCREENSHOT_THEME`(예: `Default Light Modern`)과 `SPAKKY_SCREENSHOT_DIRECTORY`를 받습니다.
 - `images/icon.png`와 `images/banner.png`는 같은 폴더의 SVG를 headless Chrome으로 그린 것입니다.
 - `.vsix`는 플랫폼마다 따로 만듭니다. `bin/`의 실행 파일이 그 플랫폼용이기 때문입니다. 릴리스 workflow가 다섯 플랫폼의 `.vsix`를 만듭니다.
-- `CHANGELOG.md`는 릴리스할 때 `scripts/bump_packages.py`가 루트 `CHANGELOG.md`의 `extensions` 범위 항목으로 다시 씁니다.
+- `CHANGELOG.md`는 버전을 올리는 PR에서 직접 씁니다. `release-tools.yml`이 그 버전의 절을 GitHub Release 노트로 씁니다.
 
 ## 라이선스
 

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       package:
-        description: 'Package to publish (workspace member name, e.g. spakky-saga, or spakky-analyzer)'
+        description: 'Package to publish (workspace member name, e.g. spakky-saga)'
         required: true
         type: string
       dry_run:
@@ -27,8 +27,6 @@ permissions:
 jobs:
   publish:
     name: Publish ${{ inputs.package }}
-    # spakky-analyzer is a Rust binary built by maturin, not a uv workspace member.
-    if: ${{ inputs.package != 'spakky-analyzer' }}
     runs-on: ubuntu-latest
     steps:
       - name: Require main for publication
@@ -90,101 +88,4 @@ jobs:
             echo "🧪 Dry run complete for ${{ inputs.package }} - package was built but not published"
           else
             echo "✅ Published ${{ inputs.package }} to PyPI (skip_existing=${{ inputs.skip_existing }})"
-          fi
-
-  analyzer-build:
-    name: Build spakky-analyzer (${{ matrix.target }})
-    if: ${{ inputs.package == 'spakky-analyzer' }}
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: ubuntu-latest
-            target: x86_64-unknown-linux-gnu
-          - runner: ubuntu-latest
-            target: aarch64-unknown-linux-gnu
-          - runner: macos-latest
-            target: x86_64-apple-darwin
-          - runner: macos-latest
-            target: aarch64-apple-darwin
-          - runner: windows-latest
-            target: x86_64-pc-windows-msvc
-    steps:
-      - name: Require main for publication
-        if: ${{ !inputs.dry_run && github.ref != 'refs/heads/main' }}
-        shell: bash
-        run: |
-          echo "::error::Package publication is allowed only from main. Use dry_run for branch validation."
-          exit 1
-
-      - uses: actions/checkout@v4
-
-      - name: Build wheel
-        uses: PyO3/maturin-action@v1
-        with:
-          command: build
-          target: ${{ matrix.target }}
-          manylinux: auto
-          args: --release --locked --out dist
-          working-directory: extensions/spakky-analyzer
-
-      - name: Upload wheel
-        uses: actions/upload-artifact@v4
-        with:
-          name: analyzer-wheel-${{ matrix.target }}
-          path: extensions/spakky-analyzer/dist/*.whl
-          if-no-files-found: error
-
-  analyzer-sdist:
-    name: Build spakky-analyzer (sdist)
-    if: ${{ inputs.package == 'spakky-analyzer' }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Build sdist
-        uses: PyO3/maturin-action@v1
-        with:
-          command: sdist
-          args: --out dist
-          working-directory: extensions/spakky-analyzer
-
-      - name: Upload sdist
-        uses: actions/upload-artifact@v4
-        with:
-          name: analyzer-sdist
-          path: extensions/spakky-analyzer/dist/*.tar.gz
-          if-no-files-found: error
-
-  analyzer-publish:
-    name: Publish spakky-analyzer
-    needs: [analyzer-build, analyzer-sdist]
-    if: ${{ inputs.package == 'spakky-analyzer' }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Download wheels and sdist
-        uses: actions/download-artifact@v4
-        with:
-          pattern: analyzer-*
-          path: dist
-          merge-multiple: true
-
-      - name: Show build artifacts
-        run: ls -la dist/
-
-      - name: Publish to PyPI (OIDC)
-        if: ${{ !inputs.dry_run }}
-        uses: pypa/gh-action-pypi-publish@release/v1
-        with:
-          packages-dir: dist
-          print-hash: true
-          skip-existing: ${{ inputs.skip_existing }}
-
-      - name: Summary
-        run: |
-          if [ "${{ inputs.dry_run }}" == "true" ]; then
-            echo "🧪 Dry run complete for spakky-analyzer - wheels and sdist were built but not published"
-          else
-            echo "✅ Published spakky-analyzer to PyPI (skip_existing=${{ inputs.skip_existing }})"
           fi

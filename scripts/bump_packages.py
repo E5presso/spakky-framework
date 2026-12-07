@@ -8,14 +8,9 @@ The workflow is:
 2. Run ``cz bump`` with ``--files-only`` so no commit or tag is created yet.
 3. Align all intra-package dependency constraints (``spakky>=X.Y.Z``) with the
    freshly bumped version.
-4. Write the new version into the lock files under ``extensions/`` that record
-   it (``Cargo.lock`` of spakky-analyzer, ``package-lock.json`` of the VS Code
-   extension). Their manifests are bumped by commitizen in step 2.
-5. Refresh each package's ``CHANGELOG.md`` with a short release note, and
-   rebuild the VS Code extension's ``CHANGELOG.md`` from the ``extensions``
-   entries of the root changelog.
-6. Stage the results and create a unified release commit.
-7. Optionally create a tag (with ``--tag`` flag for local use).
+4. Refresh each package's ``CHANGELOG.md`` with a short release note.
+5. Stage the results and create a unified release commit.
+6. Optionally create a tag (with ``--tag`` flag for local use).
 
 In CI, the release workflow creates the tag after updating ``uv.lock`` to ensure
 the tag points to the final commit.
@@ -296,48 +291,6 @@ def sync_dependency_versions(new_version: str) -> None:
 
 
 # -----------------------------------------------------------------------------
-# Extension Lock Files
-# -----------------------------------------------------------------------------
-
-
-ANALYZER_CARGO_LOCK = Path("extensions/spakky-analyzer/Cargo.lock")
-"""Lock file that records the spakky-analyzer crate version."""
-
-ANALYZER_CARGO_LOCK_PATTERN = r'(name = "spakky-analyzer"\nversion = ")[^"]+(")'
-"""The spakky-analyzer entry of ``Cargo.lock``: its name line, then its version line."""
-
-VSCODE_PACKAGE_LOCK = Path("extensions/vscode/package-lock.json")
-"""Lock file that records the VS Code extension version."""
-
-VSCODE_PACKAGE_LOCK_PATTERN = r'("name": "spakky",\n\s+"version": ")[^"]+(")'
-"""The extension's own entries of ``package-lock.json`` (top level and ``packages[""]``)."""
-
-
-def sync_extension_lock_files(new_version: str, root: Path = WORKSPACE_ROOT) -> None:
-    """Write the release version into the lock files under ``extensions/``.
-
-    Commitizen replaces the version line by line, which cannot tell the
-    extension's own entry in a lock file from a dependency that happens to have
-    the same version. These two files are therefore edited here by entry.
-
-    Args:
-        new_version: The version being released.
-        root: Workspace root that contains ``extensions/``.
-
-    Raises:
-        PatternNotFoundError: If a lock file has no entry for the extension.
-    """
-    print_info("Updating extension lock files...")
-    replacement = rf"\g<1>{new_version}\g<2>"
-    replace_pattern(
-        root / ANALYZER_CARGO_LOCK, ANALYZER_CARGO_LOCK_PATTERN, replacement
-    )
-    replace_pattern(
-        root / VSCODE_PACKAGE_LOCK, VSCODE_PACKAGE_LOCK_PATTERN, replacement
-    )
-
-
-# -----------------------------------------------------------------------------
 # Changelog Operations
 # -----------------------------------------------------------------------------
 
@@ -373,68 +326,6 @@ def refresh_changelogs(version: str) -> None:
     print_info("Refreshing package changelog stubs...")
     for pkg in get_all_packages():
         write_changelog(pkg, version)
-
-
-EXTENSION_CHANGELOG = Path("extensions/vscode/CHANGELOG.md")
-"""Changelog the Marketplace shows on the extension's page."""
-
-EXTENSION_SCOPE_PREFIX = "- **extensions**: "
-"""How commitizen starts a root changelog entry whose commit scope is ``extensions``."""
-
-EXTENSION_CHANGELOG_HEADER = """# Changelog
-
-Spakky VS Code 확장과 `spakky-analyzer`의 변경 내역입니다. 릴리스할 때 저장소 루트
-`CHANGELOG.md`에서 scope가 `extensions`인 항목만 뽑아 만듭니다. 직접 고치지 않습니다.
-"""
-
-VERSION_HEADING_PREFIX = "## "
-GROUP_HEADING_PREFIX = "### "
-
-
-def extract_extension_changelog(root_changelog: str) -> str:
-    """Keep the ``extensions`` entries of the root changelog.
-
-    A version is kept only if it has such an entry, and a group (``### Feat``)
-    only if it has one.
-
-    Args:
-        root_changelog: Text of the root ``CHANGELOG.md`` written by commitizen.
-
-    Returns:
-        Text of the extension's ``CHANGELOG.md``.
-    """
-    sections: list[str] = []
-    version = ""
-    group = ""
-    version_written = False
-    group_written = False
-    for line in root_changelog.splitlines():
-        if line.startswith(GROUP_HEADING_PREFIX):
-            group = line
-            group_written = False
-        elif line.startswith(VERSION_HEADING_PREFIX):
-            version = line
-            version_written = False
-        elif line.startswith(EXTENSION_SCOPE_PREFIX):
-            if not version_written:
-                sections.append(f"\n{version}\n")
-                version_written = True
-            if not group_written:
-                sections.append(f"\n{group}\n\n")
-                group_written = True
-            sections.append(f"- {line[len(EXTENSION_SCOPE_PREFIX) :]}\n")
-    return EXTENSION_CHANGELOG_HEADER + "".join(sections)
-
-
-def refresh_extension_changelog(root: Path = WORKSPACE_ROOT) -> None:
-    """Rebuild the VS Code extension's changelog from the root changelog.
-
-    Args:
-        root: Workspace root that contains ``CHANGELOG.md`` and ``extensions/``.
-    """
-    print_info("Refreshing the VS Code extension changelog...")
-    content = extract_extension_changelog((root / "CHANGELOG.md").read_text())
-    (root / EXTENSION_CHANGELOG).write_text(content)
 
 
 # -----------------------------------------------------------------------------
@@ -532,9 +423,7 @@ def main(
 
         perform_commitizen_bump(next_version)
         sync_dependency_versions(next_version)
-        sync_extension_lock_files(next_version)
         refresh_changelogs(next_version)
-        refresh_extension_changelog()
 
         stage_all_changes()
         create_release_commit(next_version)
