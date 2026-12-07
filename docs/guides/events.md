@@ -322,7 +322,7 @@ async def retry_billing(redriver: IAsyncEventRedriver) -> None:
 | `IEventContextCarrier.scope(event, headers)` | 소비자가 한 메시지의 핸들러를 부르는 동안 | 받은 헤더를 그 핸들러가 내는 이벤트로 이어 줍니다 |
 | `IDeliveryListener.settled(event, outcome)` (비동기는 `IAsyncDeliveryListener`) | 전달 시도가 `completed`, `retry`, `deferred`, `dead_lettered` 중 하나로 끝난 직후 | `spakky-saga`가 `dead_lettered`에서 `Fault`를 발행합니다 |
 
-listener가 예외를 내면 그 메시지는 처리되지 않은 것으로 남아 다시 전달됩니다. 구현 예와 헤더 형식은 [사가 심화](saga-advanced.md)에 있습니다.
+listener가 예외를 내면 그 메시지는 처리되지 않은 것으로 남아 다시 전달됩니다. 메모리 구현체는 그 예외를 로그에 남기고 `poll_interval` 뒤에 같은 메시지부터 다시 전달합니다. `settled`가 받는 `outcome`의 타입(`DeliveryOutcome`, `DeliveryCompleted`, `DeliveryRetry`, `DeliveryDeferred`, `DeliveryDeadLettered`)과 `DeliveryHeaders`는 `spakky.event`에서 import합니다. 구현 예와 헤더 형식은 [사가 심화](saga-advanced.md)에 있습니다.
 
 ### 멱등 소비
 

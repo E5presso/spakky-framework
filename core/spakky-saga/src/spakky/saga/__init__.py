@@ -12,6 +12,7 @@ from spakky.saga.causation import (
 from spakky.saga.error import (
     AbstractSpakkySagaError,
     FaultDispatcherUnavailableError,
+    UnserializableCauseEventError,
     UnsupportedFaultEventTypeError,
 )
 from spakky.saga.fault import (
@@ -47,6 +48,7 @@ __all__ = [
     "IntegrationFault",
     "KnownEventPostProcessor",
     "KnownEvents",
+    "UnserializableCauseEventError",
     "UnsupportedFaultEventTypeError",
     "on_fault",
 ]

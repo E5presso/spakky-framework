@@ -135,6 +135,7 @@ Fault가 outbox를 거치지 않는 이유는 발행 시점에 있습니다. Fau
 ## 다시 넣기 (redrive)
 
 - `QuotaReserved`의 dead letter를 `IAsyncEventRedriver.redrive(QuotaReserved, subscriber="storage")`로 다시 넣어 성공시켜도, 이미 나간 `Fault[QuotaReserved]`와 그 되돌리기는 취소되지 않습니다. 예약은 해제됐고 문서는 반려된 상태에서 업로드만 확정됩니다. Fault 핸들러가 있는 이벤트의 dead letter를 다시 넣기 전에 되돌려진 상태를 먼저 확인합니다.
+- 다시 넣은 `QuotaReserved`가 또 실패해 dead letter가 되면 `Fault[QuotaReserved]`가 한 번 더 나갑니다. Fault의 `event_id`는 원래 이벤트의 `event_id`와 구독자 이름으로 정해지므로 처음 나간 Fault와 같고, `@idempotent`가 붙은 Fault 핸들러는 두 번째 것을 건너뜁니다.
 - `@on_fault` 핸들러가 실패해 남은 Fault의 dead letter(`QuotaReserved.fault`, 구독자 `quota`)는 다시 넣을 수 있습니다. `Fault.of_type(QuotaReserved)`를 이벤트 타입으로 줍니다.
 
 ```python
@@ -182,9 +183,11 @@ graph TD
   Base["AbstractSpakkySagaError"]:::base
   Unsupported["UnsupportedFaultEventTypeError<br/>Fault를 만들 수 없는 타입"]:::error
   Dispatcher["FaultDispatcherUnavailableError<br/>도메인 이벤트의 Fault를 전달할 dispatcher 없음"]:::error
+  Unserializable["UnserializableCauseEventError<br/>@on_event가 받는 이벤트를 JSON으로 쓸 수 없음"]:::error
 
   Base --> Unsupported
   Base --> Dispatcher
+  Base --> Unserializable
 
   classDef base fill:#E3F2FD,stroke:#1565C0,color:#0D47A1
   classDef error fill:#FFEBEE,stroke:#C62828,color:#B71C1C

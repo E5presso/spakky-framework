@@ -270,8 +270,10 @@ Fault를 브로커로 보내는 데 실패하면 예외가 `deliver()` 밖으로
 
 - 일이 커밋된 뒤부터 되돌려지기 전까지 다른 요청이 그 값을 봅니다. 예약이 해제되기 전의 용량이 조회에 잡힙니다. 막아야 하는 자리에서는 도메인에 `PENDING` 같은 상태를 둡니다.
 - 한 Fault를 받는 구독자가 여럿이면 그들 사이의 순서는 없습니다. 같은 Fault를 두 구독자가 처리하면 원인의 Fault도 두 번 나가고, 두 Fault의 `event_id`는 같습니다.
+- 한 이벤트를 구독자 둘이 각각 포기하면 Fault도 둘이 나갑니다. `QuotaReserved`를 `storage`와 `audit`이 모두 포기하면 `event_id`가 다른 `Fault[QuotaReserved]` 두 개가 나가고 `release`가 두 번 실행됩니다. `@idempotent`는 `event_id`가 달라서 걸러 주지 않으므로, 되돌리는 유스케이스는 `reservation_id` 같은 업무 키로 이미 되돌렸는지 확인합니다.
 - `@on_fault` 핸들러까지 실패하면 그 Fault는 dead letter로 남습니다. Fault의 Fault는 없습니다.
-- dead letter를 다시 넣어(redrive) 성공시켜도 이미 나간 Fault와 그 되돌리기는 취소되지 않습니다.
+- dead letter를 다시 넣어(redrive) 성공시켜도 이미 나간 Fault와 그 되돌리기는 취소되지 않습니다. 다시 넣은 것이 또 실패해 dead letter가 되면 같은 `event_id`의 Fault가 한 번 더 나갑니다.
+- `@on_event`가 받는 이벤트는 JSON으로 쓸 수 있어야 합니다. 원인이 헤더에 JSON으로 실리기 때문입니다. `threading.Lock` 같은 필드를 가진 도메인 이벤트를 받는 핸들러가 있으면 애플리케이션이 시작할 때 `UnserializableCauseEventError`가 납니다.
 - 원인 헤더에는 원인 이벤트의 본문이 들어가므로 흐름이 길수록 메시지가 커집니다. 브로커의 메시지 크기 한도(Kafka 기본 1MB) 안에서 씁니다.
 - sync 소비자가 낸 도메인 이벤트의 Fault는 sync `@on_fault` 핸들러에만, async 소비자가 낸 것은 async 핸들러에만 전달됩니다.
 - 역직렬화할 수 없는 메시지는 이벤트 객체가 없어서 Fault 없이 dead letter로만 남습니다.
@@ -295,6 +297,7 @@ Fault를 브로커로 보내는 데 실패하면 예외가 `deliver()` 밖으로
 | `AbstractSpakkySagaError` | `spakky.saga` (`spakky.saga.error`) | `spakky-saga` 오류의 기반 클래스 |
 | `UnsupportedFaultEventTypeError` | `spakky.saga` (`spakky.saga.error`) | Fault를 만들 수 없는 타입을 받았습니다 |
 | `FaultDispatcherUnavailableError` | `spakky.saga` (`spakky.saga.error`) | 도메인 이벤트의 Fault를 전달할 dispatcher가 없습니다 |
+| `UnserializableCauseEventError` | `spakky.saga` (`spakky.saga.error`) | `@on_event`가 받는 이벤트를 JSON으로 쓸 수 없습니다 |
 | `PLUGIN_NAME` | `spakky.saga` | `load_plugins(include=...)`에 넣는 플러그인 이름 |
 
 `spakky.saga.main.initialize`는 `KnownEvents`, `KnownEventPostProcessor`, `CausationContextCarrier`, `FaultDeliveryListener`, `AsyncFaultDeliveryListener`를 Pod로 등록합니다. `spakky-event`의 `EventDeliveryInstruments`가 `CausationContextCarrier`와 두 listener를 선택 주입으로 받아 소비자와 mediator에 넘깁니다. `DirectEventBus`와 `OutboxEventBus`는 `IEventContextCarrier`를 직접 선택 주입으로 받습니다.

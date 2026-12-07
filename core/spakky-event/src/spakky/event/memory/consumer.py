@@ -5,6 +5,7 @@ from asyncio import sleep as async_sleep
 from asyncio import wait_for
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
+from logging import getLogger
 from time import monotonic, sleep
 from typing import cast, override
 
@@ -50,6 +51,8 @@ from spakky.event.memory.broker import (
 from spakky.event.memory.config import InMemoryEventConfig
 from spakky.event.redrive import IAsyncEventRedriver, IEventRedriver, RedriveResult
 from spakky.event.subscription import HandlerName, SubscriberName
+
+logger = getLogger(__name__)
 
 
 class InMemorySettlement:
@@ -266,7 +269,11 @@ class InMemoryEventConsumer(
     def run(self) -> None:
         """Deliver messages as they arrive until the service is stopped."""
         while not self._stop_event.is_set():
-            self._drain(self._stop_event.wait)
+            try:
+                self._drain(self._stop_event.wait)
+            except Exception:
+                # 전달 훅이 던진 예외로 소비 루프가 끝나면 뒤의 메시지가 전부 멈춘다.
+                logger.exception("In-memory event delivery failed; continuing")
             self._stop_event.wait(self._config.poll_interval)
 
     @override
@@ -449,7 +456,11 @@ class AsyncInMemoryEventConsumer(
     async def run_async(self) -> None:
         """Deliver messages as they arrive until the service is stopped."""
         while not self._stop_event.is_set():
-            await self._drain_async(self._wait_for_stop_async)
+            try:
+                await self._drain_async(self._wait_for_stop_async)
+            except Exception:
+                # 전달 훅이 던진 예외로 소비 루프가 끝나면 뒤의 메시지가 전부 멈춘다.
+                logger.exception("In-memory event delivery failed; continuing")
             await self._wait_for_stop_async(self._config.poll_interval)
 
     @override

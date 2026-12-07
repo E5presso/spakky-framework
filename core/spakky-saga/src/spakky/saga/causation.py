@@ -40,10 +40,16 @@ class Cause(BaseModel):
     payload: str
     """The event serialized as JSON."""
 
+    _ADAPTERS: ClassVar[dict[type[AbstractEvent], TypeAdapter[AbstractEvent]]] = {}
+    """One adapter per event type; building one is too slow to repeat per delivery."""
+
     @classmethod
     def of(cls, event: AbstractEvent) -> "Cause":
         """Record `event` as a cause."""
-        adapter: TypeAdapter[AbstractEvent] = TypeAdapter(type(event))
+        adapter = cls._ADAPTERS.get(type(event))
+        if adapter is None:
+            adapter = TypeAdapter(type(event))
+            cls._ADAPTERS[type(event)] = adapter
         return cls(
             event_name=event.event_name, payload=adapter.dump_json(event).decode()
         )

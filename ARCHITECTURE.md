@@ -1418,9 +1418,11 @@ flowchart TD
     base["AbstractSpakkySagaError<br/>ABC"]
     unsupported[UnsupportedFaultEventTypeError]
     dispatcher[FaultDispatcherUnavailableError]
+    unserializable[UnserializableCauseEventError]
 
     base --> unsupported
     base --> dispatcher
+    base --> unserializable
 ```
 
 > **설계 배경**: [ADR-0027](docs/adr/0027-choreography-saga-with-event-faults.md) 참조.

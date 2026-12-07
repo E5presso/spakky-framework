@@ -35,3 +35,20 @@ class FaultDispatcherUnavailableError(AbstractSpakkySagaError):
     def __init__(self, event_type: type) -> None:
         super().__init__()
         self.event_type = event_type
+
+
+class UnserializableCauseEventError(AbstractSpakkySagaError):
+    """Raised when an event a handler receives cannot be written as JSON.
+
+    Every handled event is recorded as the cause of the events its handler
+    emits, and a cause travels as JSON in a message header.
+    """
+
+    message = "An event received by a handler cannot be serialized as a cause"
+
+    event_type: type
+    """Event type no JSON schema can be built for."""
+
+    def __init__(self, event_type: type) -> None:
+        super().__init__()
+        self.event_type = event_type

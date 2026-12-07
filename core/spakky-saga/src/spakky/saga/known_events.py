@@ -3,7 +3,7 @@
 from logging import getLogger
 from typing import override
 
-from pydantic import TypeAdapter, ValidationError
+from pydantic import PydanticSchemaGenerationError, TypeAdapter, ValidationError
 from spakky.core.pod.annotations.pod import Pod
 from spakky.core.pod.interfaces.post_processor import IPostProcessor
 from spakky.domain.models.event import AbstractEvent
@@ -11,6 +11,7 @@ from spakky.event.delivery import EventRouting
 from spakky.event.stereotype.event_handler import EventHandler
 
 from spakky.saga.causation import Cause
+from spakky.saga.error import UnserializableCauseEventError
 from spakky.saga.fault import Fault
 
 logger = getLogger(__name__)
@@ -30,12 +31,21 @@ class KnownEvents:
         self._adapters = {}
 
     def add(self, event_type: type[AbstractEvent]) -> None:
-        """Remember an event type a handler of this application receives."""
+        """Remember an event type a handler of this application receives.
+
+        Raises:
+            UnserializableCauseEventError: The event has a field pydantic
+                cannot write as JSON, so it could never be recorded as a cause.
+        """
         if issubclass(event_type, Fault):
             return
-        self._adapters.setdefault(
-            EventRouting.name_of(event_type), TypeAdapter(event_type)
-        )
+        name = EventRouting.name_of(event_type)
+        if name in self._adapters:
+            return
+        try:
+            self._adapters[name] = TypeAdapter(event_type)
+        except PydanticSchemaGenerationError as error:
+            raise UnserializableCauseEventError(event_type) from error
 
     def restore(self, cause: Cause) -> AbstractEvent | None:
         """Return the event `cause` recorded.

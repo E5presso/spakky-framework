@@ -1,5 +1,6 @@
 """In-memory integration event broker follows the shared delivery contract."""
 
+import logging
 import threading
 from asyncio import Event as AsyncEvent
 from asyncio import get_running_loop
@@ -17,9 +18,20 @@ from spakky.data.persistency.transaction import (
     AbstractAsyncTransaction,
     AbstractTransaction,
 )
-from spakky.domain.models.event import AbstractDomainEvent, AbstractIntegrationEvent
+from spakky.domain.models.event import (
+    AbstractDomainEvent,
+    AbstractEvent,
+    AbstractIntegrationEvent,
+)
+from typing import override
 from unittest.mock import AsyncMock, Mock
 
+from spakky.event.delivery import (
+    DeliveryOutcome,
+    EventDeliveryInstruments,
+    IAsyncDeliveryListener,
+    IDeliveryListener,
+)
 from spakky.event.retry import RetryMode, RetryPolicy
 from spakky.event.error import (
     AbstractNonRetryableEventError,
@@ -794,3 +806,85 @@ def test_event_handler_retry_expect_subscriber_retried_by_declared_policy(
     assert calls.count("billing") == 3
     assert billing_redrive == RedriveResult(succeeded=0, failed=0)
     assert shipping_redrive == RedriveResult(succeeded=0, failed=1)
+
+
+class ListenerUnavailableError(Exception):
+    """A delivery listener could not do its work."""
+
+
+def test_sync_background_run_listener_raises_expect_loop_continues(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """전달 훅이 예외를 던져도 소비 루프는 끝나지 않고 같은 메시지를 다시 전달한다."""
+    monkeypatch.setenv("SPAKKY_EVENT_MEMORY__POLL_INTERVAL", "0.001")
+    stop = threading.Event()
+    settled: list[str] = []
+
+    class FlakyListener(IDeliveryListener):
+        @override
+        def settled(self, event: AbstractEvent, outcome: DeliveryOutcome) -> None:
+            settled.append(type(outcome).__name__)
+            if len(settled) == 1:
+                raise ListenerUnavailableError
+            stop.set()
+
+    broker = InMemoryEventBroker()
+    consumer = InMemoryEventConsumer(
+        broker,
+        config(monkeypatch),
+        instruments=EventDeliveryInstruments(listener=FlakyListener()),
+    )
+    consumer.set_stop_event(stop)
+    calls: list[str] = []
+    consumer.register(OrderPlaced, lambda event: calls.append(event.order))
+    publish(broker, OrderPlaced(order="o-1"))
+
+    with caplog.at_level(logging.ERROR, logger="spakky.event.memory.consumer"):
+        consumer.run()
+
+    assert calls == ["o-1", "o-1"]
+    assert settled == ["DeliveryCompleted", "DeliveryCompleted"]
+    assert "In-memory event delivery failed" in caplog.text
+    assert broker.idle
+
+
+async def test_async_background_run_listener_raises_expect_loop_continues(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """비동기 소비 루프도 전달 훅의 예외로 끝나지 않고 같은 메시지를 다시 전달한다."""
+    monkeypatch.setenv("SPAKKY_EVENT_MEMORY__POLL_INTERVAL", "0.001")
+    stop = AsyncEvent()
+    settled: list[str] = []
+
+    class FlakyListener(IAsyncDeliveryListener):
+        @override
+        async def settled(self, event: AbstractEvent, outcome: DeliveryOutcome) -> None:
+            settled.append(type(outcome).__name__)
+            if len(settled) == 1:
+                raise ListenerUnavailableError
+            stop.set()
+
+    broker = InMemoryEventBroker()
+    consumer = AsyncInMemoryEventConsumer(
+        broker,
+        config(monkeypatch),
+        instruments=EventDeliveryInstruments(async_listener=FlakyListener()),
+    )
+    consumer.set_stop_event(stop)
+    calls: list[str] = []
+
+    async def handle(event: OrderPlaced) -> None:
+        calls.append(event.order)
+
+    consumer.register(OrderPlaced, handle)
+    publish(broker, OrderPlaced(order="o-1"))
+
+    with caplog.at_level(logging.ERROR, logger="spakky.event.memory.consumer"):
+        await consumer.run_async()
+
+    assert calls == ["o-1", "o-1"]
+    assert settled == ["DeliveryCompleted", "DeliveryCompleted"]
+    assert "In-memory event delivery failed" in caplog.text
+    assert broker.idle

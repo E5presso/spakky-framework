@@ -1,11 +1,15 @@
 """`KnownEvents` rebuilds a cause into the event it was."""
 
 import logging
+from threading import Lock
 
 import pytest
+from spakky.core.common.mutability import immutable
+from spakky.domain.models.event import AbstractDomainEvent
 from spakky.event.stereotype.event_handler import EventHandler, on_event
 
 from spakky.saga.causation import Cause
+from spakky.saga.error import UnserializableCauseEventError
 from spakky.saga.fault import Fault
 from spakky.saga.known_events import KnownEventPostProcessor, KnownEvents
 from spakky.saga.routing import on_fault
@@ -82,3 +86,31 @@ def test_post_processor_on_other_pod_expect_untouched() -> None:
 
     assert KnownEventPostProcessor(events).post_process(pod) is pod
     assert events.restore(Cause.of(DocumentSubmitted(document_id="d"))) is None
+
+
+@immutable
+class UploadLocked(AbstractDomainEvent):
+    """An upload was locked; the lock object cannot be written as JSON."""
+
+    lock: Lock
+
+
+def test_known_events_add_unserializable_event_expect_error_naming_event() -> None:
+    """JSON으로 쓸 수 없는 필드를 가진 이벤트는 등록할 때 그 이벤트 타입을 담은 오류가 난다."""
+    events = KnownEvents()
+
+    with pytest.raises(UnserializableCauseEventError) as raised:
+        events.add(UploadLocked)
+
+    assert raised.value.event_type is UploadLocked
+
+
+def test_known_events_add_same_event_twice_expect_first_adapter_kept() -> None:
+    """같은 이벤트 타입을 두 번 등록해도 처음 만든 변환기를 그대로 쓴다."""
+    events = KnownEvents()
+    events.add(DocumentSubmitted)
+    events.add(DocumentSubmitted)
+    submitted = DocumentSubmitted(document_id="document-3")
+
+    assert events.restore(Cause.of(submitted)) == submitted
+    assert Cause.of(submitted) == Cause.of(submitted)
