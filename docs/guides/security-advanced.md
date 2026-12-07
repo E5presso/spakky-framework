@@ -2,7 +2,7 @@
 
 > `spakky-auth`의 transport별 실패 정책, snapshot 전파, startup validation을 정리한 심화 가이드입니다.
 
-이 문서는 [인증/인가](security.md)를 읽은 뒤 확인하는 운영 상세 문서입니다. 입문 문서에서는 decorator와 provider 선택을 다루고, 여기서는 HTTP, gRPC, CLI, worker, broker, saga 경계에서 실패가 어떻게 매핑되는지 설명합니다.
+이 문서는 [인증/인가](security.md)를 읽은 뒤 확인하는 운영 상세 문서입니다. 입문 문서에서는 decorator와 provider 선택을 다루고, 여기서는 HTTP, gRPC, CLI, worker, broker 경계에서 실패가 어떻게 매핑되는지 설명합니다.
 
 ## FastAPI HTTP와 WebSocket
 
@@ -60,12 +60,6 @@ RabbitMQ consumer는 AMQP header를 문자열 값으로 변환하고 message-loc
 
 Kafka consumer는 message header를 decode하고 `ApplicationContext`를 비운 뒤, auth-aware handler wrapper에만 header를 전달합니다. 보호된 handler는 `x-spakky-auth-context-snapshot`을 먼저 확인하고, 없으면 `spakky.auth.context_snapshot`을 fallback으로 사용합니다. Header 이름은 대소문자를 구분하지 않습니다. Snapshot이 없거나 잘못되었거나 만료되면 non-ALLOW decision을 반환하고 handler는 실행되지 않습니다. Snapshot verifier를 사용할 수 없으면 consumer가 재시도 가능한 인프라 장애로 다룰 수 있도록 error를 전파합니다.
 
-## Saga
-
-`AbstractSagaData`는 `auth_context_snapshot`을 담습니다. 보호된 saga step과 보호된 compensation callback은 실행 전에 이 snapshot을 검증하고, 일반 auth boundary와 같은 decorator requirement를 평가합니다. Step이 snapshot 없는 replacement saga data를 반환하면 엔진은 현재 snapshot을 유지합니다. 반환된 data에 새 snapshot이 있으면 새 값을 사용합니다.
-
-Snapshot이 없거나 잘못되었거나 만료되면 보호된 step은 `CHALLENGE`로 실패합니다. Provider를 사용할 수 없거나 requirement provider가 없으면 `ERROR`로 실패합니다. Saga history에는 step 실패가 기록되고, 이후 처리는 일반 saga error strategy를 따릅니다.
-
 ## R03 최종 적합성 매트릭스
 
 R03는 R04 뒤에 실행되는 인증/인가 마일스톤의 최종 기술 gate입니다. 아래 매트릭스는 구현된 boundary 동작을 package 간 기준으로 정리한 reference입니다.
@@ -82,7 +76,6 @@ R03는 R04 뒤에 실행되는 인증/인가 마일스톤의 최종 기술 gate�
 | spakky-event propagation | `AuthContext`가 없으면 public event send에서 snapshot 생략 가능 | 전파가 켜져 있으면 outbound event에 signed `AuthContextSnapshot` metadata 포함 | downstream protected consumer가 snapshot 없음, 오류, 만료를 `CHALLENGE`로 매핑 | downstream handler denial은 `DENY` | enabled propagation에서 signer 없음 또는 invalid context는 `ERROR` | Outbound injector가 raw bearer를 제거한 뒤 snapshot 기록 | `spakky.auth.context_snapshot` 사용. Raw bearer는 전파하지 않음 | Enabled propagation은 snapshot signer와 verifier가 정확히 하나 필요 |
 | RabbitMQ | Public handler는 기존 no-auth 동작 유지 | Consumer가 snapshot을 검증하고 handler 전 `AuthContext` 저장 | snapshot 없음, 오류, 만료 시 configured challenge action, 기본 `ack` | 기본 `ack` | 기본 `nack_requeue` | Message-local context와 application context를 seed 전에 정리 | 둘 다 있으면 metadata key가 `x-spakky-auth-context-snapshot`보다 우선 | 보호 handler와 enabled propagation은 capability별 provider가 정확히 하나 필요 |
 | Kafka | Public handler는 기존 no-auth 동작 유지 | Consumer가 snapshot을 검증하고 handler 전 `AuthContext` 저장 | snapshot 없음, 오류, 만료 시 non-ALLOW decision으로 보호 handler skip | 보호 handler skip | Provider 비가용은 재시도 가능한 인프라 오류로 전파 | Consumer가 auth-aware wrapper 실행 전에 application context 정리 | `x-spakky-auth-context-snapshot` 우선, `spakky.auth.context_snapshot` fallback | 보호 handler와 enabled propagation은 capability별 provider가 정확히 하나 필요 |
-| Saga | Public step/compensation은 일반 saga flow를 따름 | Step이 snapshot을 검증하고 `AuthContext`를 저장한 뒤 decorator 평가 | snapshot 없음, 오류, 만료 시 보호 step이 `CHALLENGE`로 실패 | Requirement denial은 `DENY` | Provider 비가용 또는 requirement provider 없음은 `ERROR` | Step wrapper가 action 또는 compensation callback 전에 seed | `AbstractSagaData.auth_context_snapshot`은 replacement data에 명시 값이 없으면 보존 | 보호 step과 snapshot propagation은 provider가 정확히 하나 필요 |
 
 ## Provider 매트릭스
 

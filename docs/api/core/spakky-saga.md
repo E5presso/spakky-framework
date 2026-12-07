@@ -1,8 +1,8 @@
 # spakky-saga
 
-> `spakky-saga`는 보상 기반 분산 트랜잭션 흐름을 선언하고 실행하는 Saga 계약을 제공합니다.
+> `spakky-saga`는 구독자가 포기한 이벤트의 `Fault`를 발행하고, `@on_fault` 핸들러로 받아 되돌리는 코리오그래피 사가 패키지입니다.
 
-사가 오케스트레이션 — SagaFlow, SagaStep, 보상 기반 롤백
+이벤트 Fault — `Fault`, `on_fault`, 원인 사슬, Fault를 발행하는 delivery listener
 
 ## 플러그인 진입점
 
@@ -10,57 +10,33 @@
     options:
       show_root_heading: false
 
-## 스테레오타입
+## Fault
 
-::: spakky.saga.stereotype
+::: spakky.saga.fault
     options:
       show_root_heading: false
 
-## 기반 클래스
+## Fault 핸들러
 
-::: spakky.saga.base
+::: spakky.saga.routing
     options:
       show_root_heading: false
 
-## 데이터
+## 원인 사슬
 
-::: spakky.saga.data
+::: spakky.saga.causation
     options:
       show_root_heading: false
 
-## 흐름
+## 알려진 이벤트 타입
 
-::: spakky.saga.flow
+::: spakky.saga.known_events
     options:
       show_root_heading: false
 
-## 에러 전략
+## Delivery Listener
 
-::: spakky.saga.strategy
-    options:
-      show_root_heading: false
-
-## 결과
-
-::: spakky.saga.result
-    options:
-      show_root_heading: false
-
-## 상태
-
-::: spakky.saga.status
-    options:
-      show_root_heading: false
-
-## 엔진
-
-::: spakky.saga.engine
-    options:
-      show_root_heading: false
-
-## Auth Propagation
-
-::: spakky.saga.auth
+::: spakky.saga.listener
     options:
       show_root_heading: false
 

@@ -546,7 +546,7 @@ class BillingHandler:
 | Aggregate 저장, 삭제, ID 조회 | Repository |
 | 이메일, 상태, 기간, join 기반 검색 | QueryUseCase + SQLAlchemy session |
 | 외부 REST/gRPC/legacy system 조회 | `spakky-data` External Proxy |
-| 여러 Aggregate와 외부 시스템을 잇는 장기 흐름 | Saga UseCase |
+| 여러 Aggregate와 외부 시스템을 잇는 장기 흐름 | `@on_event` 핸들러와 `spakky-saga`의 `@on_fault` 핸들러 |
 | 이벤트와 DB 변경의 원자적 저장 | `spakky-outbox` + `spakky-sqlalchemy` |
 
 ## 같은 앱의 여러 요청

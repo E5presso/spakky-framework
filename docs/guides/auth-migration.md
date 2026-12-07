@@ -60,7 +60,7 @@ pip install spakky-auth spakky-cryptography spakky-oidc spakky-policy spakky-ope
 
 1. 유지되는 crypto utility import를 `spakky.plugins.cryptography.*`로 바꿉니다.
 2. 프레임워크 레벨의 bearer JWT parsing을 제거하고, `spakky-auth`를 통해 로드되는 OIDC provider로 대체합니다.
-3. Route, command, task, event handler, saga 보호는 `spakky.auth`의 `@protected`와 requirement decorator로 옮깁니다.
+3. Route, command, task, event handler 보호는 `spakky.auth`의 `@protected`와 requirement decorator로 옮깁니다.
 4. 분산 작업에서는 signed snapshot propagation을 켜고, snapshot signer/verifier provider를 각각 정확히 하나 등록합니다.
 5. Custom token 발급, browser login/session lifecycle, audit logging, data filtering, authorization model administration은 애플리케이션 코드나 별도 서비스에 둡니다. 이 기능들은 현재 구현된 provider surface가 아닙니다.
 

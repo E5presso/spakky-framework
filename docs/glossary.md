@@ -167,7 +167,7 @@ validation은 password-only provider의 고유성을 startup requirement로 계�
 
 ### AuthContextSnapshot
 
-task, broker, event, saga 같은 비동기 경계에서 raw bearer token 대신 전파하는
+task, broker, event 같은 비동기 경계에서 raw bearer token 대신 전파하는
 provider에 묶이지 않는 인증 snapshot입니다. `spakky-cryptography`는 HMAC 기반
 `SNAPSHOT_SIGN`/`SNAPSHOT_VERIFY` provider를 제공하고, consumer boundary는 snapshot을
 검증한 뒤 `AuthContext`를 seed합니다.
@@ -1137,112 +1137,43 @@ def health_check(self) -> None: ...
 
 ## 사가 시스템 (spakky-saga)
 
-### @Saga
+### Fault
 
-사가 오케스트레이터 클래스를 마크하는 스테레오타입. `@Pod`의 서브클래스이므로 패키지 스캔만으로 DI 컨테이너에 자동 등록됩니다.
+구독자가 이벤트 처리를 포기했다는 뜻의 이벤트. `Fault[QuotaReserved]`는 `QuotaReserved`를 받은 구독자가 재시도를 다 쓰고도 처리하지 못했을 때 발행됩니다. `event`(원래 이벤트), `subscriber`(포기한 구독자), `failures`(실패한 핸들러와 오류), `error`(`failures`를 이은 한 줄 문자열), `attempts`, `failed_at`을 가집니다.
 
-```python
-from spakky.saga import AbstractSaga, Saga, SagaFlow, saga_flow, saga_step
+`Fault.of_type(QuotaReserved)`가 `QuotaReserved`용 Fault 클래스를 돌려줍니다. 통합 이벤트의 Fault는 `IntegrationFault`이고 `QuotaReserved.fault`라는 이름으로 브로커를 지납니다. 도메인 이벤트의 Fault는 `DomainFault`이고 프로세스 안에서 전달됩니다.
 
-@Saga()
-class OrderSaga(AbstractSaga[OrderSagaData]):
-    @saga_step
-    async def create_order(self, data: OrderSagaData) -> OrderSagaData: ...
+### @on_fault
 
-    def flow(self) -> SagaFlow[OrderSagaData]:
-        return saga_flow(self.create_order)
-```
-
-### AbstractSaga
-
-사가의 기본 추상 클래스. `flow()`를 구현하여 사가 흐름을 선언하고, `execute(data)`로 실행합니다. 내부적으로 `run_saga_flow`에 클래스명을 `saga_name`으로 전달하여 구조화 로그에 포함합니다.
-
-### @saga_step
-
-사가 step 메서드를 `_SagaStepDescriptor`로 감싸는 데코레이터. 인스턴스 접근 시 bound 메서드가 `SagaStep`으로 승격되어 `>>`, `&`, `|` 연산자가 타입 안전하게 동작합니다.
+`@EventHandler` 클래스의 메서드를 Fault 핸들러로 표시하는 데코레이터. 이벤트를 낸 쪽이 그 이벤트의 Fault를 받아 자기 일을 되돌립니다. `@on_event` 메서드와 같은 구독자 이름과 재시도 정책을 씁니다.
 
 ```python
-from spakky.saga import saga_step
+from spakky.event.stereotype.event_handler import EventHandler
+from spakky.saga import Fault, on_fault
 
-@saga_step
-async def create_order(self, data: OrderSagaData) -> OrderSagaData: ...
+@EventHandler(subscriber="quota")
+class QuotaHandler:
+    @on_fault(QuotaReserved)
+    async def release(self, fault: Fault[QuotaReserved]) -> None: ...
 ```
 
-### SagaStep, Transaction, Parallel
+### 원인 사슬 (Causation)
 
-DSL의 기본 빌딩 블록.
+핸들러가 `DocumentSubmitted`를 처리하다가 `QuotaReserved`를 내면 `DocumentSubmitted`는 `QuotaReserved`의 원인입니다. `CausationContextCarrier`가 통합 이벤트의 `x-spakky-saga-causes` 헤더(`CAUSES_HEADER`)와 프로세스 안의 `ContextVar`로 이 사슬을 나르고, 가까운 원인부터 16개(`MAX_CAUSES`)까지 싣습니다.
 
-| 타입 | 역할 | 생성 방법 |
-|------|------|---------|
-| `SagaStep[T]` | 단일 action (compensate 없음) | `step(action)`, `@saga_step` 메서드 |
-| `Transaction[T]` | action + compensate 쌍 | `step(action, compensate=...)`, `action >> compensate` |
-| `Parallel[T]` | 동시 실행 그룹 (최소 2개) | `parallel(...)`, `a & b` |
+`Fault[QuotaReserved]`의 처리가 끝나면 `spakky-saga`가 원인이던 `DocumentSubmitted`의 Fault를 이어서 발행합니다. `@on_fault` 핸들러가 없는 이벤트에서는 올라가지 않습니다.
 
-### SagaFlow
+### Cause
 
-최상위 흐름 정의. `saga_flow(*items)`로 생성하며, `.timeout(duration)`·`.on_compensation_failure(handler)`로 실행 옵션을 덧붙입니다. `>>` (action + compensate 쌍), `&` (병렬), `|` (에러 전략) 연산자를 지원합니다.
+원인 사슬의 한 항목. `event_name`(이벤트가 발행된 이름)과 `payload`(이벤트를 직렬화한 JSON 문자열)를 가집니다.
 
-```python
-from datetime import timedelta
+### KnownEvents
 
-from spakky.saga import parallel, saga_flow, step
+`@EventHandler` 클래스의 `@on_event`가 받는 이벤트 타입 목록. `KnownEventPostProcessor`가 모으고, 헤더의 `Cause`를 이벤트 객체로 되돌릴 때 씁니다.
 
-flow = saga_flow(
-    step(saga.create_order, compensate=saga.cancel_order),
-    parallel(
-        step(saga.reserve_stock, compensate=saga.release_stock),
-        step(saga.process_payment, compensate=saga.refund_payment),
-    ),
-).timeout(timedelta(seconds=30))
-```
+### FaultDeliveryListener
 
-### ErrorStrategy
-
-사가 step 실패 시 적용할 전략:
-
-| 전략 | 설명 |
-|------|------|
-| `Compensate()` | 역순 보상 후 FAILED 반환 (기본값) |
-| `Skip()` | 실패를 무시하고 다음 step으로 진행 |
-| `Retry(max_attempts, backoff, then)` | 재시도 후 `then` 전략 적용 |
-| `ExponentialBackoff(base=1.0)` | `Retry.backoff`용 지수 백오프 (`base * 2^(attempt-1)`) |
-
-`parallel()` 그룹 내부의 step은 v1에서 기본 `Compensate` 외 `on_error`를 지정할 수 없습니다.
-
-### 타임아웃
-
-| 수준 | 지정 방법 | 동작 |
-|------|---------|------|
-| step | `step(..., timeout=timedelta(...))` | 초과 시 `SagaStepTimeoutError`가 `on_error` 전략을 거침 |
-| saga | `SagaFlow.timeout(duration)` | 초과 시 `SagaStatus.TIMED_OUT`으로 종료하고 commit된 step을 역순 보상 |
-
-v1 제약상 전체 timeout이 `parallel()` 그룹 실행 도중 만료되면, 이미 성공했지만 compensable 등록 전인 side effect는 보상되지 않을 수 있습니다. 순차 step이나 이미 완료된 parallel 그룹의 commit된 step은 정상 보상됩니다.
-
-### run_saga_flow
-
-`SagaFlow`를 실행하는 얇은 엔트리. `AbstractSaga.execute`가 내부적으로 호출합니다.
-
-```python
-from spakky.saga import run_saga_flow
-
-result = await run_saga_flow(flow, data, saga_name="OrderSaga")
-```
-
-### SagaResult
-
-사가 실행 결과. `status` (`SagaStatus`), `data`, `failed_step`, `error`, `history` (`tuple[StepRecord, ...]`), `elapsed` 필드를 가집니다. 예외는 발생시키지 않습니다 (보상 실패 시 `SagaCompensationFailedError`는 예외).
-
-### StepRecord / StepStatus
-
-각 step의 실행 기록. `status`는 `COMMITTED` / `FAILED` / `COMPENSATED` 중 하나입니다.
-
-### SagaStatus
-
-사가 전체 상태 열거형: `STARTED`, `RUNNING`, `COMPENSATING`, `COMPLETED`, `FAILED`, `TIMED_OUT`.
-
-### AbstractSagaData
-
-사가 비즈니스 데이터 모델의 기본 클래스. `@immutable` + `AbstractDomainModel`을 확장하며, `saga_id: UUID` 필드가 기본 제공됩니다. 엔진 상태는 포함하지 않습니다.
+`spakky-event`의 `IDeliveryListener` 구현체(async는 `AsyncFaultDeliveryListener`). 전달 시도가 `DeliveryDeadLettered`로 끝나면 Fault를 발행하고, Fault의 처리가 `DeliveryCompleted`로 끝나면 원인 이벤트의 Fault를 발행합니다. 통합 이벤트의 Fault는 outbox를 거치지 않고 `DirectEventBus`로 보냅니다.
 
 ---
 

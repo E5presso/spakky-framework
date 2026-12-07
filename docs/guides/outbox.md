@@ -262,10 +262,16 @@ DDL을 실행하지 않은 채 배포하면 다음 두 곳이 깨집니다.
 
 `SPAKKY_AUTH_SNAPSHOT_PROPAGATION_ENABLED=true`가 설정되어 있고 현재 request/context scope에 `AuthContext`가 있으면 `OutboxEventBus` / `AsyncOutboxEventBus`는 Outbox message headers에 `spakky.auth.context_snapshot` metadata를 저장합니다. 이 값은 `IAuthContextSnapshotSigner`가 만든 signed `AuthContextSnapshot` envelope이며, raw bearer token은 저장하지 않습니다. 기존 `traceparent` header는 함께 보존됩니다.
 
+## 사가의 원인 헤더와 Fault
+
+`spakky-saga`를 함께 로드하면 `OutboxEventBus` / `AsyncOutboxEventBus`는 `@on_event` 핸들러 안에서 발행된 Integration Event의 Outbox message headers에 `x-spakky-saga-causes`를 저장합니다. 값은 그 핸들러가 처리하던 이벤트의 이름과 본문입니다. Relay가 전송할 때 이 헤더가 그대로 브로커 메시지에 포함됩니다.
+
+구독자가 이벤트를 포기했을 때 나가는 `Fault`는 Outbox 테이블을 거치지 않고 `DirectEventBus` / `AsyncDirectEventBus`로 바로 브로커에 전송됩니다. 자세한 내용은 [사가 심화](saga-advanced.md#spakky-outbox와-함께-쓸-때)에 있습니다.
+
 ---
 
 ## 다음 단계
 
 - [이벤트 기반 아키텍처 통합 가이드](event-driven.md) — events·outbox·saga를 함께 쓰는 분산 워크플로우
 - [이벤트 시스템](events.md) — 도메인/통합 이벤트 발행과 핸들러 등록
-- [사가 오케스트레이션](saga.md) — 보상 기반 분산 트랜잭션과 Outbox 조합
+- [코리오그래피 사가](saga.md) — `Fault`와 `@on_fault`로 되돌리는 이벤트 흐름과 Outbox 조합

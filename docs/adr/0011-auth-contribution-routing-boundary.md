@@ -66,7 +66,7 @@ spakky.plugins base loading
 - `spakky-auth`는 provider-neutral model, ABC port, decorator metadata, AOP enforcement, feature-local startup validation을 소유한다.
 - provider plugin은 `spakky.contributions.spakky.auth` contribution으로 capability를 제공한다.
 - protected/decorated boundary는 fail closed이고 decorator가 없는 boundary는 allow all이다.
-- task, broker, event, saga 전파는 raw bearer token이 아니라 signed `AuthContextSnapshot`을 사용한다.
+- task, broker, event, saga 전파는 raw bearer token이 아니라 signed `AuthContextSnapshot`을 사용한다. (saga 전용 auth boundary는 [ADR-0027](0027-choreography-saga-with-event-faults.md)에서 삭제됐다.)
 - permission, role, scope, resource, action, claim, tenant 값은 string canonical ref로 둔다.
 - public port는 ABC + `abstractmethod`를 사용하며 `Protocol`은 사용하지 않는다.
 - Phase 3.5 Loop-3에서 통과한 DAG (Directed Acyclic Graph)와 scope는 [인증/인가 마일스톤 스펙](../planning/auth-authorization-milestone-scope.md)을 따른다.

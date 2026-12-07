@@ -55,6 +55,18 @@ paths:
 | `@EventHandler` / `@on_event` | `spakky.event.stereotype.event_handler` | 이벤트 핸들러 + 라우트 |
 | `IEventPublisher` / `IAsyncEventPublisher` | `spakky.event.event_publisher` | 이벤트 발행 |
 | `IEventBus` / `IAsyncEventBus` | `spakky.event.event_publisher` | 통합 이벤트 전송 |
+| `IEventContextCarrier` | `spakky.event.delivery` | 발행 시 헤더 추가(`inject`), 핸들러 실행 중 문맥 유지(`scope`) |
+| `IDeliveryListener` / `IAsyncDeliveryListener` | `spakky.event.delivery` | 전달 시도 하나의 결과(`DeliveryOutcome`) 수신 |
+| `EventDeliveryInstruments` | `spakky.event.delivery` | 소비자와 mediator가 주입받는 선택 협력자 묶음 |
+
+## Saga API (spakky-saga)
+
+| Decorator / Class | Import Path | Purpose |
+|---|---|---|
+| `Fault[EventT]` | `spakky.saga` | 구독자가 `EventT`를 포기했다는 이벤트. `fault.event`가 원래 이벤트 |
+| `@on_fault(event_type)` | `spakky.saga` | `@EventHandler` 클래스의 메서드를 `Fault[event_type]` 핸들러로 표시 |
+| `Fault.of_type(event_type)` | `spakky.saga` | `event_type`용 Fault 클래스 (redrive 등에 전달) |
+| `CAUSES_HEADER` / `MAX_CAUSES` | `spakky.saga` | 원인 사슬 헤더 `x-spakky-saga-causes`, 최대 16개 |
 
 ## Task API (spakky-task)
 

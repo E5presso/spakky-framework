@@ -1,348 +1,343 @@
-# 사가 오케스트레이션
+# 코리오그래피 사가
 
-> `spakky-saga`는 분산 트랜잭션의 보상(compensation) 기반 롤백을 오케스트레이션합니다.
-> `SagaFlow`, `SagaStep`, `Transaction`, `Parallel`을 조합하여 비즈니스 프로세스를 선언적으로 모델링합니다.
+> `spakky-saga`는 구독자가 이벤트 처리를 포기하면 `Fault[이벤트]`를 발행합니다. 그 이벤트를 낸 쪽이 `@on_fault` 핸들러로 받아 자기 일을 되돌립니다.
 
-이 문서는 사가의 **개념**(언제·왜 쓰는가)과 **사용법**(어떻게 정의하고 호출하는가)을 나누어 설명합니다. events·outbox·saga가 함께 동작하는 전체 그림은 [이벤트 기반 아키텍처 통합 가이드](event-driven.md)를 참고하세요.
+이 문서는 문서 등록 흐름에 첫 `@on_fault` 핸들러를 붙이는 과정을 처음부터 끝까지 따라갑니다. 원인 사슬, 멱등성, Outbox와 함께 쓰는 방법은 [사가 심화](saga-advanced.md)에 있습니다. events·outbox·saga가 함께 동작하는 전체 그림은 [이벤트 기반 아키텍처 통합 가이드](event-driven.md)를 참고하세요.
+
+!!! warning "오케스트레이터 API 삭제"
+    `AbstractSaga`, `@Saga`, `saga_step`, `SagaFlow`를 비롯한 13.x 오케스트레이터 API는 모두 삭제됐고 대체 API는 없습니다. 13.x의 사가는 이 문서의 방식대로 `@on_event`와 `@on_fault` 핸들러로 다시 씁니다. 결정의 배경은 [ADR-0027](../adr/0027-choreography-saga-with-event-faults.md)에 있습니다.
 
 ---
 
 ## 개념
 
+### 해결하는 문제
+
+문서 등록은 서비스 세 개를 지납니다.
+
+1. 문서 서비스가 문서를 `SUBMITTED`로 저장하고 `DocumentSubmitted`를 냅니다.
+2. 용량 서비스가 `DocumentSubmitted`를 받아 소유자의 용량을 예약하고 `QuotaReserved`를 냅니다.
+3. 저장소 서비스가 `QuotaReserved`를 받아 임시 업로드를 영구 저장소로 옮깁니다.
+
+저장소 서비스가 업로드를 5번 시도하고도 옮기지 못하면 `QuotaReserved` 메시지는 저장소 구독자의 dead letter로 갑니다. `spakky-saga`가 없으면 여기서 끝나고, 용량 서비스와 문서 서비스는 이 실패를 알지 못합니다. 예약된 용량과 `SUBMITTED` 문서가 그대로 남습니다.
+
 ### 동작 원리
 
-1. `@Saga` 스테레오타입으로 사가 오케스트레이터 클래스를 DI 컨테이너에 등록
-2. `@saga_step` 데코레이터로 사가 step 메서드를 `SagaStep` 디스크립터로 감쌈
-3. `>>` (action + compensate), `&` (병렬), `|` (에러 전략) 연산자 또는 빌더 함수 `step()`, `parallel()`, `saga_flow()`로 실행 흐름을 DSL로 조합
-4. `AbstractSaga.execute(data)` 또는 `run_saga_flow(flow, data)`가 흐름을 실행하고 `SagaResult`를 반환
-5. step 실패 시 `ErrorStrategy`(Compensate/Skip/Retry)에 따라 분기하고, 필요 시 commit된 step을 역순으로 보상
+1. 구독자가 이벤트를 포기하면(전달 시도가 `DeliveryDeadLettered`로 끝나면) `spakky-saga`가 `Fault[그 이벤트]`를 발행합니다.
+2. `Fault[QuotaReserved]`는 `QuotaReserved.fault`라는 이름의 통합 이벤트입니다. `QuotaReserved`를 낸 용량 서비스가 `@on_fault(QuotaReserved)`로 받아 예약을 해제합니다.
+3. 용량 서비스가 `QuotaReserved`를 낸 것은 `DocumentSubmitted`를 처리하던 중이었습니다. `spakky-saga`는 이 관계를 `x-spakky-saga-causes` 헤더에 실어 둡니다.
+4. `@on_fault(QuotaReserved)` 핸들러가 끝나면 `spakky-saga`가 `Fault[DocumentSubmitted]`를 이어서 발행합니다. 문서 서비스가 `@on_fault(DocumentSubmitted)`로 받아 문서를 반려합니다.
+5. `DocumentSubmitted`에는 원인이 없으므로 여기서 끝납니다.
 
-### Saga의 아키텍처 위치
+성공은 따로 알리지 않습니다. 다음 이벤트가 나갔다는 것이 성공입니다.
 
-`@Saga()`는 `@UseCase()`와 **동급**의 application layer 스테레오타입입니다. 두 스테레오타입 모두 `Pod`을 상속하므로 DI 컨테이너가 동일한 방식으로 관리하며, Controller가 둘 중 어느 것이든 직접 주입받아 호출할 수 있습니다.
+### 실패했을 때의 흐름
 
 ```mermaid
-graph TD
-  Controller["Controller"]:::app
-  UseCase["UseCase<br/>단일 Aggregate, 로컬 @Transactional"]:::app
-  Saga["Saga<br/>복수 서비스/프로세스, 분산 트랜잭션 오케스트레이션"]:::app
-  InternalUseCase["UseCase 호출<br/>내부 서비스 위임"]:::app
-  Command["Command 발행<br/>외부 서비스"]:::external
-  Repository["Repository / AggregateRoot<br/>UseCase 내부에서만"]:::app
+sequenceDiagram
+  participant Documents as 문서 서비스
+  participant Quota as 용량 서비스
+  participant Storage as 저장소 서비스
 
-  Controller --> UseCase
-  Controller --> Saga
-  Saga --> InternalUseCase
-  Saga --> Command
-  InternalUseCase --> Repository
-
-  classDef app fill:#E3F2FD,stroke:#1565C0,color:#0D47A1
-  classDef external fill:#ECEFF1,stroke:#546E7A,color:#263238
+  Documents->>Quota: DocumentSubmitted
+  Quota->>Storage: QuotaReserved
+  Note over Storage: promote 5번 실패, dead letter
+  Storage-->>Quota: Fault[QuotaReserved]
+  Note over Quota: @on_fault(QuotaReserved) 예약 해제
+  Quota-->>Documents: Fault[DocumentSubmitted]
+  Note over Documents: @on_fault(DocumentSubmitted) 문서 반려
 ```
 
-Saga는 **흐름 제어기(flow orchestrator)** 역할만 담당합니다. Repository 접근·Aggregate 조작·트랜잭션 경계·비즈니스 규칙 판단은 **호출되는 UseCase**에서 수행합니다. 이 경계는 다음 절의 "역할 제한"으로 강제됩니다.
+### 한 트랜잭션으로 끝나는 일에는 쓰지 않는다
 
-> ADR-0007 §아키텍처 위치 참조.
-
-### UseCase vs Saga
-
-구현하려는 오퍼레이션이 아래 중 어느 쪽에 가까운지를 기준으로 선택합니다.
-
-| 기준 | `@UseCase()` + `@Transactional` | `@Saga()` |
-|------|--------------------------------|-----------|
-| 트랜잭션 범위 | 단일 DB / 단일 Aggregate | 복수 서비스·프로세스 경계 |
-| 일관성 모델 | 강한 일관성 (ACID) | 최종 일관성 (최종적 all-or-nothing) |
-| 실패 복구 | DB rollback | 역순 보상(compensation) |
-| 중간 상태 | 외부에 노출되지 않음 | **외부에 노출됨** (Isolation 갭) |
-| 대표 예시 | `AddItemToCartUseCase`, `ChangeUserEmailUseCase` | `CreateOrderSaga`, `BookTravelSaga` |
-
-단일 Aggregate 내부 변경이면 `@UseCase()` + `@Transactional`로 충분합니다. 복수 서비스를 가로지르며 보상이 필요한 순간에만 `@Saga()`로 승격합니다.
-
-### Saga의 역할 제한 (순수 흐름 제어기)
-
-Saga는 "흐름을 짠다"는 하나의 관심사만 책임집니다. 아래 범주를 넘어가면 Saga가 아니라 UseCase/Aggregate로 옮겨야 합니다.
-
-| Saga가 하는 것 | Saga가 하지 않는 것 |
-|----------------|--------------------|
-| UseCase를 호출한다 | Repository에 직접 접근하지 않는다 |
-| 외부 Command를 발행한다 | AggregateRoot를 직접 조작하지 않는다 |
-| 실패 시 보상 step을 역순 실행한다 | 비즈니스 규칙을 판단하지 않는다 |
-| step 간 `SagaData`를 전달한다 | `@Transactional` 경계를 관리하지 않는다 |
-
-각 step의 실체는 **"UseCase 호출 1줄 + data 리턴 1줄"** 원칙을 따릅니다. 이 규칙을 지키면 비즈니스 로직이 UseCase에 몰리고, Saga는 흐름 변경에만 집중됩니다.
-
-> ADR-0007 §Saga의 역할 제한 참조.
+| 기준 | `@UseCase` + `@transactional` | `@on_event` + `@on_fault` |
+|------|------------------------------|---------------------------|
+| 범위 | DB 하나, Aggregate 하나 | 서비스나 bounded context 여러 개 |
+| 실패했을 때 | DB rollback | 각 단계가 자기 일을 되돌리는 유스케이스를 실행 |
+| 중간 상태 | 밖에서 보이지 않음 | 되돌려지기 전까지 밖에서 보임 |
+| 예 | 문서 제목 변경 | 문서 등록(문서, 용량, 저장소) |
 
 ---
 
 ## 사용법
 
-### 설정
-
-`spakky-saga`는 `spakky`와 `spakky-domain`에 의존합니다.
+### 설치와 플러그인
 
 ```bash
-pip install spakky-saga
+pip install spakky-saga spakky-kafka
 ```
 
-`@Saga()`는 `Pod`의 서브클래스이므로, 패키지 스캔만으로 DI 컨테이너가 사가 클래스를 자동 관리합니다. 별도 post-processor 등록은 필요하지 않습니다.
+통합 이벤트를 전달하는 플러그인(`spakky-kafka` 또는 `spakky-rabbitmq`)과 함께 `spakky.saga.PLUGIN_NAME`을 로드합니다.
 
 ```python
+import apps
+import spakky.data
+import spakky.event
+import spakky.plugins.kafka
+import spakky.plugins.sqlalchemy
+import spakky.saga
+import spakky.tracing
 from spakky.core.application.application import SpakkyApplication
 from spakky.core.application.application_context import ApplicationContext
-import spakky.saga
-import apps
 
 app = (
     SpakkyApplication(ApplicationContext())
-    .load_plugins(include={spakky.saga.PLUGIN_NAME})
+    .load_plugins(
+        include={
+            spakky.data.PLUGIN_NAME,
+            spakky.event.PLUGIN_NAME,
+            spakky.saga.PLUGIN_NAME,
+            spakky.tracing.PLUGIN_NAME,
+            spakky.plugins.kafka.PLUGIN_NAME,
+            spakky.plugins.sqlalchemy.PLUGIN_NAME,
+        }
+    )
     .scan(apps)
     .start()
 )
 ```
 
----
+`spakky-saga`를 로드한 애플리케이션만 Fault를 발행하고 원인 헤더를 싣습니다. 문서, 용량, 저장소 서비스 세 곳 모두에 로드합니다.
 
-### 사가 정의
-
-#### AbstractSagaData
-
-사가 비즈니스 데이터 모델은 `AbstractSagaData`를 상속합니다. `@immutable` + `AbstractDomainModel` 기반이며, 각 step에는 읽기 전용으로 전달됩니다. `saga_id: UUID` 필드가 기본 제공됩니다.
+### 이벤트
 
 ```python
 from uuid import UUID
 
 from spakky.core.common.mutability import immutable
-from spakky.saga import AbstractSagaData
+from spakky.domain.models.event import AbstractIntegrationEvent
 
 
 @immutable
-class OrderSagaData(AbstractSagaData):
-    customer_id: UUID
-    total_amount: float
-    order_id: UUID | None = None
-    reservation_id: UUID | None = None
-    payment_id: UUID | None = None
+class DocumentSubmitted(AbstractIntegrationEvent):
+    document_id: UUID
+    owner_id: UUID
+    size_bytes: int
+
+
+@immutable
+class QuotaReserved(AbstractIntegrationEvent):
+    reservation_id: UUID
+    document_id: UUID
 ```
 
-Saga가 식별자(`order_id`, `reservation_id`, `payment_id`)를 **흐름 진행 중에 발급**하기 때문에 이들 필드는 `None` 기본값을 가진 optional로 선언합니다. 각 step은 `dataclasses.replace(data, ...)`로 새 인스턴스를 반환하여 이후 step에 전달합니다.
+되돌리는 핸들러는 `fault.event`에서 값을 읽습니다. 예약을 해제하려면 `reservation_id`가 필요하므로 `QuotaReserved`에 그 필드를 둡니다.
 
-#### @Saga + AbstractSaga + @saga_step
+### 앞으로 가는 핸들러
 
-`@Saga()`는 DI 컨테이너에 사가 클래스를 등록하는 스테레오타입입니다. `AbstractSaga[SagaDataT]`를 상속하여 `flow()`를 구현하면 `execute(data)`가 정의된 흐름을 실행합니다.
-
-step으로 쓸 async 메서드에는 `@saga_step` 데코레이터를 붙여야 `>>`, `&`, `|` 연산자를 타입 안전하게 사용할 수 있습니다.
-
-Saga는 **UseCase들을 DI로 받아** step 메서드에서 호출합니다. step 본문은 "UseCase 호출 + (필요 시) data 교체"로 끝나며, 비즈니스 판단과 영속화는 UseCase 쪽에 있습니다.
+용량 서비스의 핸들러는 `DocumentSubmitted`를 받아 `ReserveQuotaUseCase`를 부릅니다. 유스케이스는 예약을 저장하고 `IAsyncEventPublisher.publish()`로 `QuotaReserved`를 냅니다.
 
 ```python
-from dataclasses import replace
-from uuid import UUID
+from abc import ABC, abstractmethod
+from typing import override
+from uuid import UUID, uuid4
 
-from spakky.core.common.error import AbstractSpakkyFrameworkError
-from spakky.saga import AbstractSaga, Saga, SagaFlow, saga_flow, saga_step
-
-
-class IncompleteOrderSagaDataError(AbstractSpakkyFrameworkError):
-    """Application error raised when a step contract is violated."""
-
-    message = "Order saga data is incomplete for this step"
+from spakky.core.stereotype.usecase import UseCase
+from spakky.data.aspects.transactional import transactional
+from spakky.domain.application.command import AbstractCommand, IAsyncCommandUseCase
+from spakky.event.event_publisher import IAsyncEventPublisher
+from spakky.event.stereotype.event_handler import EventHandler, on_event
 
 
-def require_order_id(data: OrderSagaData) -> UUID:
-    if data.order_id is None:
-        raise IncompleteOrderSagaDataError()
-    return data.order_id
+@immutable
+class ReserveQuotaCommand(AbstractCommand):
+    document_id: UUID
+    owner_id: UUID
+    size_bytes: int
 
 
-def require_reservation_id(data: OrderSagaData) -> UUID:
-    if data.reservation_id is None:
-        raise IncompleteOrderSagaDataError()
-    return data.reservation_id
+class IQuotaLedger(ABC):
+    @abstractmethod
+    async def reserve(
+        self, reservation_id: UUID, owner_id: UUID, size_bytes: int
+    ) -> None: ...
+
+    @abstractmethod
+    async def release(self, reservation_id: UUID) -> None: ...
 
 
-def require_payment_id(data: OrderSagaData) -> UUID:
-    if data.payment_id is None:
-        raise IncompleteOrderSagaDataError()
-    return data.payment_id
+@UseCase()
+class ReserveQuotaUseCase(IAsyncCommandUseCase[ReserveQuotaCommand, UUID]):
+    def __init__(self, ledger: IQuotaLedger, publisher: IAsyncEventPublisher) -> None:
+        self._ledger = ledger
+        self._publisher = publisher
+
+    @transactional
+    @override
+    async def run(self, command: ReserveQuotaCommand) -> UUID:
+        reservation_id = uuid4()
+        await self._ledger.reserve(reservation_id, command.owner_id, command.size_bytes)
+        await self._publisher.publish(
+            QuotaReserved(
+                reservation_id=reservation_id, document_id=command.document_id
+            )
+        )
+        return reservation_id
 
 
-@Saga()
-class OrderSaga(AbstractSaga[OrderSagaData]):
+@EventHandler(subscriber="quota")
+class QuotaHandler:
+    def __init__(self, reserve: ReserveQuotaUseCase) -> None:
+        self._reserve = reserve
+
+    @on_event(DocumentSubmitted)
+    async def reserve(self, event: DocumentSubmitted) -> None:
+        await self._reserve.run(
+            ReserveQuotaCommand(
+                document_id=event.document_id,
+                owner_id=event.owner_id,
+                size_bytes=event.size_bytes,
+            )
+        )
+```
+
+`QuotaHandler.reserve`가 도는 동안 나간 `QuotaReserved`에는 `x-spakky-saga-causes` 헤더가 붙고, 그 안에 `DocumentSubmitted`의 이름과 본문이 들어갑니다. 유스케이스 코드에는 이 헤더를 다루는 줄이 없습니다.
+
+저장소 서비스의 핸들러도 같은 모양입니다.
+
+```python
+@EventHandler(subscriber="storage")
+class StorageHandler:
+    def __init__(self, promote: PromoteUploadUseCase) -> None:
+        self._promote = promote
+
+    @on_event(QuotaReserved)
+    async def promote(self, event: QuotaReserved) -> None:
+        await self._promote.run(PromoteUploadCommand(document_id=event.document_id))
+```
+
+### 되돌리는 핸들러
+
+되돌리는 일은 자기 커맨드를 받는 유스케이스로 씁니다. `ReleaseQuotaUseCase`는 사가를 모르고, 관리자 화면에서 예약을 수동으로 해제할 때도 같은 유스케이스를 부릅니다.
+
+```python
+@immutable
+class ReleaseQuotaCommand(AbstractCommand):
+    reservation_id: UUID
+
+
+@UseCase()
+class ReleaseQuotaUseCase(IAsyncCommandUseCase[ReleaseQuotaCommand, None]):
+    def __init__(self, ledger: IQuotaLedger) -> None:
+        self._ledger = ledger
+
+    @transactional
+    @override
+    async def run(self, command: ReleaseQuotaCommand) -> None:
+        await self._ledger.release(command.reservation_id)
+```
+
+`QuotaHandler`에 `@on_fault(QuotaReserved)` 메서드를 더합니다. `@on_event` 메서드와 같은 클래스에 있으므로 구독자 `quota`와 그 재시도 정책을 함께 씁니다.
+
+```python
+from spakky.event.idempotency import idempotent
+from spakky.saga import Fault, on_fault
+
+
+@EventHandler(subscriber="quota")
+class QuotaHandler:
     def __init__(
-        self,
-        create_order: CreateOrderUseCase,
-        cancel_order: CancelOrderUseCase,
-        reserve_stock: ReserveStockUseCase,
-        release_stock: ReleaseStockUseCase,
-        process_payment: ProcessPaymentUseCase,
-        refund_payment: RefundPaymentUseCase,
+        self, reserve: ReserveQuotaUseCase, release: ReleaseQuotaUseCase
     ) -> None:
-        self._create_order = create_order
-        self._cancel_order = cancel_order
-        self._reserve_stock = reserve_stock
-        self._release_stock = release_stock
-        self._process_payment = process_payment
-        self._refund_payment = refund_payment
+        self._reserve = reserve
+        self._release = release
 
-    @saga_step
-    async def create_order(self, data: OrderSagaData) -> OrderSagaData:
-        order_id = await self._create_order.execute(data.customer_id)
-        return replace(data, order_id=order_id)
-
-    @saga_step
-    async def cancel_order(self, data: OrderSagaData) -> None:
-        await self._cancel_order.execute(require_order_id(data))
-
-    @saga_step
-    async def reserve_stock(self, data: OrderSagaData) -> OrderSagaData:
-        reservation_id = await self._reserve_stock.execute(require_order_id(data))
-        return replace(data, reservation_id=reservation_id)
-
-    @saga_step
-    async def release_stock(self, data: OrderSagaData) -> None:
-        await self._release_stock.execute(require_reservation_id(data))
-
-    @saga_step
-    async def process_payment(self, data: OrderSagaData) -> OrderSagaData:
-        payment_id = await self._process_payment.execute(
-            require_order_id(data), data.total_amount
+    @on_event(DocumentSubmitted)
+    async def reserve(self, event: DocumentSubmitted) -> None:
+        await self._reserve.run(
+            ReserveQuotaCommand(
+                document_id=event.document_id,
+                owner_id=event.owner_id,
+                size_bytes=event.size_bytes,
+            )
         )
-        return replace(data, payment_id=payment_id)
 
-    @saga_step
-    async def refund_payment(self, data: OrderSagaData) -> None:
-        await self._refund_payment.execute(require_payment_id(data))
-
-    def flow(self) -> SagaFlow[OrderSagaData]:
-        return saga_flow(
-            self.create_order >> self.cancel_order,
-            self.reserve_stock >> self.release_stock,
-            self.process_payment >> self.refund_payment,
+    @on_fault(QuotaReserved)
+    @transactional
+    @idempotent
+    async def release(self, fault: Fault[QuotaReserved]) -> None:
+        await self._release.run(
+            ReleaseQuotaCommand(reservation_id=fault.event.reservation_id)
         )
 ```
 
-#### UseCase 주입 패턴
-
-- `__init__`에서 필요한 UseCase를 **타입 기반 DI**로 주입받습니다. Saga도 `Pod`이므로 컨테이너가 자동으로 해결합니다.
-- 각 step은 주입받은 UseCase의 `execute()`를 **한 줄**로 호출합니다.
-- `@Transactional`은 UseCase 쪽에 붙입니다. Saga 자체는 트랜잭션 경계를 관리하지 않습니다.
-- Repository/Aggregate를 Saga에 직접 주입하지 않습니다. 직접 주입이 필요하다고 느껴지면 그 로직은 UseCase로 승격되어야 한다는 신호입니다.
-
-#### @Transactional UseCase를 Saga step으로 묶기
-
-실무에서 Saga step의 action/compensate는 대부분 `@UseCase()` 클래스의 `@Transactional()` 메서드입니다. 로컬 DB 트랜잭션은 각 UseCase 안에서 시작하고 끝나며, Saga 엔진은 이미 commit된 step 목록만 기억했다가 이후 step 실패 시 보상 UseCase를 역순으로 호출합니다.
-
-```mermaid
-sequenceDiagram
-  participant Controller as "Controller"
-  participant OrderSaga as "OrderSaga"
-  participant CreateStep as "CreateOrderUseCase"
-  participant StockStep as "ReserveStockUseCase"
-  participant PaymentStep as "ProcessPaymentUseCase"
-  participant CancelStep as "CancelOrderUseCase"
-
-  Controller->>OrderSaga: Execute saga
-  OrderSaga->>CreateStep: Create order transaction
-  CreateStep-->>OrderSaga: Commit pending order and return order id
-  OrderSaga->>StockStep: Reserve stock transaction
-  StockStep-->>OrderSaga: Commit reservation id
-  OrderSaga->>PaymentStep: Process payment transaction
-  PaymentStep--xOrderSaga: Payment failed
-  OrderSaga->>StockStep: Release stock compensation
-  OrderSaga->>CancelStep: Cancel order compensation
-  OrderSaga-->>Controller: Return failed SagaResult
-```
-
-Saga compensation은 DB rollback과 다릅니다.
-
-| 구분 | DB rollback | Saga compensation |
-|------|-------------|-------------------|
-| 적용 범위 | 현재 `@Transactional()` UseCase 내부 | 이미 commit된 이전 step |
-| 실행 시점 | UseCase 예외 발생 시 즉시 | 이후 step 실패 후 Saga 엔진이 역순 호출 |
-| 구현 위치 | `AbstractTransaction` / SQLAlchemy transaction | 보상 UseCase (`cancel_order`, `release_stock`, `refund_payment`) |
-| 의미 | 쓰기 자체를 취소 | 비즈니스 상태를 되돌리는 새 트랜잭션 |
-
-현실적인 주문/결제 흐름은 보통 다음처럼 나눕니다. 전체 UseCase 코드와 Outbox 조합은 [사가 심화](saga-advanced.md#transactional-usecase-outbox)에 분리했습니다.
-
-| Step | UseCase 트랜잭션 | 성공 시 상태 | 실패 시 보상 |
-|------|------------------|-------------|--------------|
-| 주문 생성 | `CreateOrderUseCase.execute()` | `Order(PENDING)` 저장, Outbox에 `OrderPendingCreated` 저장 | `CancelOrderUseCase.execute()` |
-| 재고 예약 | `ReserveStockUseCase.execute()` | 예약 행 commit | `ReleaseStockUseCase.execute()` |
-| 결제 승인 | `ProcessPaymentUseCase.execute()` | 결제 승인 ID 저장 | `RefundPaymentUseCase.execute()` |
-| 주문 확정 | `ConfirmOrderUseCase.execute()` | `Order(CONFIRMED)` commit | 보상 없음 또는 별도 취소 정책 |
-
-마지막 확정 step 전까지는 Semantic Lock 패턴을 적용해 `PENDING` 주문을 외부 확정 주문으로 취급하지 않습니다. 보상 UseCase는 "rollback SQL"이 아니라 `cancel()`, `release()`, `refund()` 같은 명시적 도메인 상태 전이를 수행해야 합니다.
-
-#### step 시그니처 규약
-
-| 역할 | 시그니처 | 반환값 |
-|------|---------|--------|
-| action (commit) | `async def(self, data: T) -> T \| None` | 변경된 `data` 또는 `None` (변경 없음) |
-| compensate | `async def(self, data: T) -> None` | 부수효과만 수행, 반환값 없음 |
-
-action이 새 `AbstractSagaData` 인스턴스를 반환하면 엔진이 이후 step들에 전달되는 `data`를 해당 값으로 갱신합니다.
-
----
-
-### SagaFlow DSL과 실행 세부사항
-
-기본 흐름은 `self.create_order >> self.cancel_order`처럼 action과 compensation을 묶는 방식으로 충분합니다. 병렬 실행, `Retry`/`Skip`, step timeout, `run_saga_flow`, `SagaResult.history`, 보상 실패 에스컬레이션처럼 운영에서 필요한 세부 주제는 [사가 심화](saga-advanced.md)에 정리했습니다.
-
-### Controller에서 Saga 호출
-
-Controller는 Saga를 다른 Pod와 동일하게 DI로 주입받아 `execute()`를 호출하고, `SagaResult.status`로 응답을 분기합니다. 일반 step 실패는 예외로 던지지 않고 `SagaResult.status`로 반환되므로 **상태 분기**로 제어 흐름을 짭니다. 다만 보상 실행 자체가 실패하면 `SagaCompensationFailedError`가 raise될 수 있습니다.
-
-`spakky-fastapi`를 사용하는 예시입니다 (`@ApiController(prefix)` + `@post(path)`).
+문서 서비스에는 `@on_fault(DocumentSubmitted)` 핸들러를 둡니다.
 
 ```python
-from fastapi import HTTPException
+@EventHandler(subscriber="documents")
+class DocumentHandler:
+    def __init__(self, reject: RejectDocumentUseCase) -> None:
+        self._reject = reject
 
-from spakky.plugins.fastapi.routes import post
-from spakky.plugins.fastapi.stereotypes.api_controller import ApiController
-from spakky.saga import SagaStatus
-
-
-@ApiController("/orders")
-class OrderController:
-    def __init__(self, order_saga: OrderSaga) -> None:
-        self._order_saga = order_saga
-
-    @post("")
-    async def create_order(self, request: CreateOrderRequest) -> CreateOrderResponse:
-        data = OrderSagaData(
-            customer_id=request.customer_id,
-            total_amount=request.total_amount,
+    @on_fault(DocumentSubmitted)
+    @transactional
+    @idempotent
+    async def reject(self, fault: Fault[DocumentSubmitted]) -> None:
+        await self._reject.run(
+            RejectDocumentCommand(
+                document_id=fault.event.document_id, reason=fault.error
+            )
         )
-        result = await self._order_saga.execute(data)
-
-        match result.status:
-            case SagaStatus.COMPLETED:
-                return CreateOrderResponse.from_data(result.data)
-            case SagaStatus.FAILED:
-                raise HTTPException(
-                    status_code=409,
-                    detail={
-                        "failed_step": result.failed_step,
-                        "error": type(result.error).__name__ if result.error else None,
-                    },
-                )
-            case SagaStatus.TIMED_OUT:
-                raise HTTPException(status_code=504, detail="Saga timed out")
-            case _:
-                # STARTED / RUNNING / COMPENSATING은 execute 반환 시점엔 나타나지 않음
-                raise HTTPException(status_code=500, detail="Unexpected saga status")
 ```
 
-> **Tip**: `SagaStatus`는 `STARTED`/`RUNNING`/`COMPENSATING`도 포함하지만 이들은 엔진 내부 전이용이며 `execute()` 반환 값에서는 관찰되지 않습니다. 그래도 타입 안전성을 위해 `match` 기본 분기를 두는 것을 권장합니다.
+같은 Fault가 두 번 전달될 수 있으므로 `@idempotent`를 붙입니다. `@idempotent`는 `@transactional`과 함께 쓰고, 처리 기록 저장소(`spakky-sqlalchemy[event]`의 `spakky_event_inbox` 테이블)가 필요합니다. 자세한 규칙은 [이벤트 시스템](events.md#멱등-소비)의 멱등 소비 절에 있습니다.
 
-Controller가 없는 환경(워커, CLI 등)에서도 패턴은 동일합니다. 주입받은 Saga 인스턴스에 `execute(data)`를 호출하고 `SagaStatus`로 분기하면 됩니다.
+### Fault에서 읽을 수 있는 값
+
+저장소 구독자가 `QuotaReserved`를 5번 시도하고 포기했을 때 `DocumentHandler.reject`가 받는 `fault`의 값입니다.
+
+| 필드 | 값 |
+|------|----|
+| `fault.event` | 문서 서비스가 낸 `DocumentSubmitted` |
+| `fault.subscriber` | `"storage"` |
+| `fault.attempts` | `5` |
+| `fault.failed_at` | 저장소 구독자의 마지막 시도가 끝난 시각 |
+| `fault.failures` | `HandlerFailure(handler="StorageHandler.promote", exception_type="BlobStoreUnavailableError", exception_message="bucket is read-only", retryable=True)` 하나 |
+| `fault.error` | `"StorageHandler.promote: BlobStoreUnavailableError: bucket is read-only"` |
+
+`subscriber`, `attempts`, `failed_at`, `failures`는 위로 올라가도 처음 포기한 구독자의 값 그대로입니다.
+
+### 브로커 없이 확인하기
+
+`spakky-event`의 메모리 구현체는 Kafka·RabbitMQ와 같은 전달 계약을 따르므로, 테스트에서 Fault가 올라가는 순서를 확인할 수 있습니다.
+
+```python
+from spakky.event.event_publisher import IAsyncEventPublisher
+from spakky.event.memory.broker import InMemoryEventBroker
+from spakky.event.memory.main import initialize as initialize_memory_broker
+
+app = SpakkyApplication(ApplicationContext()).load_plugins(include={...})
+initialize_memory_broker(app)
+app.add(QuotaHandler).add(StorageHandler).add(DocumentHandler)
+app.start()
+
+broker = app.container.get(InMemoryEventBroker)
+await app.container.get(IAsyncEventPublisher).publish(
+    DocumentSubmitted(document_id=document_id, owner_id=owner_id, size_bytes=4096)
+)
+await broker.drain_async()
+
+assert [message.event_name for message in broker.published] == [
+    "DocumentSubmitted",
+    "QuotaReserved",
+    "QuotaReserved.fault",
+    "DocumentSubmitted.fault",
+]
+assert len(broker.dead_letters("QuotaReserved", "storage")) == 1
+```
+
+`include`에는 `spakky.saga.PLUGIN_NAME`을 넣습니다. 시도 횟수는 `SPAKKY_EVENT_MEMORY__RETRY__MAX_ATTEMPTS`로 정합니다.
+
+### 지켜야 하는 조건
+
+- **Fault는 `@on_fault` 핸들러가 있는 곳까지만 올라갑니다.** 용량 서비스에 `@on_fault(QuotaReserved)` 핸들러가 없으면 `Fault[QuotaReserved]`의 처리가 끝났다는 신호가 없어서 `Fault[DocumentSubmitted]`가 나가지 않고, 문서는 `SUBMITTED`로 남습니다. 되돌릴 일이 없는 단계에도 위쪽에 되돌릴 일이 있으면 `@on_fault` 핸들러를 둡니다.
+- **Fault 핸들러가 내는 이벤트는 새 흐름입니다.** `ReleaseQuotaUseCase`가 `QuotaReleased`를 내더라도 그 이벤트에는 원인 헤더가 붙지 않습니다. `QuotaReleased`의 구독자가 포기하면 `Fault[QuotaReleased]`만 나가고 `DocumentSubmitted`까지 올라가지 않습니다.
 
 ---
 
 ## 다음 단계
 
-- [사가 심화](saga-advanced.md) — DSL, 에러 전략, 타임아웃, Semantic Lock
-- [도메인 모델링](domain-modeling.md) — Aggregate Root, Entity, Domain Event
-- [이벤트 시스템](events.md) — 도메인/통합 이벤트 발행
-- [Transactional Outbox](outbox.md) — 원자적 기록과 성공 전달 경로의 at-least-once 의미
+- [사가 심화](saga-advanced.md) — 원인 사슬, Fault 핸들러의 멱등성, Outbox와 함께 쓰기, 한계
+- [이벤트 시스템](events.md) — 구독자, 재시도, dead letter, 멱등 소비
+- [Transactional Outbox](outbox.md) — 통합 이벤트를 트랜잭션과 함께 저장하기
+- [spakky-saga API Reference](../api/core/spakky-saga.md) — 클래스와 함수 시그니처

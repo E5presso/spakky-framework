@@ -12,7 +12,7 @@
 | [RabbitMQ 통합](../guides/rabbitmq.md) | RabbitMQ로 이벤트 주고받기 |
 | [Kafka 통합](../guides/kafka.md) | Kafka로 이벤트 스트리밍하기 |
 | [Transactional Outbox](../guides/outbox.md) | 이벤트 발행과 DB 트랜잭션을 원자적으로 묶기 |
-| [사가 오케스트레이션](../guides/saga.md) | 분산 트랜잭션을 보상 단계로 조율하기 |
+| [코리오그래피 사가](../guides/saga.md) | 구독자가 포기한 이벤트의 `Fault`를 `@on_fault`로 받아 되돌리기 |
 
 ## 이벤트 기반 아키텍처
 
@@ -24,4 +24,4 @@
 
 | 문서 | 무엇을 배우나요 |
 | --- | --- |
-| [사가 심화](../guides/saga-advanced.md) | 보상 설계, 상태 전이, 실패 복구 |
+| [사가 심화](../guides/saga-advanced.md) | 원인 사슬, Fault 핸들러의 멱등성, Outbox와 함께 쓰기, 다시 넣기 |

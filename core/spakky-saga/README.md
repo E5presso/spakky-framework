@@ -297,7 +297,7 @@ Fault를 브로커로 보내는 데 실패하면 예외가 `deliver()` 밖으로
 | `FaultDispatcherUnavailableError` | `spakky.saga` (`spakky.saga.error`) | 도메인 이벤트의 Fault를 전달할 dispatcher가 없습니다 |
 | `PLUGIN_NAME` | `spakky.saga` | `load_plugins(include=...)`에 넣는 플러그인 이름 |
 
-`spakky.saga.main.initialize`는 `KnownEvents`, `KnownEventPostProcessor`, `CausationContextCarrier`, `FaultDeliveryListener`, `AsyncFaultDeliveryListener`를 Pod로 등록합니다. `spakky-event`의 `EventDeliveryInstruments`가 이 Pod들을 선택 주입으로 받아 소비자와 이벤트 버스에 넘깁니다.
+`spakky.saga.main.initialize`는 `KnownEvents`, `KnownEventPostProcessor`, `CausationContextCarrier`, `FaultDeliveryListener`, `AsyncFaultDeliveryListener`를 Pod로 등록합니다. `spakky-event`의 `EventDeliveryInstruments`가 `CausationContextCarrier`와 두 listener를 선택 주입으로 받아 소비자와 mediator에 넘깁니다. `DirectEventBus`와 `OutboxEventBus`는 `IEventContextCarrier`를 직접 선택 주입으로 받습니다.
 
 ## 13.x 오케스트레이터에서 옮기기
 

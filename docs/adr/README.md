@@ -26,7 +26,7 @@ ADR은 소프트웨어 아키텍처에 영향을 미치는 **주요 설계 결�
 | [ADR-0004](0004-distributed-tracing-architecture.md) | 분산 트레이싱 아키텍처 — `spakky-tracing` 코어 + OTel 플러그인 분리 | Accepted | 2026-03-15 |
 | [ADR-0005](0005-merge-outbox-sqlalchemy-into-sqlalchemy.md) | Outbox SQLAlchemy 구현체를 spakky-sqlalchemy에 통합 | Accepted | 2026-03-15 |
 | [ADR-0006](0006-move-outbox-to-core.md) | spakky-outbox를 core 패키지로 승격 | Accepted | 2026-03-15 |
-| [ADR-0007](0007-spakky-saga-plan.md) | spakky-saga — 분산 트랜잭션 사가 오케스트레이션 코어 패키지 | Accepted | 2026-04-13 |
+| [ADR-0007](0007-spakky-saga-plan.md) | spakky-saga — 분산 트랜잭션 사가 오케스트레이션 코어 패키지 | Superseded ([ADR-0027](0027-choreography-saga-with-event-faults.md)) | 2026-04-13 |
 | [ADR-0008](0008-type-safety-hardening.md) | 타입 안전성 강화 — pyrefly ignore 박멸과 구조적 개선 | Accepted | 2026-04-13 |
 | [ADR-0009](0009-agentic-hexagonal-architecture.md) | Agentic Hexagonal Architecture — agent runtime 논의 보존 | Accepted | 2026-05-04 |
 | [ADR-0010](0010-feature-contribution-policy.md) | Feature Contribution Policy — core feature별 plugin contribution 로딩 정책 | Accepted | 2026-05-05 |
@@ -47,6 +47,7 @@ ADR은 소프트웨어 아키텍처에 영향을 미치는 **주요 설계 결�
 | [ADR-0024](0024-subscriber-delivery-contract.md) | 구독자별 전달 계약(실패 격리·재시도·dead-letter·다시 넣기)과 멱등 소비, 메모리 통합 이벤트 구현체 | Accepted | 2026-11-14 |
 | [ADR-0025](0025-application-custom-agent-events.md) | 애플리케이션 정의 Agent 이벤트 — 중립 `CustomEvent`, `ContextVar` 채널, adapter가 감싸는 병합 스트림 | Accepted | 2026-11-14 |
 | [ADR-0026](0026-full-json-schema-2020-12-structured-output.md) | 구조화 출력과 도구 스키마의 JSON Schema 2020-12 전체 지원 — `jsonschema-rs` 검증, 공급자별 wire 사본 | Accepted | 2026-11-25 |
+| [ADR-0027](0027-choreography-saga-with-event-faults.md) | 사가를 이벤트의 `Fault`와 `@on_fault` 핸들러로 다시 만들고 오케스트레이터 삭제 — 원인 사슬, `spakky-event` 전달 훅 | Accepted | 2026-12-07 |
 
 ## 새 ADR 작성 가이드
 

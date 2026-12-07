@@ -56,11 +56,8 @@ flowchart TD
   AbstractSpakkyPersistencyError --> TransactionNotActiveError
   AbstractSpakkyPersistencyError --> AggregateBufferNotOpenError
 
-  AbstractSpakkySagaError --> SagaFlowDefinitionError
-  AbstractSpakkySagaError --> SagaCompensationFailedError
-  AbstractSpakkySagaError --> SagaStepTimeoutError
-  AbstractSpakkySagaError --> SagaParallelMergeConflictError
-  AbstractSpakkySagaError --> SagaEngineNotConnectedError
+  AbstractSpakkySagaError --> UnsupportedFaultEventTypeError
+  AbstractSpakkySagaError --> FaultDispatcherUnavailableError
 
   AbstractAgUiError --> AgUiApprovalDecodeError
   AbstractAgUiError --> AgUiPendingApprovalError
@@ -900,27 +897,21 @@ from spakky.plugins.redis.error import (
 
 ### spakky-saga
 
-사가 오케스트레이션 관련 에러입니다.
+`Fault` 발행 관련 에러입니다.
 
 ```python
 from spakky.saga.error import (
     AbstractSpakkySagaError,
-    SagaFlowDefinitionError,
-    SagaCompensationFailedError,
-    SagaStepTimeoutError,
-    SagaParallelMergeConflictError,
-    SagaEngineNotConnectedError,
+    FaultDispatcherUnavailableError,
+    UnsupportedFaultEventTypeError,
 )
 ```
 
-| 에러                                | 설명                                          |
-| ----------------------------------- | --------------------------------------------- |
-| `AbstractSpakkySagaError`           | 사가 에러 기반 클래스                       |
-| `SagaFlowDefinitionError`          | SagaFlow 정의 오류 (잘못된 흐름 구성)        |
-| `SagaCompensationFailedError`       | 보상 로직 실행 중 예외 발생                |
-| `SagaStepTimeoutError`              | step 타임아웃 초과 (엔진 내부, `on_error` 전략으로 라우팅) |
-| `SagaParallelMergeConflictError`    | 병렬 단계 결과 병합 시 충돌                 |
-| `SagaEngineNotConnectedError`       | 사가 엔진이 초기화되지 않은 상태에서 실행 시도 |
+| 에러                              | 설명                                                                                          |
+| --------------------------------- | --------------------------------------------------------------------------------------------- |
+| `AbstractSpakkySagaError`         | 사가 에러 기반 클래스                                                                         |
+| `UnsupportedFaultEventTypeError`  | `Fault.of_type()`이나 `@on_fault`가 도메인 이벤트도 통합 이벤트도 아닌 타입, 또는 Fault 클래스를 받음 |
+| `FaultDispatcherUnavailableError` | 도메인 이벤트의 Fault를 전달할 `IEventDispatcher`/`IAsyncEventDispatcher`가 컨테이너에 없음   |
 
 ### spakky-grpc
 

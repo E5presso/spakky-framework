@@ -30,7 +30,7 @@ pyrefly는 경로 인자를 생략하면 git 무시 규칙을 적용하므로, �
 | `spakky-data` | `spakky-domain` | infra/plugin 의존 |
 | `spakky-event` | `spakky-domain`, `spakky-data`, `spakky-auth`, `spakky-tracing` | outbox/saga/plugin 의존 |
 | `spakky-outbox` | `spakky-event`, `spakky-data`, `spakky-tracing` | saga/plugin 의존 |
-| `spakky-saga` | `spakky`, `spakky-domain`, `spakky-auth` | event/outbox/plugin 의존 |
+| `spakky-saga` | `spakky`, `spakky-domain`, `spakky-event` | auth/outbox/plugin 의존 |
 | `plugins/*` | 필요한 core 패키지 + 외부 SDK | 다른 plugin의 `src/` 직접 import, core로의 역방향 import |
 
 예외: plugin 간 optional/dev 의존은 통합 테스트나 contribution entry-point 연결에 한해 허용하지만, `src/` 코드에서 다른 plugin module을 직접 import하면 위반이다.

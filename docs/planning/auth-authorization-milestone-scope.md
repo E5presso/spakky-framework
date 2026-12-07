@@ -21,7 +21,7 @@
 - decorator metadata와 sync/async AOP enforcement
 - feature-local capability startup validation
 - `spakky-cryptography`, `spakky-oidc`, `spakky-policy`, `spakky-openfga` provider plugin
-- FastAPI, gRPC, Typer, task, Celery, event, RabbitMQ, Kafka, Saga boundary integration
+- FastAPI, gRPC, Typer, task, Celery, event, RabbitMQ, Kafka, Saga boundary integration (Saga boundary는 [ADR-0027](../adr/0027-choreography-saga-with-event-faults.md)에서 삭제됐다.)
 - legacy security utility package shim 없는 제거와 migration documentation
 
 ## 범위 밖

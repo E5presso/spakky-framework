@@ -16,7 +16,7 @@ pip install spakky-auth
 - `AuthContext`, `AuthSubject`, `AuthClaim`: inbound adapter가 사용자 호출 전에 `ApplicationContext` context value에 seed하는 인증 상태
 - `CredentialCarrier`: provider가 해석할 boundary-local credential 전달체
 - `AuthorizationDecision`, `AuthorizationDecisionState`, `AuthorizationReasonCode`: `ALLOW`, `CHALLENGE`, `DENY`, `ERROR` 판정 모델
-- `AuthContextSnapshot`: raw bearer token 대신 task/broker/saga 등으로 전파하는 signed snapshot envelope 계약
+- `AuthContextSnapshot`: raw bearer token 대신 task/broker 등으로 전파하는 signed snapshot envelope 계약
 - `AuthCapability`: authentication, policy evaluation, permission/role/scope/relation check, snapshot sign/verify, password hash/verify capability 선언
 - `IAuthenticationProvider`, `IAuthorizationPolicyEvaluator`, `IPermissionChecker`, `IRoleChecker`, `IAsyncRoleChecker`, `IScopeChecker`, `IRelationChecker`, `IAuthContextSnapshotSigner`, `IAuthContextSnapshotVerifier`, `IPasswordHasher`, `IPasswordVerifier`: ABC + `abstractmethod` 기반 public provider port
 - `AuthInvocation`, `AuthDynamicRef`, `IAuthInvocationResolver`, `AuthInvocationAttributeResolver`, `store_auth_invocation`, `get_auth_invocation`: 요청에서 정해지는 tenant를 invocation에서 resolve하기 위한 provider-neutral 계약. 현재 aspect가 해석하는 dynamic ref는 tenant뿐입니다

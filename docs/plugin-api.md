@@ -157,7 +157,7 @@ Core 플러그인은 자동 로드되지 않습니다. 구현체 플러그인의
 | `spakky-task`    | 태스크 큐 추상화 (@TaskHandler, @task, @schedule) |
 | `spakky-tracing` | 분산 트레이싱 추상화 (TraceContext, Propagator)    |
 | `spakky-outbox`  | Transactional Outbox 패턴                          |
-| `spakky-saga`    | 사가 오케스트레이션 (SagaFlow, SagaStep, 보상 기반 롤백)  |
+| `spakky-saga`    | 코리오그래피 사가 (`Fault`, `@on_fault`, 원인 사슬)       |
 
 ### UI 플러그인
 
