@@ -6,7 +6,7 @@ that handle external requests (HTTP, CLI, etc.).
 
 from dataclasses import dataclass
 
-from spakky.core.pod.annotations.pod import Pod
+from spakky.core.pod.annotations.pod import Pod, PodType
 
 
 @dataclass(eq=False)
@@ -18,3 +18,15 @@ class Controller(Pod):
     """
 
     ...
+
+
+def controller[T: PodType](obj: T) -> T:
+    """Decorator form of `Controller()`.
+
+    Args:
+        obj: Class to register with the default settings.
+
+    Returns:
+        The same object registered as a `Controller` Pod.
+    """
+    return Controller()(obj)

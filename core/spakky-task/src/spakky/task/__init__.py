@@ -21,6 +21,7 @@ from spakky.task.stereotype.task_handler import (
     TaskRoute,
     collect_task_auth_metadata,
     task,
+    task_handler,
 )
 
 PLUGIN_NAME = Plugin(name="spakky-task")
@@ -34,6 +35,7 @@ __all__ = [
     "TaskRoute",
     "collect_task_auth_metadata",
     "task",
+    "task_handler",
     "Crontab",
     "Weekday",
     "Month",

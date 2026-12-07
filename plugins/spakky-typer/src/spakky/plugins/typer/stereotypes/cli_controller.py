@@ -137,3 +137,15 @@ class CliController(Pod):
         if self.group_name is None:
             self.group_name = pascal_to_kebab(obj.__name__)
         return super().__call__(obj)
+
+
+def cli_controller[T: object](obj: type[T]) -> type[T]:
+    """Decorator form of `CliController()`.
+
+    Args:
+        obj: Class to mark with the default settings.
+
+    Returns:
+        The same class carrying the `CliController` annotation.
+    """
+    return CliController()(obj)

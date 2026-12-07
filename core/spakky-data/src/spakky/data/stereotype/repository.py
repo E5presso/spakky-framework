@@ -6,7 +6,7 @@ that handle data persistence and retrieval.
 
 from dataclasses import dataclass
 
-from spakky.core.pod.annotations.pod import Pod
+from spakky.core.pod.annotations.pod import Pod, PodType
 
 
 @dataclass(eq=False)
@@ -18,3 +18,15 @@ class Repository(Pod):
     """
 
     ...
+
+
+def repository[T: PodType](obj: T) -> T:
+    """Decorator form of `Repository()`.
+
+    Args:
+        obj: Class to register with the default settings.
+
+    Returns:
+        The same object registered as a `Repository` Pod.
+    """
+    return Repository()(obj)

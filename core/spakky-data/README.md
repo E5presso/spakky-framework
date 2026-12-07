@@ -83,7 +83,7 @@ export SPAKKY_DATA__SUPPORT_ASYNC_MODE="true"
 2. `spakky.plugins.sqlalchemy.orm.table.AbstractMappableTable`과 `@Table(Domain)`으로
    ORM table을 매핑합니다.
 3. `spakky.plugins.sqlalchemy.persistency.repository.AbstractAsyncGenericRepository`를
-   상속한 `@Repository()` 구현체를 등록합니다.
+   상속한 `@Repository()`(괄호 없는 형태는 `@repository`) 구현체를 등록합니다.
 4. `@UseCase()` 메서드에 `@Transactional()`을 붙이고 Repository를 호출합니다.
 5. 복잡한 조회는 Repository에 query method를 추가하지 않고 QueryUseCase에서
    `AsyncSessionManager` 또는 `SessionManager`로 직접 SQLAlchemy query를 실행합니다.

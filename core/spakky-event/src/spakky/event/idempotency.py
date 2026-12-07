@@ -1,10 +1,12 @@
-"""Idempotent consumption contract for integration event handlers.
+"""Idempotent consumption contract for event handlers.
 
 Brokers deliver at least once, so a handler can see the same event again after
 a crash, a rebalance or a retry. `@Idempotent()` makes a handler skip an event
-it has already processed. The record is keyed by subscriber, handler and event
-id, and is written through the handler's own transaction, so the record and the
-handler's changes commit or roll back together.
+it has already processed. It applies to integration event handlers and to
+domain event handlers called by a provider that identifies the delivery
+through `EventDeliveryContext`. The record is keyed by subscriber, handler and
+event id, and is written through the handler's own transaction, so the record
+and the handler's changes commit or roll back together.
 """
 
 from abc import ABC, abstractmethod
@@ -102,7 +104,7 @@ class IAsyncProcessedEventStore(ABC):
 
 @dataclass
 class Idempotent(FunctionAnnotation):
-    """Marks an integration event handler as processing each event once.
+    """Marks an event handler as processing each event once.
 
     Combine it with `@Transactional()` so the processed record and the
     handler's changes share one transaction:

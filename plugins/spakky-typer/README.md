@@ -17,7 +17,7 @@ pip install spakky[typer]
 
 ## 주요 기능
 
-- **자동 command 등록**: `@CliController` 클래스에서 command를 등록합니다.
+- **자동 command 등록**: `@CliController` 클래스에서 command를 등록합니다. group 이름을 클래스 이름에서 만들 때는 괄호 없는 `@cli_controller`를 쓸 수 있습니다.
 - **비동기 지원**: CLI command에서 async/await 전체 지원
 - **Command grouping**: command를 논리적 group으로 구성
 - **의존성 주입**: 서비스가 controller에 자동 주입

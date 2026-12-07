@@ -277,7 +277,7 @@ Fault를 브로커로 보내는 데 실패하면 예외가 `deliver()` 밖으로
 - 원인 헤더에는 원인 이벤트의 본문이 들어가므로 흐름이 길수록 메시지가 커집니다. 브로커의 메시지 크기 한도(Kafka 기본 1MB) 안에서 씁니다.
 - sync 소비자가 낸 도메인 이벤트의 Fault는 sync `@on_fault` 핸들러에만, async 소비자가 낸 것은 async 핸들러에만 전달됩니다.
 - 역직렬화할 수 없는 메시지는 이벤트 객체가 없어서 Fault 없이 dead letter로만 남습니다.
-- `@idempotent`는 통합 이벤트 소비자(Kafka, RabbitMQ, 메모리 구현체)가 부른 핸들러에서만 동작합니다. mediator가 부르는 도메인 이벤트의 Fault 핸들러에 붙이면 `EventDeliveryContextUnavailableError`가 납니다. 그 핸들러가 부르는 유스케이스는 같은 커맨드를 두 번 받아도 결과가 같게 만듭니다. 예: 이미 `REJECTED`인 문서를 반려하는 커맨드는 아무것도 바꾸지 않습니다.
+- 프로세스 안에서 전달되는 도메인 이벤트와 그 Fault는 다시 전달되지 않습니다. `spakky-mediator`가 부르는 핸들러에 붙인 `@idempotent`는 같은 `event_id`가 다시 dispatch될 때 건너뛰게 할 뿐이고, 실패한 핸들러를 다시 실행하지 않습니다.
 
 ## API
 

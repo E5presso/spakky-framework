@@ -607,3 +607,15 @@ def is_function_pod(pod: PodType) -> TypeGuard[Func]:
         True if pod is a function.
     """
     return isfunction(pod)
+
+
+def pod[T: PodType](obj: T) -> T:
+    """Decorator form of `Pod()`.
+
+    Args:
+        obj: Class or factory function to register with the default settings.
+
+    Returns:
+        The same object registered as a `Pod` Pod.
+    """
+    return Pod()(obj)

@@ -237,6 +237,30 @@ class CreateUserUseCase:
     pass
 ```
 
+### 괄호 없는 shorthand
+
+인자 없이 쓰는 어노테이션은 괄호 없는 소문자 형태를 함께 제공합니다. `@use_case`는 `@UseCase()`와 같습니다. `name`, `scope` 같은 인자를 주려면 클래스 형태를 씁니다.
+
+```python
+from spakky.core.stereotype.usecase import use_case
+
+@use_case
+class CreateUserUseCase: ...
+```
+
+| shorthand | 같은 선언 | import 경로 |
+|-----------|-----------|-------------|
+| `@pod` | `@Pod()` | `spakky.core.pod.annotations.pod` |
+| `@lazy` | `@Lazy()` | `spakky.core.pod.annotations.lazy` |
+| `@primary` | `@Primary()` | `spakky.core.pod.annotations.primary` |
+| `@use_case` | `@UseCase()` | `spakky.core.stereotype.usecase` |
+| `@controller` | `@Controller()` | `spakky.core.stereotype.controller` |
+| `@configuration` | `@Configuration()` | `spakky.core.stereotype.configuration` |
+| `@aspect` | `@Aspect()` | `spakky.core.aop.aspect` |
+| `@async_aspect` | `@AsyncAspect()` | `spakky.core.aop.aspect` |
+
+다른 패키지의 shorthand는 `@repository`(`spakky.data.stereotype.repository`), `@event_handler`(`spakky.event.stereotype.event_handler`), `@saga`(`spakky.saga`), `@task_handler`(`spakky.task`), `@agent`(`spakky.agent`), `@cli_controller`(`spakky.plugins.typer.stereotypes.cli_controller`)입니다.
+
 ## 관점 지향 프로그래밍
 
 ```python

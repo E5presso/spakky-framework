@@ -193,6 +193,7 @@ class UserService:
 
 메서드를 트랜잭션 경계로 감쌉니다. 예외 발생 시 롤백, 정상 완료 시 커밋합니다.
 인자가 없는 어노테이션이므로 `@Transactional()`과 `@transactional` shorthand를 모두 사용할 수 있습니다.
+`@use_case`, `@event_handler`, `@aspect`처럼 인자 없이 쓰는 stereotype도 괄호 없는 형태를 제공합니다. 전체 목록은 `spakky` 패키지 README의 "괄호 없는 shorthand"에 있습니다.
 
 ```python
 from spakky.data.aspects.transactional import transactional
