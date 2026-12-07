@@ -259,7 +259,7 @@ class CreateUserUseCase: ...
 | `@aspect` | `@Aspect()` | `spakky.core.aop.aspect` |
 | `@async_aspect` | `@AsyncAspect()` | `spakky.core.aop.aspect` |
 
-다른 패키지의 shorthand는 `@repository`(`spakky.data.stereotype.repository`), `@event_handler`(`spakky.event.stereotype.event_handler`), `@saga`(`spakky.saga`), `@task_handler`(`spakky.task`), `@agent`(`spakky.agent`), `@cli_controller`(`spakky.plugins.typer.stereotypes.cli_controller`)입니다.
+다른 패키지의 shorthand는 `@repository`(`spakky.data.stereotype.repository`), `@event_handler`(`spakky.event.stereotype.event_handler`), `@task_handler`(`spakky.task`), `@agent`(`spakky.agent`), `@cli_controller`(`spakky.plugins.typer.stereotypes.cli_controller`)입니다.
 
 ## 관점 지향 프로그래밍
 
