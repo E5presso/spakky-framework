@@ -95,16 +95,21 @@ export SPAKKY_DATA__SUPPORT_ASYNC_MODE="true"
 domain aggregate용 repository interface를 정의합니다.
 
 ```python
-from abc import abstractmethod
-from uuid import UUID
+from uuid import UUID, uuid4
 
+from spakky.core.common.mutability import mutable
 from spakky.data.persistency.repository import IAsyncGenericRepository
 from spakky.domain.models.aggregate_root import AbstractAggregateRoot
 
 
+@mutable
 class User(AbstractAggregateRoot[UUID]):
     name: str
     email: str
+
+    @classmethod
+    def next_id(cls) -> UUID:
+        return uuid4()
 
 
 # Repository interface: CRUD only, query method 없음
@@ -236,10 +241,12 @@ Proxy 인터페이스로 데이터베이스가 아닌 **외부 서비스**에 �
 REST API, gRPC 서비스, legacy 시스템 등에 사용합니다.
 
 ```python
+from spakky.core.common.mutability import immutable
 from spakky.data.external.proxy import ProxyModel, IAsyncGenericProxy
 
 
 # 외부 payment service의 data model
+@immutable
 class PaymentInfo(ProxyModel[str]):
     transaction_id: str
     amount: int
@@ -269,11 +276,14 @@ class PaymentServiceProxy(IPaymentProxy):
 | `AbstractTransaction` | context manager를 가진 동기 transaction |
 | `AbstractAsyncTransaction` | context manager를 가진 비동기 transaction |
 | `Propagation` | 중첩 transaction의 동작(`REQUIRED`, `REQUIRES_NEW`) |
+| `PhysicalTransaction` | 실제로 열고 commit·rollback하는 transaction 하나의 공유 상태(`rollback_only`, `finished`) |
+| `TransactionFrame` | 현재 실행 context에 열린 scope 하나. `transaction`과 `owner`(그 scope가 transaction을 열었는지)를 가짐 |
 | `AggregateCollector` | physical transaction 단위로 저장된 aggregate를 모으는 collector |
 | `TransactionSynchronization` | physical transaction이 실제로 commit된 뒤에 돌릴 작업(`AfterCommitCallback`)을 모으는 framework 내부 장치 |
 | `TransactionSynchronizationNotOpenError` | 열린 transaction 없이 after-commit 작업을 걸거나 닫으려 할 때 발생 |
 | `EntityNotFoundError` | entity를 찾지 못했을 때 발생 |
 | `EntityAlreadyExistsError` | 새 aggregate 저장이 이미 있는 유일 키와 부딪혔을 때 발생. `VersionConflictError`와 별개 |
+| `VersionConflictError` | 저장 중 낙관적 lock이 version 충돌을 감지했을 때 발생. `spakky.data.persistency.repository`에서 import |
 
 ### 외부 연동
 
