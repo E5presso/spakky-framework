@@ -24,6 +24,8 @@ from spakky.domain.models.event import AbstractIntegrationEvent
 from spakky.event.delivery import (
     DeadLetter,
     DeadLetterHeader,
+    DeliveryCompleted,
+    DeliveryDeadLettered,
     DeliveryHeader,
     DeliveryState,
     EventDeliveryContext,
@@ -37,6 +39,7 @@ from spakky.event.error import (
 )
 from spakky.event.redrive import RedriveResult
 from spakky.event.retry import RetryMode, RetryPolicy
+from spakky.event.telemetry import EventDeliveryResult, EventSpanKind
 from spakky.tracing.context import TraceContext
 from spakky.tracing.w3c_propagator import W3CTracePropagator
 
@@ -48,6 +51,7 @@ from spakky.plugins.rabbitmq.error import (
     SubscriberRetryModeUnsupportedError,
 )
 from spakky.plugins.rabbitmq.event.consumer import AsyncRabbitMQEventConsumer
+from tests.unit.probe import DeliveryProbe
 
 CONNECT = "spakky.plugins.rabbitmq.event.consumer.connect_robust"
 BODY = b'{"data": "test"}'
@@ -1179,3 +1183,154 @@ def test_async_register_subscriber_retry_other_mode_expect_unsupported_error(
         )
 
     assert raised.value.subscriber is None
+
+
+@pytest.mark.asyncio
+async def test_async_instruments_expect_scope_given_message_headers_and_listener_told(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """메시지 헤더로 scope를 열고, 그 안에서 처리기를 돌린 뒤 판정을 listener에 알린다."""
+    probe = DeliveryProbe()
+    consumer = AsyncRabbitMQEventConsumer(make_config(monkeypatch), probe.instruments())
+    scopes_during_handler: list[int] = []
+
+    async def handle(event: SampleIntegrationEvent) -> None:
+        scopes_during_handler.append(probe.open_scopes)
+
+    consumer.register(SampleIntegrationEvent, handle)
+    broker = await start(consumer)
+
+    message = await broker.deliver(
+        "SampleIntegrationEvent", headers={"x-tenant": b"acme"}
+    )
+
+    assert probe.arrived == [{"x-tenant": "acme"}]
+    assert scopes_during_handler == [1]
+    assert probe.open_scopes == 0
+    assert [type(outcome) for outcome in probe.outcomes] == [DeliveryCompleted]
+    message.ack.assert_awaited_once_with()
+
+
+@pytest.mark.asyncio
+async def test_async_instruments_last_attempt_fails_expect_listener_told_dead_lettered(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """재시도 한도를 다 쓴 실패는 listener에 dead letter 판정으로 한 번 알려진다."""
+    probe = DeliveryProbe()
+    consumer = AsyncRabbitMQEventConsumer(
+        make_config(monkeypatch, RETRY__MAX_ATTEMPTS="1"), probe.instruments()
+    )
+    consumer.register(
+        SampleIntegrationEvent, AsyncMock(side_effect=RuntimeError("boom"))
+    )
+    broker = await start(consumer)
+
+    await broker.deliver("SampleIntegrationEvent")
+
+    assert [type(outcome) for outcome in probe.outcomes] == [DeliveryDeadLettered]
+    assert broker.published()[0] == "SampleIntegrationEvent.dlq"
+
+
+@pytest.mark.asyncio
+async def test_async_listener_failure_expect_message_not_acknowledged(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """listener가 실패하면 인증 provider 장애와 같이 ack하지 않고 되돌린다."""
+    probe = DeliveryProbe()
+    probe.error = RuntimeError("listener store is down")
+    consumer = AsyncRabbitMQEventConsumer(make_config(monkeypatch), probe.instruments())
+    consumer.register(SampleIntegrationEvent, AsyncMock())
+    broker = await start(consumer)
+
+    message = await broker.deliver("SampleIntegrationEvent")
+
+    message.ack.assert_not_called()
+    message.nack.assert_awaited_once_with(requeue=True)
+    broker.publish_channel.default_exchange.publish.assert_not_called()
+    assert "ended without a verdict" in caplog.text
+    assert probe.open_scopes == 0
+
+
+@pytest.mark.asyncio
+async def test_async_redrive_listener_failure_expect_error_and_nothing_settled(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """redrive 중 listener 실패는 그대로 전파되고, 꺼낸 메시지는 확인하지 않은 채 연결을 닫아 dlq에 남긴다."""
+    probe = DeliveryProbe()
+    probe.error = RuntimeError("listener store is down")
+    consumer = AsyncRabbitMQEventConsumer(make_config(monkeypatch), probe.instruments())
+    consumer.register(
+        SampleIntegrationEvent,
+        AsyncMock(),
+        subscriber="billing",
+        handler_name="flaky",
+    )
+    interrupted = dead_letter_message()
+    broker = RedriveBroker(interrupted)
+
+    with (
+        patch(CONNECT, new_callable=AsyncMock, return_value=broker.connection),
+        pytest.raises(RuntimeError, match="listener store is down"),
+    ):
+        await consumer.redrive(SampleIntegrationEvent, subscriber="billing")
+
+    interrupted.ack.assert_not_called()
+    broker.publish_channel.default_exchange.publish.assert_not_called()
+    broker.connection.__aexit__.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_async_telemetry_with_traceparent_expect_process_span_child_of_publisher(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """telemetry가 있으면 처리 기록은 traceparent가 가리키는 발행 기록의 자식이다."""
+    probe = DeliveryProbe()
+    consumer = AsyncRabbitMQEventConsumer(
+        make_config(monkeypatch), probe.instruments(telemetry=True)
+    )
+    consumer.set_propagator(W3CTracePropagator())
+    captured: list[TraceContext | None] = []
+
+    async def charge(event: SampleIntegrationEvent) -> None:
+        captured.append(TraceContext.get())
+
+    consumer.register(
+        SampleIntegrationEvent, charge, subscriber="billing", handler_name="charge"
+    )
+    broker = await start(consumer)
+
+    await broker.deliver(
+        "SampleIntegrationEvent.billing", headers={"traceparent": SAMPLE_TRACEPARENT}
+    )
+
+    [record] = probe.records
+    assert record.kind is EventSpanKind.PROCESS
+    assert record.event_name == "SampleIntegrationEvent"
+    assert record.subscriber == "billing"
+    assert record.handler == "charge"
+    assert record.trace_id == SAMPLE_TRACE_ID
+    assert record.parent_span_id == SAMPLE_SPAN_ID
+    assert record.result is EventDeliveryResult.COMPLETED
+    [context] = captured
+    assert context is not None and context.span_id == record.span_id
+    assert TraceContext.get() is None
+
+
+@pytest.mark.asyncio
+async def test_async_telemetry_without_traceparent_expect_root_process_span(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """telemetry가 있고 trace 헤더가 없으면 처리 기록이 새 트레이스의 뿌리가 된다."""
+    probe = DeliveryProbe()
+    consumer = AsyncRabbitMQEventConsumer(
+        make_config(monkeypatch), probe.instruments(telemetry=True)
+    )
+    consumer.set_propagator(W3CTracePropagator())
+    consumer.register(SampleIntegrationEvent, AsyncMock())
+    broker = await start(consumer)
+
+    await broker.deliver("SampleIntegrationEvent")
+
+    [record] = probe.records
+    assert record.parent_span_id is None
+    assert TraceContext.get() is None

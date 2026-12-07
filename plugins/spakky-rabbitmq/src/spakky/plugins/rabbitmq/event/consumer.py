@@ -53,6 +53,7 @@ from spakky.event.delivery import (
     DeliveryOutcome,
     DeliveryRetry,
     DeliveryState,
+    EventDeliveryInstruments,
     EventRouting,
     EventSubscriptions,
     HandlerFailure,
@@ -109,6 +110,35 @@ class RabbitMQAuthSettlement:
     """A `nack_drop` policy applied; the message is rejected instead of acked."""
 
 
+class RabbitMQTracing:
+    """Sets the ambient trace one delivery attempt of a message runs in."""
+
+    @staticmethod
+    def enter(
+        parent: TraceContext | None, instruments: EventDeliveryInstruments | None
+    ) -> None:
+        """Activate the trace the message was published in.
+
+        With a telemetry sink the delivery records one span per handler as a
+        child of the ambient trace, so the publisher's context is activated as
+        it is and a message without trace headers starts a new trace there.
+        Without a sink no span is recorded, so the handlers run in a child of
+        the publisher's context, or in a new root.
+
+        Args:
+            parent: Trace context extracted from the message headers.
+            instruments: Instruments of the consumer; None has no sink.
+        """
+        if instruments is None or instruments.telemetry is None:
+            TraceContext.set(
+                parent.child() if parent is not None else TraceContext.new_root()
+            )
+        elif parent is not None:
+            TraceContext.set(parent)
+        else:
+            TraceContext.clear()
+
+
 @Pod()
 class RabbitMQEventConsumer(
     IIntegrationEventConsumer, IEventRedriver, AbstractBackgroundService
@@ -138,15 +168,22 @@ class RabbitMQEventConsumer(
     _subscriptions: EventSubscriptions
     _adapters: dict[type[AbstractEvent], TypeAdapter[AbstractEvent]]
     _propagator: ITracePropagator | None
+    _instruments: EventDeliveryInstruments | None
     _auth_challenge_action: RabbitMQAuthFailureAction
     _auth_deny_action: RabbitMQAuthFailureAction
     _auth_error_action: RabbitMQAuthFailureAction
 
-    def __init__(self, config: RabbitMQConnectionConfig) -> None:
+    def __init__(
+        self,
+        config: RabbitMQConnectionConfig,
+        instruments: EventDeliveryInstruments | None = None,
+    ) -> None:
         """Initialize the synchronous RabbitMQ event consumer.
 
         Args:
             config: RabbitMQ connection configuration.
+            instruments: Telemetry sink, context carrier and delivery listener
+                handed to every delivery; None records and notifies nothing.
         """
         super().__init__()
         self.connection_string = config.connection_string
@@ -155,6 +192,7 @@ class RabbitMQEventConsumer(
         self._subscriptions = EventSubscriptions(config.retry)
         self._adapters = {}
         self._propagator = None
+        self._instruments = instruments
         self._auth_challenge_action = config.auth_challenge_action
         self._auth_deny_action = config.auth_deny_action
         self._auth_error_action = config.auth_error_action
@@ -250,6 +288,14 @@ class RabbitMQEventConsumer(
             )
             self.channel.basic_nack(delivery_tag, requeue=True)
             return
+        except Exception:
+            # 판정 없이 끝난 전달(예: delivery listener 실패)도 확인하지 않고 되돌린다.
+            logger.exception(
+                f"Delivery for {queues.queue} ended without a verdict, requeueing "
+                "the message"
+            )
+            self.channel.basic_nack(delivery_tag, requeue=True)
+            return
         if isinstance(outcome, DeliveryCompleted):
             if drop:
                 self.channel.basic_nack(delivery_tag, requeue=False)
@@ -331,9 +377,7 @@ class RabbitMQEventConsumer(
                 unavailable, or the auth policy asked for a requeue.
         """
         if self._propagator is not None:
-            parent = self._propagator.extract(carrier)
-            ctx = parent.child() if parent is not None else TraceContext.new_root()
-            TraceContext.set(ctx)
+            RabbitMQTracing.enter(self._propagator.extract(carrier), self._instruments)
         token = set_current_rabbitmq_message_headers(carrier)
         auth = RabbitMQAuthSettlement()
         try:
@@ -347,7 +391,13 @@ class RabbitMQEventConsumer(
                 event = self._adapters[delivery.event_type].validate_json(body)
             except ValidationError as error:
                 return self._unprocessable(delivery, current, error), False
-            outcome = delivery.deliver(event, current, partial(self._invoke, auth))
+            outcome = delivery.deliver(
+                event,
+                current,
+                partial(self._invoke, auth),
+                instruments=self._instruments,
+                headers=carrier,
+            )
             return outcome, auth.drop
         finally:
             reset_current_rabbitmq_message_headers(token)
@@ -709,15 +759,22 @@ class AsyncRabbitMQEventConsumer(
     _subscriptions: AsyncEventSubscriptions
     _adapters: dict[type[AbstractEvent], TypeAdapter[AbstractEvent]]
     _propagator: ITracePropagator | None
+    _instruments: EventDeliveryInstruments | None
     _auth_challenge_action: RabbitMQAuthFailureAction
     _auth_deny_action: RabbitMQAuthFailureAction
     _auth_error_action: RabbitMQAuthFailureAction
 
-    def __init__(self, config: RabbitMQConnectionConfig) -> None:
+    def __init__(
+        self,
+        config: RabbitMQConnectionConfig,
+        instruments: EventDeliveryInstruments | None = None,
+    ) -> None:
         """Initialize the asynchronous RabbitMQ event consumer.
 
         Args:
             config: RabbitMQ connection configuration.
+            instruments: Telemetry sink, context carrier and delivery listener
+                handed to every delivery; None records and notifies nothing.
         """
         self.connection_string = config.connection_string
         self.exchange_name = config.exchange_name
@@ -725,6 +782,7 @@ class AsyncRabbitMQEventConsumer(
         self._subscriptions = AsyncEventSubscriptions(config.retry)
         self._adapters = {}
         self._propagator = None
+        self._instruments = instruments
         self._auth_challenge_action = config.auth_challenge_action
         self._auth_deny_action = config.auth_deny_action
         self._auth_error_action = config.auth_error_action
@@ -800,6 +858,14 @@ class AsyncRabbitMQEventConsumer(
                 )
                 await message.nack(requeue=True)
                 return
+            except Exception:
+                # 판정 없이 끝난 전달(예: delivery listener 실패)도 확인하지 않고 되돌린다.
+                logger.exception(
+                    f"Delivery for {queues.queue} ended without a verdict, "
+                    "requeueing the message"
+                )
+                await message.nack(requeue=True)
+                return
             if isinstance(outcome, DeliveryCompleted):
                 if drop:
                     await message.nack(requeue=False)
@@ -863,9 +929,7 @@ class AsyncRabbitMQEventConsumer(
                 unavailable, or the auth policy asked for a requeue.
         """
         if self._propagator is not None:
-            parent = self._propagator.extract(carrier)
-            ctx = parent.child() if parent is not None else TraceContext.new_root()
-            TraceContext.set(ctx)
+            RabbitMQTracing.enter(self._propagator.extract(carrier), self._instruments)
         token = set_current_rabbitmq_message_headers(carrier)
         auth = RabbitMQAuthSettlement()
         try:
@@ -880,7 +944,11 @@ class AsyncRabbitMQEventConsumer(
             except ValidationError as error:
                 return self._unprocessable(delivery, current, error), False
             outcome = await delivery.deliver(
-                event, current, partial(self._invoke, auth)
+                event,
+                current,
+                partial(self._invoke, auth),
+                instruments=self._instruments,
+                headers=carrier,
             )
             return outcome, auth.drop
         finally:
