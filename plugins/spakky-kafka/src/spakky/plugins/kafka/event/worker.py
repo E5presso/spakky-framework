@@ -36,6 +36,7 @@ from spakky.event.delivery import (
     DeliveryOutcome,
     DeliveryRetry,
     DeliveryState,
+    EventDeliveryInstruments,
     EventRouting,
     RegisteredEventHandler,
     SubscriptionDelivery,
@@ -74,6 +75,35 @@ from spakky.plugins.kafka.event.records import (
 logger = getLogger(__name__)
 
 
+class KafkaTracing:
+    """Sets the ambient trace one delivery attempt of a record runs in."""
+
+    @staticmethod
+    def enter(
+        parent: TraceContext | None, instruments: EventDeliveryInstruments | None
+    ) -> None:
+        """Activate the trace the record was published in.
+
+        With a telemetry sink the delivery records one span per handler as a
+        child of the ambient trace, so the publisher's context is activated as
+        it is and a record without trace headers starts a new trace there.
+        Without a sink no span is recorded, so the handlers run in a child of
+        the publisher's context, or in a new root.
+
+        Args:
+            parent: Trace context extracted from the record headers.
+            instruments: Instruments of the consumer; None has no sink.
+        """
+        if instruments is None or instruments.telemetry is None:
+            TraceContext.set(
+                parent.child() if parent is not None else TraceContext.new_root()
+            )
+        elif parent is not None:
+            TraceContext.set(parent)
+        else:
+            TraceContext.clear()
+
+
 class KafkaSubscriberWorker:
     """Reads, retries, dead-letters and redrives for one synchronous subscriber."""
 
@@ -96,6 +126,9 @@ class KafkaSubscriberWorker:
     propagator: ITracePropagator | None
     """Trace propagator; None when tracing is not installed."""
 
+    instruments: EventDeliveryInstruments | None
+    """Telemetry sink, context carrier and delivery listener of the consumer."""
+
     # Any: handlers of one subscriber are registered per concrete event type.
     _auth_boundary_handlers: set[EventHandlerCallback[Any]]
     _fences: dict[PartitionKey, PartitionFence]
@@ -106,6 +139,7 @@ class KafkaSubscriberWorker:
         config: KafkaConnectionConfig,
         subscriber: SubscriberName | None,
         auth_boundary_handlers: set[EventHandlerCallback[Any]],
+        instruments: EventDeliveryInstruments | None = None,
     ) -> None:
         self.config = config
         self.subscriber = subscriber
@@ -113,6 +147,7 @@ class KafkaSubscriberWorker:
         self.deliveries = {}
         self.adapters = {}
         self.propagator = None
+        self.instruments = instruments
         self._auth_boundary_handlers = auth_boundary_handlers
         self._fences = {}
         self._states = {}
@@ -402,9 +437,8 @@ class KafkaSubscriberWorker:
                 unavailable, which is not a verdict about this message.
         """
         if self.propagator is not None:
-            parent = self.propagator.extract(record.headers)
-            TraceContext.set(
-                parent.child() if parent is not None else TraceContext.new_root()
+            KafkaTracing.enter(
+                self.propagator.extract(record.headers), self.instruments
             )
         try:
             if record.value is None:
@@ -428,6 +462,8 @@ class KafkaSubscriberWorker:
                 lambda handler, delivered: self._invoke(
                     handler, delivered, record.headers
                 ),
+                instruments=self.instruments,
+                headers=record.headers,
             )
         finally:
             if self.propagator is not None:
@@ -685,6 +721,9 @@ class AsyncKafkaSubscriberWorker:
     propagator: ITracePropagator | None
     """Trace propagator; None when tracing is not installed."""
 
+    instruments: EventDeliveryInstruments | None
+    """Telemetry sink, context carrier and delivery listener of the consumer."""
+
     # Any: handlers of one subscriber are registered per concrete event type.
     _auth_boundary_handlers: set[AsyncEventHandlerCallback[Any]]
     _fences: dict[PartitionKey, PartitionFence]
@@ -695,6 +734,7 @@ class AsyncKafkaSubscriberWorker:
         config: KafkaConnectionConfig,
         subscriber: SubscriberName | None,
         auth_boundary_handlers: set[AsyncEventHandlerCallback[Any]],
+        instruments: EventDeliveryInstruments | None = None,
     ) -> None:
         self.config = config
         self.subscriber = subscriber
@@ -702,6 +742,7 @@ class AsyncKafkaSubscriberWorker:
         self.deliveries = {}
         self.adapters = {}
         self.propagator = None
+        self.instruments = instruments
         self._auth_boundary_handlers = auth_boundary_handlers
         self._fences = {}
         self._states = {}
@@ -997,9 +1038,8 @@ class AsyncKafkaSubscriberWorker:
                 unavailable, which is not a verdict about this message.
         """
         if self.propagator is not None:
-            parent = self.propagator.extract(record.headers)
-            TraceContext.set(
-                parent.child() if parent is not None else TraceContext.new_root()
+            KafkaTracing.enter(
+                self.propagator.extract(record.headers), self.instruments
             )
         try:
             if record.value is None:
@@ -1023,6 +1063,8 @@ class AsyncKafkaSubscriberWorker:
                 lambda handler, delivered: self._invoke(
                     handler, delivered, record.headers
                 ),
+                instruments=self.instruments,
+                headers=record.headers,
             )
         finally:
             if self.propagator is not None:
