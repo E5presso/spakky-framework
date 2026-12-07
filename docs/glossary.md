@@ -288,8 +288,9 @@ runner가 optional `ITaskStore`에서 `effective_conversation_id`로 persisted h
 
 ### AgentExecutionLimits
 
-`AgentExecutionSpec.limits`에 들어가는 bounded runner 계약입니다. 기본 model step은 8,
-실제 tool call은 32이며 token/cost/time budget은 opt-in입니다. Step limit은 다음 model request
+`AgentExecutionSpec.limits`에 들어가는 bounded runner 계약입니다. `max_steps`, `max_tool_calls`,
+`max_tokens`, `max_cost`, `timeout_seconds`의 기본값은 모두 `None`이며 step/tool-call/token/cost/time
+budget은 opt-in입니다. Step limit은 다음 model request
 전에, tool limit은 whole batch dispatch 전에, token limit은 provider total usage를 누적한
 뒤와 다음 request preflight에, cost limit은 operator pricing으로 terminal step cost를 누적한
 뒤와 다음 request preflight에, timeout은
@@ -468,7 +469,8 @@ tool arguments/result를 포함하지 않습니다. Sink failure는 `AgentTeleme
 protocol-neutral event union입니다. `MessageDeltaEvent`, `ReasoningDeltaEvent`,
 `ToolCallStartEvent`, `ToolCallArgsDeltaEvent`, `ToolCallEndEvent`, `ToolCallResultEvent`,
 `RunStartedEvent`, `RunPausedEvent`, `RunFinishedEvent`, `StepStartedEvent`,
-`StepFinishedEvent`, `StateSnapshotEvent`, `StateDeltaEvent`, `ArtifactEvent`가 포함됩니다.
+`StepFinishedEvent`, `StateSnapshotEvent`, `StateDeltaEvent`, `ArtifactEvent`, `CustomEvent`가
+포함됩니다.
 
 모든 event는 `AgentEventAttribution(agent_id, run_id, conversation_id, parent_run_id)`를
 통해 어떤 agent/run/conversation에서 나왔는지 보존합니다. AG-UI는 이를 `runId`와
@@ -827,7 +829,7 @@ class OrderPlacedEvent(AbstractIntegrationEvent):
 
 ### Consumer와 EventHandler
 
-- **Consumer** — 핸들러를 **등록**하는 인터페이스 (`register(event_type, callback)`)
+- **Consumer** — 핸들러를 **등록**하는 인터페이스 (`register(event, handler)`)
 - **EventHandler** — 이벤트를 **처리**하는 클래스 스테레오타입 (`@EventHandler` + `@on_event`)
 
 `spakky-mediator` 플러그인의 `EventHandlerRegistrationPostProcessor`가 `@EventHandler` Pod를 스캔하여 `AbstractDomainEvent`를 받는 `@on_event` 메서드를 in-process Consumer에 자동 등록합니다. `AbstractIntegrationEvent`는 broker transport consumer 경로에서 처리합니다.
@@ -1216,7 +1218,7 @@ gRPC 메서드 유형을 나타내는 열거형:
 
 ### ProtoField
 
-Pydantic `BaseModel` 필드에 protobuf 필드 번호를 명시적으로 지정할 때 사용하는 **선택적** 어노테이션입니다. `ProtoField`를 생략하면 `DescriptorBuilder`가 필드 이름의 SHA-256 해시에서 번호를 자동 부여합니다. 이름 기반이므로 필드 순서를 바꿔도 기존 번호는 변하지 않고, 필드를 추가해도 기존 번호가 보존됩니다(새 이름의 salt-0 해시가 기존 번호와 충돌하는 약 5.4억분의 1 확률의 경우만 예외). 예약 구간 19000–19999는 자동으로 건너뜁니다. 기존 `.proto` 계약과 번호를 맞추거나 특정 필드 번호를 무조건 고정해야 할 때 `ProtoField(number=N)`으로 번호를 직접 지정합니다.
+Pydantic `BaseModel` 필드에 protobuf 필드 번호를 명시적으로 지정할 때 사용하는 **선택적** 어노테이션입니다. `ProtoField`를 생략하면 `build_message_descriptor()`가 `assign_field_numbers()`로 필드 이름의 SHA-256 해시에서 번호를 자동 부여합니다. 이름 기반이므로 필드 순서를 바꿔도 기존 번호는 변하지 않고, 필드를 추가해도 기존 번호가 보존됩니다(새 이름의 salt-0 해시가 기존 번호와 충돌하는 약 5.4억분의 1 확률의 경우만 예외). 예약 구간 19000–19999는 자동으로 건너뜁니다. 기존 `.proto` 계약과 번호를 맞추거나 특정 필드 번호를 무조건 고정해야 할 때 `ProtoField(number=N)`으로 번호를 직접 지정합니다.
 
 ```python
 from typing import Annotated
@@ -1236,11 +1238,11 @@ class GetUserRequestPinned(BaseModel):
 
 ### DescriptorRegistry
 
-protobuf descriptor를 캐싱하고 관리하는 레지스트리. `DescriptorBuilder`가 Python 타입에서 descriptor를 자동 생성합니다. `spakky-grpc` 플러그인이 기본 Pod로 등록하므로 사용자는 listener 주소 같은 애플리케이션 설정만 제공합니다. 등록된 서비스의 전체 이름 목록(`service_names`)은 서버 리플렉션이 광고할 대상이 됩니다.
+protobuf descriptor를 캐싱하고 관리하는 레지스트리. `spakky.plugins.grpc.schema.descriptor_builder`의 `build_file_descriptor()`가 컨트롤러 클래스에서 descriptor를 자동 생성합니다. `spakky-grpc` 플러그인이 기본 Pod로 등록하므로 사용자는 listener 주소 같은 애플리케이션 설정만 제공합니다. 등록된 서비스의 전체 이름 목록(`service_names`)은 서버 리플렉션이 광고할 대상이 됩니다.
 
 ### GrpcServerSpec
 
-`grpc.aio.Server`를 만들기 전까지 필요한 구성(핸들러, 인터셉터, bind 대상, 채널 옵션, 표준 서비스 등록 콜백)을 누적하는 명세. `grpc.aio.server()`가 호출 시점의 이벤트 루프에 묶이기 때문에, 실제 서버 생성은 서버를 구동할 루프에서 `build()`로 미뤄집니다. bind 대상은 주소와 TLS 자격증명을 함께 담으므로 평문 포트와 TLS 포트를 같은 목록에서 표현합니다.
+`grpc.aio.Server`를 만들기 전까지 필요한 구성(핸들러, 인터셉터, bind 대상, 채널 옵션, 표준 서비스 등록 콜백)을 누적하는 명세. `grpc.aio.server()`가 호출 시점의 이벤트 루프에 묶이기 때문에, 실제 서버 생성은 서버를 구동할 루프에서 `build_async()`로 미뤄집니다. bind 대상은 주소와 TLS 자격증명을 함께 담으므로 평문 포트와 TLS 포트를 같은 목록에서 표현합니다.
 
 ### GrpcClient
 

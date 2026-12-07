@@ -39,6 +39,8 @@ flowchart TD
   AbstractSpakkyFrameworkError --> AbstractSpakkyGrpcError
   AbstractSpakkyFrameworkError --> AbstractSpakkyLoggingError
   AbstractSpakkyFrameworkError --> AbstractSpakkyOidcError
+  AbstractSpakkyFrameworkError --> AbstractSpakkyOAuthError
+  AbstractSpakkyFrameworkError --> AbstractSpakkyRabbitMQError
   AbstractSpakkyFrameworkError --> AbstractOpenFgaError
   AbstractSpakkyFrameworkError --> CryptographyErrors[spakky-cryptography concrete errors]
   AbstractSpakkyFrameworkError --> CommonErrors[common concrete errors]
@@ -55,6 +57,12 @@ flowchart TD
   AbstractSpakkyPersistencyError --> TransactionAlreadyFinishedError
   AbstractSpakkyPersistencyError --> TransactionNotActiveError
   AbstractSpakkyPersistencyError --> AggregateBufferNotOpenError
+  AbstractSpakkyPersistencyError --> TransactionSynchronizationNotOpenError
+
+  AbstractSpakkyEventError --> EventDeferredError
+  AbstractSpakkyEventError --> AbstractNonRetryableEventError
+  AbstractNonRetryableEventError --> EventHandlerNotRegisteredError
+  EventDeferredError --> DuplicateProcessedEventError
 
   AbstractSpakkySagaError --> UnsupportedFaultEventTypeError
   AbstractSpakkySagaError --> FaultDispatcherUnavailableError
@@ -64,13 +72,17 @@ flowchart TD
   AbstractAgUiError --> AgUiPendingApprovalError
   AbstractAgUiError --> AgUiRunResolutionError
   AbstractAgUiError --> AgUiEndpointConflictError
+  AbstractAgUiError --> AgUiReservedCustomEventNameError
 
   AbstractSpakkyA2AError --> A2AAgentServerNotRegisteredError
   AbstractSpakkyA2AError --> A2AAgentCardDerivationError
   AbstractSpakkyA2AError --> A2AEndpointConflictError
   AbstractSpakkyA2AError --> A2ARunResolutionError
   AbstractSpakkyA2AError --> UnsupportedAgentEventError
+  AbstractSpakkyA2AError --> UnsupportedFinalOutputError
   AbstractSpakkyA2AError --> InvalidApprovalDecisionError
+  AbstractSpakkyA2AError --> UnsupportedA2AGrpcResultError
+  AbstractSpakkyA2AError --> UnsupportedA2AGrpcEventError
 
   AbstractMcpError --> McpServerConfigurationError
   AbstractMcpError --> McpTransportError
@@ -88,8 +100,12 @@ flowchart TD
   AbstractSpakkyAgentError --> AgentMemoryError
   AbstractSpakkyAgentError --> AgentPricingError
   AbstractSpakkyAgentError --> AgentTelemetryError
+  AbstractSpakkyAgentError --> AgentEvidenceOriginQueryUnsupportedError
+  AbstractSpakkyAgentError --> AgentSignalInboxConflictError
+  AbstractSpakkyAgentError --> AgentCustomEventChannelUnavailableError
   AgentBootstrapError --> AgentPersistenceConfigurationError
   AgentBootstrapError --> AgentModelConfigurationError
+  AgentBootstrapError --> AgentSignalMailboxConfigurationError
 
   AbstractSpakkyAuthError --> AuthContextError
   AbstractSpakkyAuthError --> CredentialCarrierError
@@ -101,6 +117,7 @@ flowchart TD
   AuthorizationError --> ConflictingAuthMetadataError
   AuthorizationError --> AuthRequirementDeniedError
   AuthorizationError --> AuthRequirementProviderUnavailableError
+  AuthRequirementProviderUnavailableError --> RabbitMQAuthRequeueError
   AuthorizationError --> InvalidAuthDynamicRefKindError
   AuthRequirementDeniedError --> AuthDynamicRefUnresolvedError
   AuthContextSnapshotError --> MissingAuthContextSnapshotError
@@ -119,6 +136,10 @@ flowchart TD
   AbstractSpakkySqlAlchemyError --> AbstractSpakkySqlAlchemyORMError
   AbstractSpakkySqlAlchemyError --> AbstractSpakkySqlAlchemyPersistencyError
   AbstractSpakkySqlAlchemyPersistencyError --> AgentPersistenceRowNotFoundError
+  AbstractSpakkySqlAlchemyPersistencyError --> AgentSignalTransactionMissingError
+  AbstractSpakkySqlAlchemyPersistencyError --> AgentConversationAppendConflictError
+  AbstractSpakkyRabbitMQError --> SubscriberExchangeRequiredError
+  AbstractSpakkyRabbitMQError --> SubscriberRetryModeUnsupportedError
   AbstractSpakkyGrpcError --> AbstractGrpcStatusError
   AbstractSpakkyGrpcError --> NoControllerFoundError
   AbstractSpakkyActuatorError --> CannotEvaluateAsyncExtensionSynchronouslyError
@@ -128,6 +149,7 @@ flowchart TD
   AbstractSpakkyOidcError --> OidcTokenValidationError
   AbstractOpenFgaError --> OpenFgaProviderUnavailableError
   AbstractOpenFgaError --> OpenFgaReferenceMappingError
+  AbstractAgentModelError --> AgentModelStepRestartError
   AbstractAgentModelError --> AbstractLlmError
   AbstractLlmError --> LlmConfigurationError
   AbstractLlmError --> LlmModelSelectionError
@@ -369,16 +391,31 @@ from spakky.auth.startup import (
 
 ```python
 from spakky.event.error import (
+    AbstractNonRetryableEventError,
     AbstractSpakkyEventError,
     AuthSnapshotPropagationContextUnavailableError,
     AuthSnapshotPropagationSignerUnavailableError,
     DomainEventDispatcherUnavailableError,
+    EventDeferredError,
+    EventDeliveryContextUnavailableError,
     EventDeliveryRejectedError,
+    EventHandlerNotRegisteredError,
     EventHandlerProviderUnavailableError,
     EventTransportNotRunningError,
     IntegrationEventTransportUnavailableError,
+    InvalidDeliveryHeaderError,
+    InvalidEventDeferralError,
     InvalidMessageError,
+    SubscriptionNotFoundError,
     UnknownEventTypeError,
+)
+from spakky.event.idempotency import ProcessedEventStoreUnavailableError
+from spakky.event.memory.post_processor import InMemoryProtectedHandlerUnsupportedError
+from spakky.event.subscription import (
+    ConflictingSubscriberRetryPolicyError,
+    DuplicateEventHandlerNameError,
+    InvalidSubscriberNameError,
+    MixedSubscriptionModeError,
 )
 ```
 
@@ -393,6 +430,19 @@ from spakky.event.error import (
 | `EventTransportNotRunningError` | Transport가 애플리케이션 lifecycle 밖에서 사용됨. 레코드 전달 실패가 아니므로 Outbox retry 예산을 소모하지 않음 |
 | `InvalidMessageError` | 잘못된 메시지 형식 |
 | `UnknownEventTypeError` | Domain/Integration Event가 아닌 타입 발행 |
+| `EventDeferredError` | 실패 횟수를 세지 않고 ack도 하지 않은 채 전달을 미룸. `retry_after`(초, 기본 `1.0`)를 가짐 |
+| `InvalidEventDeferralError` | `EventDeferredError`의 `retry_after`가 유한한 양수가 아님 |
+| `AbstractNonRetryableEventError` | 다시 전달해도 해결되지 않는 handler 실패의 기반 클래스. consumer가 남은 재시도를 건너뛰고 메시지를 subscriber의 dead-letter로 보냄 |
+| `EventHandlerNotRegisteredError` | 재시도·redrive 메시지가 가리키는 handler가 subscription에 더 이상 없음. `AbstractNonRetryableEventError` 하위 |
+| `InvalidDeliveryHeaderError` | 전달 또는 dead-letter 헤더를 해석할 수 없음 |
+| `EventDeliveryContextUnavailableError` | consumer가 호출한 handler 밖에서 전달 메타데이터를 읽음 |
+| `SubscriptionNotFoundError` | subscriber와 이벤트 타입에 등록된 handler가 없음. `subscriber`와 `event_type`을 가짐 |
+| `ProcessedEventStoreUnavailableError` | 멱등 handler가 processed-event store provider 없이 실행됨 |
+| `InMemoryProtectedHandlerUnsupportedError` | auth로 보호된 handler를 in-memory broker에 등록함. in-memory broker는 전파된 auth snapshot을 검증하지 않음 |
+| `InvalidSubscriberNameError` | subscriber 이름이 `[A-Za-z0-9][A-Za-z0-9_-]{0,62}` 형식이 아니거나 `dlq`, `dlt`, `retry`, `redrive` 중 하나임 |
+| `DuplicateEventHandlerNameError` | 한 subscription의 두 handler가 같은 handler 이름을 씀 |
+| `MixedSubscriptionModeError` | 한 subscriber의 한 이벤트에 sync handler와 async handler가 섞임 |
+| `ConflictingSubscriberRetryPolicyError` | 한 subscriber의 handler 클래스들이 서로 다른 retry 정책을 선언함 |
 
 ---
 
@@ -407,6 +457,7 @@ from spakky.data.persistency.error import (
     TransactionAlreadyFinishedError,
     TransactionNotActiveError,
     TransactionRollbackOnlyError,
+    TransactionSynchronizationNotOpenError,
 )
 from spakky.data.persistency.repository import (
     EntityAlreadyExistsError,
@@ -426,6 +477,7 @@ from spakky.data.external.error import AbstractSpakkyExternalError
 | `TransactionAlreadyFinishedError` | 이미 commit·rollback된 transaction의 session·aggregate buffer를 쓰려 하거나, 합쳐진 scope(주로 바깥보다 오래 사는 자식 task·thread)가 끝나기 전에 그 transaction이 먼저 끝남 | `AbstractSpakkyPersistencyError` |
 | `TransactionNotActiveError`     | 열린 scope 없이 transaction scope를 닫으려 함 | `AbstractSpakkyPersistencyError` |
 | `AggregateBufferNotOpenError`   | 열지 않은 `AggregateCollector` buffer를 닫으려 함 | `AbstractSpakkyPersistencyError` |
+| `TransactionSynchronizationNotOpenError` | 열린 transaction 없이 commit 후 작업(transaction synchronization)을 사용함 | `AbstractSpakkyPersistencyError` |
 | `AbstractSpakkyExternalError`   | 외부 서비스 에러 기반 클래스   | `AbstractSpakkyFrameworkError` |
 
 ---
@@ -527,9 +579,16 @@ from spakky.agent.error import (
     AgentOutputGuardError,
     AgentRetrievalError,
     AgentMemoryError,
+    AgentEvidenceOriginQueryUnsupportedError,
+    AgentSignalMailboxConfigurationError,
+    AgentSignalInboxConflictError,
+    AgentCustomEventChannelUnavailableError,
 )
 from spakky.agent.cost import AgentPricingError
-from spakky.agent.interfaces.model import AbstractAgentModelError
+from spakky.agent.interfaces.model import (
+    AbstractAgentModelError,
+    AgentModelStepRestartError,
+)
 from spakky.agent.telemetry import AgentTelemetryError
 ```
 
@@ -548,6 +607,11 @@ from spakky.agent.telemetry import AgentTelemetryError
 | `AgentMemoryError`                      | memory runtime query/filter/store result/scope가 유효하지 않음 | `AbstractSpakkyAgentError` |
 | `AgentPricingError`                     | price/cost/usage를 exact `Decimal` cost로 계산할 수 없음 | `AbstractSpakkyAgentError` |
 | `AgentTelemetryError`                   | injected telemetry sink가 completed span을 기록하지 못함 | `AbstractSpakkyAgentError` |
+| `AgentEvidenceOriginQueryUnsupportedError` | evidence store에 context origin reference 색인이 없어 조회할 수 없음 | `AbstractSpakkyAgentError` |
+| `AgentSignalMailboxConfigurationError`  | run이 live input을 기다려야 하는데 signal mailbox가 없음 | `AgentBootstrapError`      |
+| `AgentSignalInboxConflictError`         | 한 runner가 같은 agent state에 live inbox를 두 개 엶 | `AbstractSpakkyAgentError` |
+| `AgentCustomEventChannelUnavailableError` | merged stream이 듣고 있지 않은 곳에서 custom event를 emit함 | `AbstractSpakkyAgentError` |
+| `AgentModelStepRestartError`            | model adapter가 진행 중인 model step의 출력을 버리고 같은 요청을 다시 보내게 함 | `AbstractAgentModelError`  |
 
 `AgentToolBindingError`는 tool callable 실행 전에 발생하므로, schema에 없는 인자·필수 인자 누락·positional/keyword 중복 같은 잘못된 model payload가 side effect를 만들기 전에 차단됩니다.
 
@@ -654,6 +718,11 @@ from spakky.plugins.fastapi.error import (
     Conflict,
     InternalServerError,
 )
+from spakky.plugins.fastapi.routes.sse import (
+    SseEndpointNotGeneratorError,
+    SseStreamNotAsyncIterableError,
+)
+from spakky.plugins.fastapi.shutdown import ShutdownGuardOutsideTaskError
 ```
 
 | 에러                  | HTTP 상태 | 설명           |
@@ -664,6 +733,9 @@ from spakky.plugins.fastapi.error import (
 | `NotFound`            | 404       | 리소스 없음    |
 | `Conflict`            | 409       | 리소스 충돌    |
 | `InternalServerError` | 500       | 내부 서버 에러 |
+| `SseEndpointNotGeneratorError` | —  | `@sse`를 generator도 coroutine도 아닌 메서드에 붙임 |
+| `SseStreamNotAsyncIterableError` | 500 | coroutine `@sse` 메서드가 async iterator를 반환하지 않음 |
+| `ShutdownGuardOutsideTaskError` | — | shutdown guard가 감싼 stream을 asyncio task 밖에서 순회함 |
 
 **JSON 응답 변환:**
 
@@ -696,7 +768,12 @@ SQLAlchemy 통합 관련 에러입니다.
 from spakky.plugins.sqlalchemy.error import AbstractSpakkySqlAlchemyError
 from spakky.plugins.sqlalchemy.orm.error import AbstractSpakkySqlAlchemyORMError
 from spakky.plugins.sqlalchemy.persistency.error import AbstractSpakkySqlAlchemyPersistencyError
-from spakky.plugins.sqlalchemy.agent.error import AgentPersistenceRowNotFoundError
+from spakky.plugins.sqlalchemy.agent.error import (
+    AgentConversationAppendConflictError,
+    AgentPersistenceRowNotFoundError,
+    AgentSignalTransactionMissingError,
+)
+from spakky.plugins.sqlalchemy.event.store import DuplicateProcessedEventError
 ```
 
 | 에러                                      | 설명                             | 상속                           |
@@ -711,6 +788,9 @@ from spakky.plugins.sqlalchemy.agent.error import AgentPersistenceRowNotFoundErr
 | `SessionNotInitializedError`              | 세션 미초기화 상태에서 접근      | `AbstractSpakkySqlAlchemyPersistencyError` |
 | `SessionNotBoundError`                    | 이 context에 session이 없는 transaction에 합치려 함 | `AbstractSpakkySqlAlchemyPersistencyError` |
 | `AgentPersistenceRowNotFoundError`        | agent persistence row를 찾을 수 없음 | `AbstractSpakkySqlAlchemyPersistencyError` |
+| `AgentSignalTransactionMissingError`      | staged agent signal을 함께 commit할 열린 transaction이 없음 | `AbstractSpakkySqlAlchemyPersistencyError` |
+| `AgentConversationAppendConflictError`    | 다른 writer가 같은 conversation에 먼저 append함 | `AbstractSpakkySqlAlchemyPersistencyError` |
+| `DuplicateProcessedEventError`            | 같은 이벤트를 다른 전달이 동시에 기록함. 실패가 아니라 전달을 미루는 에러이며 `key`를 가짐 | `EventDeferredError` (`spakky-event`) |
 
 ### spakky-celery
 
@@ -721,6 +801,7 @@ from spakky.plugins.celery.error import (
     AbstractSpakkyCeleryError,
     InvalidTimezoneError,
     InvalidScheduleRouteError,
+    AuthSnapshotPropagationSignerUnavailableError,
 )
 ```
 
@@ -729,6 +810,7 @@ from spakky.plugins.celery.error import (
 | `AbstractSpakkyCeleryError`   | Celery 에러 기반 클래스                        |
 | `InvalidTimezoneError`        | 유효하지 않은 IANA timezone 문자열             |
 | `InvalidScheduleRouteError`   | ScheduleRoute에 유효한 스케줄 명세가 없음      |
+| `AuthSnapshotPropagationSignerUnavailableError` | 서명된 task snapshot 전파에 signer provider가 없음. `spakky.event.error`의 같은 이름 클래스와 다른 클래스 |
 
 ### spakky-cryptography
 
@@ -895,6 +977,26 @@ from spakky.plugins.redis.error import (
 | `RedisCacheOperationError`     | Redis 명령 실행 또는 응답 변환 실패  |
 | `RedisCacheSerializationError` | cache 값 직렬화 또는 역직렬화 실패   |
 | `RedisCacheLockTimeoutError`   | cache population lock 획득 타임아웃 |
+
+### spakky-rabbitmq
+
+RabbitMQ 통합 관련 에러입니다.
+
+```python
+from spakky.plugins.rabbitmq.error import (
+    AbstractSpakkyRabbitMQError,
+    RabbitMQAuthRequeueError,
+    SubscriberExchangeRequiredError,
+    SubscriberRetryModeUnsupportedError,
+)
+```
+
+| 에러 | 설명 | 상속 |
+| ---- | ---- | ---- |
+| `AbstractSpakkyRabbitMQError` | RabbitMQ 플러그인 에러 기반 클래스 | `AbstractSpakkyFrameworkError` |
+| `SubscriberExchangeRequiredError` | `exchange_name` 설정 없이 이름 있는 subscriber를 씀 (기동 시 발생). `subscriber`와 `event_type`을 가짐 | `AbstractSpakkyRabbitMQError` |
+| `SubscriberRetryModeUnsupportedError` | subscriber의 retry mode가 consumer의 `retry.mode`와 다름 (기동 시 발생). `subscriber`를 가짐 | `AbstractSpakkyRabbitMQError` |
+| `RabbitMQAuthRequeueError` | auth 실패 정책 `nack_requeue`가 메시지를 ack하지 않고 남김 | `AuthRequirementProviderUnavailableError` (`spakky-auth`) |
 
 ### spakky-saga
 
@@ -1107,6 +1209,7 @@ from spakky.plugins.agui.error import (
     AgUiApprovalDecodeError,
     AgUiEndpointConflictError,
     AgUiPendingApprovalError,
+    AgUiReservedCustomEventNameError,
     AgUiRunResolutionError,
 )
 ```
@@ -1117,6 +1220,7 @@ from spakky.plugins.agui.error import (
 | `AgUiApprovalDecodeError` | resume input의 approval decision payload가 없거나 유효하지 않음 | `AbstractAgUiError` |
 | `AgUiEndpointConflictError` | 여러 AG-UI agent가 같은 transport path를 claim함 | `AbstractAgUiError` |
 | `AgUiPendingApprovalError` | approval pause metadata가 불완전하거나, `approval_id=None`인 auth/user-input pause를 현재 deferred approval로 투영할 수 없음 | `AbstractAgUiError` |
+| `AgUiReservedCustomEventNameError` | application custom event가 adapter가 예약한 이름 `artifact`를 씀. `name`을 가짐 | `AbstractAgUiError` |
 | `AgUiRunResolutionError` | AG-UI run/modelRef/text/media source/MIME/base64/budget를 core input으로 안전하게 해석할 수 없음 | `AbstractAgUiError` |
 
 ### spakky-a2a
@@ -1281,16 +1385,19 @@ class OrderNotFoundError(NotFound):
 ### 2. 상세 메시지 제공
 
 ```python
-class CircularDependencyGraphDetectedError(AbstractSpakkyPodError):
+class CircularDependencyGraphDetectedError(AbstractSpakkyPodError, IRepresentable):
     message = "Circular dependency graph detected"
+    dependency_chain: list[type]
+    dependency_diagnostic: PodDependencyResolutionDiagnostic | None
 
-    def __init__(self, dependency_chain: list[type]) -> None:
-        super().__init__()
+    def __init__(
+        self,
+        dependency_chain: list[type],
+        dependency_diagnostic: PodDependencyResolutionDiagnostic | None = None,
+    ) -> None:
         self.dependency_chain = dependency_chain
-
-    @property
-    def dependency_path(self) -> str:
-        return " -> ".join(t.__name__ for t in self.dependency_chain)
+        self.dependency_diagnostic = dependency_diagnostic
+        ...  # message 뒤에 의존 경로를 여러 줄로 이어 super().__init__()에 넘깁니다
 ```
 
 ### 3. 에러 체이닝
