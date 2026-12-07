@@ -82,6 +82,8 @@ jobs:
     needs: detect
     if: needs.detect.outputs.extensions == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     defaults:
       run:
         working-directory: extensions/spakky-analyzer
@@ -105,6 +107,8 @@ jobs:
     needs: detect
     if: needs.detect.outputs.extensions == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     defaults:
       run:
         working-directory: extensions/vscode
