@@ -74,6 +74,26 @@ user_c = User.create(name="Peter", email="peter@example.com")
 assert user_a != user_c
 ```
 
+### version과 persisted_version
+
+엔티티는 `uid` 외에 `version`(UUID v7), `created_at`, `updated_at` 필드를 가집니다. 생성 후 비즈니스 필드를 바꾸면
+`validate()`를 다시 실행하고 `version`과 `updated_at`을 새로 만듭니다. `validate()`가 예외를 내면 값은 바뀌기 전으로 돌아갑니다.
+선언하지 않은 속성을 대입하면 `CannotMonkeyPatchEntityError`가 납니다.
+
+`persisted_version`은 저장소에 있다고 알고 있는 version입니다. 생성자에 넘긴 `version`이 그대로 `persisted_version`이 되고,
+저장소 구현이 쓰기에 성공한 뒤 `mark_persisted()`를 호출하면 현재 `version`으로 옮겨집니다. 낙관적 lock 비교는
+[spakky-sqlalchemy](sqlalchemy.md#lock) 같은 저장소 구현이 이 값으로 수행합니다.
+
+```python
+user = User(uid=uid, version=stored_version, name="John", email="john@example.com")
+user.name = "Jane"
+
+user.version            # 새 UUID
+user.persisted_version  # stored_version
+user.mark_persisted()   # 저장소가 쓰기 성공 후 호출
+user.persisted_version  # user.version과 같음
+```
+
 ---
 
 ## Aggregate Root
@@ -81,6 +101,7 @@ assert user_a != user_c
 Entity를 확장하여 **도메인 이벤트 발행** 기능을 갖춘 루트 엔티티입니다.
 
 ```python
+from typing import Self
 from uuid import UUID, uuid4
 
 from spakky.core.common.mutability import mutable, immutable
@@ -168,6 +189,22 @@ class OrderConfirmed(AbstractIntegrationEvent):
     total_amount: int
 ```
 
+모든 이벤트는 `event_id`(UUID)와 `timestamp`(UTC) 필드를 기본으로 가지며, `event_name`은 클래스 이름을 돌려줍니다.
+
+`AbstractIntegrationEvent`에는 `partition_key` 프로퍼티가 있습니다. 기본값은 `None`이고, 이때 브로커는 이벤트를
+라운드로빈으로 분산합니다. 같은 Aggregate의 이벤트를 한 파티션에 모아 발행 순서를 유지하려면 Aggregate ID처럼
+변하지 않는 값을 돌려주도록 재정의합니다.
+
+```python
+@immutable
+class OrderShipped(AbstractIntegrationEvent):
+    order_id: str
+
+    @property
+    def partition_key(self) -> str | None:
+        return self.order_id
+```
+
 ---
 
 ## CQRS 패턴
@@ -176,6 +213,7 @@ Command(명령)와 Query(조회)를 분리합니다.
 
 ```python
 from spakky.core.stereotype.usecase import UseCase
+from spakky.data.persistency.repository import IGenericRepository
 from spakky.domain.application.command import AbstractCommand, ICommandUseCase
 from spakky.domain.application.query import AbstractQuery, IQueryUseCase
 
@@ -200,6 +238,23 @@ class GetOrderQuery(AbstractQuery):
 
 @UseCase()
 class GetOrderUseCase(IQueryUseCase[GetOrderQuery, Order]):
+    def __init__(self, repo: IGenericRepository[Order, UUID]) -> None:
+        self._repo = repo
+
     def run(self, query: GetOrderQuery) -> Order:
-        return self._repo.find_by_id(query.order_id)
+        return self._repo.get(query.order_id)
+```
+
+비동기 UseCase는 같은 모듈의 `IAsyncCommandUseCase`, `IAsyncQueryUseCase`를 상속하고 `async def run`으로 구현합니다.
+
+```python
+from spakky.domain.application.command import IAsyncCommandUseCase
+
+@UseCase()
+class CreateOrderAsyncUseCase(IAsyncCommandUseCase[CreateOrderCommand, Order]):
+    async def run(self, command: CreateOrderCommand) -> Order:
+        return Order.create(
+            customer_name=command.customer_name,
+            total_amount=command.total_amount,
+        )
 ```
