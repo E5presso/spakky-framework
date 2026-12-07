@@ -189,7 +189,7 @@ class AsyncUserService:
 
 `spakky-tracing`은 필수 의존성으로 자동 설치됩니다. `ITracePropagator`가 컨테이너에 등록되어 있으면 이벤트 발행/소비 시 `TraceContext`가 자동으로 전파됩니다.
 
-- **발행 측**: `IEventTransport.send()` 시 현재 `TraceContext`를 메시지 헤더에 주입합니다
+- **발행 측**: `DirectEventBus`(Outbox를 쓰면 `OutboxEventBus`)가 현재 `TraceContext`를 헤더에 주입하고, `IEventTransport.send()`가 그 헤더를 메시지 헤더로 보냅니다
 - **소비 측**: 수신 메시지에서 `TraceContext`를 추출하여 자식 스팬을 생성합니다
 - 헤더가 없으면 새로운 루트 트레이스를 시작합니다
 - `IEventTelemetry` 구현체(예: `spakky-opentelemetry`)가 컨테이너에 있으면 핸들러 호출마다 처리 스팬을 남깁니다. 이때 처리 스팬의 부모는 발행 스팬입니다
@@ -235,8 +235,8 @@ class AsyncUserService:
 |-----------|-------------|
 | `RabbitMQEventTransport` | 동기 event transport(`IEventTransport`) |
 | `AsyncRabbitMQEventTransport` | 비동기 event transport(`IAsyncEventTransport`) |
-| `RabbitMQEventConsumer` | 동기 event consumer(background service, `IEventRedriver`) |
-| `AsyncRabbitMQEventConsumer` | 비동기 event consumer(background service, `IAsyncEventRedriver`) |
+| `RabbitMQEventConsumer` | 동기 event consumer(`IIntegrationEventConsumer`, `IEventRedriver`, background service) |
+| `AsyncRabbitMQEventConsumer` | 비동기 event consumer(`IAsyncIntegrationEventConsumer`, `IAsyncEventRedriver`, background service) |
 | `RabbitMQSubscriptionQueues` | 구독자의 소비·대기·dead-letter 큐 이름 계산 |
 | `RabbitMQConnectionConfig` | 환경변수 기반 설정 |
 | `RabbitMQAuthBoundary` | signed `AuthContextSnapshot` 검증 및 `AuthContext` seed helper |
@@ -254,7 +254,7 @@ class AsyncUserService:
 - 핸들러 예외가 Consumer 밖으로 전파되지 않습니다. `retry` 설정에 따라 재시도하고, 소진되면 `<소비 큐>.dlq`로 옮긴 뒤 ack합니다.
 - 기본 모드(`blocking`)에서 큐마다 prefetch 1을 설정합니다. 비동기 Consumer가 한 큐의 메시지를 동시에 처리하던 이전 동작이 필요하면 `retry.mode=delayed`를 쓰세요.
 - `exchange_name`이 있으면 Consumer도 exchange를 선언하고 자신의 큐를 바인딩합니다.
-- `register()`가 `subscriber`, `handler_name` 키워드 인자를 받습니다. Consumer의 `handlers`, `type_lookup`, `type_adapters` 속성은 없어졌습니다.
+- `register()`가 `subscriber`, `handler_name`, `retry` 키워드 인자를 받습니다. Consumer의 `handlers`, `type_lookup`, `type_adapters` 속성은 없어졌습니다.
 - aspect가 적용되어 AOP proxy가 된 `@EventHandler`의 핸들러도 등록됩니다.
 
 상세 동작은 저장소의 `docs/guides/rabbitmq.md`(RabbitMQ 통합 가이드)를 참고하세요.

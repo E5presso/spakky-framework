@@ -342,6 +342,22 @@ Payload 직렬화, event name routing, trace header 추출 동작은 snapshot �
 
 ---
 
+## 로컬 Mediator와 함께 쓰기
+
+`spakky-rabbitmq`는 Integration Event handler만 `RabbitMQEventConsumer` / `AsyncRabbitMQEventConsumer`에 등록합니다. Domain Event handler도 쓰려면 `spakky-mediator`를 따로 설치하고 로드합니다([이벤트 9.0 마이그레이션](events-migration.md)).
+
+---
+
+## 에러
+
+| 에러 | 발생 조건 |
+|------|----------|
+| `InvalidMessageError` (`spakky.event.error`) | 브로커가 준 메시지에 `consumer_tag`나 `delivery_tag`가 없을 때 |
+| `SubscriberExchangeRequiredError` (`spakky.plugins.rabbitmq.error`) | `exchange_name` 없이 이름 있는 구독자를 등록할 때 |
+| `SubscriberRetryModeUnsupportedError` (`spakky.plugins.rabbitmq.error`) | 구독자의 `mode`가 설정의 `retry.mode`와 다를 때 |
+
+---
+
 ## 이전 버전에서 달라진 점
 
 - **`malformed_payload_action` 제거**: 역직렬화할 수 없는 payload는 항상 dead-letter 큐로 갑니다.
@@ -349,5 +365,5 @@ Payload 직렬화, event name routing, trace header 추출 동작은 snapshot �
 - **핸들러 격리**: 같은 이벤트의 핸들러 하나가 실패하거나 인증에서 거부(`ack` 정책)되어도 나머지 핸들러는 실행됩니다.
 - **기본 prefetch**: 기본 모드(`blocking`)에서 큐마다 prefetch 1을 설정합니다. 이전의 비동기 Consumer는 prefetch 제한 없이 한 큐의 메시지를 동시에 처리했습니다. 이전과 같은 동시 처리가 필요하면 `SPAKKY_RABBITMQ__RETRY__MODE=delayed`를 쓰세요.
 - **Consumer의 exchange 선언·바인딩**: `exchange_name`이 있으면 Consumer도 exchange를 선언하고 자신의 큐를 바인딩합니다. 이전에는 Transport만 했습니다.
-- **`register()` 시그니처**: `register(event, handler, *, subscriber=None, handler_name=None)`. Consumer의 `handlers`, `type_lookup`, `type_adapters` 속성은 없어졌습니다.
+- **`register()` 시그니처**: `register(event, handler, *, subscriber=None, handler_name=None, retry=None)`. Consumer의 `handlers`, `type_lookup`, `type_adapters` 속성은 없어졌습니다.
 - **aspect가 적용된 핸들러 등록**: `@Transactional()`처럼 aspect가 적용되어 AOP proxy가 된 `@EventHandler`의 핸들러도 등록됩니다. 이전에는 등록에서 빠졌습니다.
