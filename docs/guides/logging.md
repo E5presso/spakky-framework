@@ -50,7 +50,10 @@ export SPAKKY_LOGGING__MAX_RESULT_LENGTH=200
 | `mask_keys` | `SPAKKY_LOGGING__MASK_KEYS` | `["password", "secret", "token", "key"]` |
 | `mask_replacement` | `SPAKKY_LOGGING__MASK_REPLACEMENT` | `"******"` |
 | `slow_threshold_ms` | `SPAKKY_LOGGING__SLOW_THRESHOLD_MS` | `1000.0` |
+| `package_levels` | `SPAKKY_LOGGING__PACKAGE_LEVELS` | `{}` |
 | `max_result_length` | `SPAKKY_LOGGING__MAX_RESULT_LENGTH` | `200` |
+
+`LoggingSetupPostProcessor`가 애플리케이션 시작 시 이 설정을 읽어 root logger의 레벨을 정하고, 선택한 formatter와 `ContextInjectingFilter`를 붙인 `StreamHandler`를 root logger에 추가합니다.
 
 ---
 
@@ -144,12 +147,13 @@ with LogContext.scope(operation="create_order", order_id="ord-1"):
 `package_levels` 설정으로 특정 로거의 레벨을 개별 제어할 수 있습니다.
 
 ```bash
-export SPAKKY_LOGGING__PACKAGE_LEVELS__sqlalchemy.engine=20
-export SPAKKY_LOGGING__PACKAGE_LEVELS__uvicorn=30
+export SPAKKY_LOGGING__PACKAGE_LEVELS='{"sqlalchemy.engine": 20, "uvicorn": 30}'
 ```
+
+로거 이름에 `.`이 없으면 `SPAKKY_LOGGING__PACKAGE_LEVELS__uvicorn=30`처럼 키별 환경변수로도 지정할 수 있습니다. `sqlalchemy.engine`처럼 `.`이 들어간 이름은 셸의 `export`가 변수 이름으로 받지 않으므로 위의 JSON 형식을 사용합니다.
 
 ---
 
 ## 분산 트레이싱 연동
 
-`spakky-opentelemetry` 플러그인이 함께 로드되면, `LogContextBridge` pod instance의 `sync()`를 호출하여 `TraceContext`의 trace/span ID를 `LogContext`에 동기화할 수 있습니다. 자동으로 호출되는 lifecycle hook은 없으므로, 미들웨어나 Aspect처럼 `TraceContext`를 설정하는 지점에서 `bridge.sync()`를 호출합니다.
+`spakky-opentelemetry` 플러그인이 함께 로드되면, `LogContextBridge` pod instance의 `sync()`를 호출하여 `TraceContext`의 trace/span ID를 `LogContext`에 동기화할 수 있습니다. 자동으로 호출되는 lifecycle hook은 없으므로, 미들웨어나 Aspect처럼 `TraceContext`를 설정하는 지점에서 `bridge.sync()`를 호출합니다. `spakky-logging`이 등록하는 `LogContextBinder`(core `ILogContextBinder` 구현 Pod)가 `LogContextBridge`에 주입되어 `LogContext.bind()` / `LogContext.unbind()`를 대신 호출합니다.
