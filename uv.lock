@@ -4577,19 +4577,12 @@ dependencies = [
     { name = "spakky-domain" },
 ]
 
-[package.optional-dependencies]
-cli = [
-    { name = "typer" },
-]
-
 [package.metadata]
 requires-dist = [
     { name = "spakky", editable = "core/spakky" },
     { name = "spakky-auth", editable = "core/spakky-auth" },
     { name = "spakky-domain", editable = "core/spakky-domain" },
-    { name = "typer", marker = "extra == 'cli'", specifier = ">=0.24.1" },
 ]
-provides-extras = ["cli"]
 
 [[package]]
 name = "spakky-sqlalchemy"
