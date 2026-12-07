@@ -28,10 +28,10 @@
 | **Plugin** | `spakky-rabbitmq` | RabbitMQ 이벤트 브로커 통합 |
 | **Plugin** | `spakky-mediator` | 명시적인 인프로세스 domain consumer·dispatcher |
 | **Plugin** | `spakky-kafka` | Apache Kafka 이벤트 브로커 통합 |
-| **Plugin** | `spakky-sqlalchemy` | SQLAlchemy ORM 통합 + Outbox/Agent persistence contribution |
+| **Plugin** | `spakky-sqlalchemy` | SQLAlchemy ORM 통합 + Outbox/Agent persistence/멱등 소비 처리 기록 contribution |
 | **Plugin** | `spakky-celery` | Celery 태스크 디스패치 및 스케줄 등록 |
 | **Plugin** | `spakky-logging` | 구조화 로깅, 컨텍스트 전파, @logged AOP Aspect |
-| **Plugin** | `spakky-opentelemetry` | OpenTelemetry SDK 브릿지 (TracerProvider, OTel Propagator, privacy-safe Agent telemetry) |
+| **Plugin** | `spakky-opentelemetry` | OpenTelemetry SDK 브릿지 (TracerProvider, OTel Propagator, privacy-safe Agent telemetry, 이벤트 발행·처리 스팬) |
 | **Plugin** | `spakky-grpc` | gRPC 서비스 컨트롤러 통합 (code-first, 타입 안전 프로토콜 생성) |
 | **Plugin** | `spakky-redis` | Redis 기반 애플리케이션 데이터 캐시 backend |
 | **Plugin** | `spakky-cryptography` | 암호화 유틸리티와 Auth snapshot/password provider |
@@ -128,6 +128,7 @@ graph TD
     mediator --> event
     sqlalchemy -. outbox contribution .-> outbox
     sqlalchemy -. agent persistence contribution .-> agent
+    sqlalchemy -. event contribution .-> event
     rabbitmq --> auth
     rabbitmq --> event
     rabbitmq --> tracing
@@ -150,6 +151,7 @@ graph TD
     otel --> core
     otel --> tracing
     otel --> agent
+    otel --> event
     otel -.->|optional| logging_pkg
     fastapi --> core
     fastapi --> auth
@@ -209,13 +211,13 @@ graph TD
 - **인증/인가 코어** (spakky-auth) → `spakky` 코어에만 의존. provider-neutral semantic model, ABC port, `AuthCapability`, `spakky.contributions.spakky.auth` contribution contract, AOP enforcement, feature-local capability startup validation을 제공
 - **Auth provider 플러그인** (spakky-cryptography, spakky-oidc, spakky-openfga, spakky-policy) → `spakky` + `spakky-auth`에 의존. snapshot/password, bearer authentication, relation check, policy/permission/role/scope capability를 `spakky.contributions.spakky.auth` contribution으로 등록
 - **OAuth client 플러그인** (spakky-oauth) → `spakky` 코어에만 의존. 나가는 호출용 token을 얻어 보관하며 `spakky-auth`의 inbound 인증 계약과 무관합니다. Token·authorization state 저장소는 application이 `IOAuthTokenStore`, `IOAuthAuthorizationStateStore` Pod로 제공합니다.
-- **인프라 플러그인** (sqlalchemy) → `spakky-data`에 의존. Base plugin은 SQLAlchemy substrate를 등록하고, Outbox 저장소는 `spakky-outbox`가 함께 설치·활성화된 경우 `spakky.contributions.spakky.outbox` contribution으로 등록하며, Agent state/signal/evidence 저장소는 `spakky-agent`가 함께 설치·활성화된 경우 `spakky.contributions.spakky.agent` contribution으로 등록
+- **인프라 플러그인** (sqlalchemy) → `spakky-data`에 의존. Base plugin은 SQLAlchemy substrate를 등록하고, Outbox 저장소는 `spakky-outbox`가 함께 설치·활성화된 경우 `spakky.contributions.spakky.outbox` contribution으로 등록하며, Agent state/signal/evidence 저장소는 `spakky-agent`가 함께 설치·활성화된 경우 `spakky.contributions.spakky.agent` contribution으로 등록하고, 멱등 소비의 처리 기록 저장소(`ProcessedEventTable`, `SqlAlchemyProcessedEventStore`)는 `spakky-event`가 함께 설치·활성화된 경우 `spakky.contributions.spakky.event` contribution으로 등록
 - **트랜스포트 플러그인** (rabbitmq, kafka) → `spakky-event`까지 의존 (전체 코어 체인). `spakky-auth`와 `spakky-tracing`에도 의존 (auth snapshot + 컨텍스트 전파)
 - **Outbox 코어** (spakky-outbox) → `spakky-event` + `spakky-data` + `spakky-tracing`에 의존 (추상화 + 오케스트레이션). `spakky-data`의 `TransactionSynchronization`으로 commit 직후 릴레이를 깨운다
 - **태스크 코어** (spakky-task) → `spakky` 코어에만 의존
 - **Agent 코어** (spakky-agent) → `spakky` 코어에만 의존. `@Agent` loop, state/signal/evidence, multimodal model input, tool/context/retrieval, durable checkpoint, scoped memory, pure offline evaluation, operator pricing·telemetry port를 제공하며 credential·provider SDK/SQLAlchemy/FastAPI/Typer/OpenTelemetry dependency와 production in-memory retrieval/memory/persistence fallback, price 상수, hidden judge model을 포함하지 않음
 - **LLM 플러그인** (spakky-llm) → `spakky` + `spakky-agent`에 의존하는 outbound `IAgentModel` adapter. Operator-owned logical model catalog가 connection profile을 거쳐 OpenAI-compatible(vLLM dialect 포함), Anthropic, Gemini Developer API, Vertex AI 공식 SDK adapter로 routing하며, provider-bound media URI policy와 explicit route fallback/cache·profile resilience를 조정함. Optional `GoogleTextEmbedding`·batch/file/native-tool port를 auto-bind하지 않고 다른 plugin을 직접 import하지 않음
-- **OpenTelemetry 플러그인** (spakky-opentelemetry) → `spakky` + `spakky-tracing` + `spakky-agent`에 의존. W3C propagator를 OTel로 교체하고 `IAgentTelemetry`를 `OpenTelemetryAgentTelemetry`로 bind하며, `spakky-llm`과 다른 plugin을 import하지 않음 (`spakky-logging`은 optional extra)
+- **OpenTelemetry 플러그인** (spakky-opentelemetry) → `spakky` + `spakky-tracing` + `spakky-agent` + `spakky-event`에 의존. W3C propagator를 OTel로 교체하고 `IAgentTelemetry`를 `OpenTelemetryAgentTelemetry`로, `IEventTelemetry`를 `OpenTelemetryEventTelemetry`로 bind하며, `spakky-llm`과 다른 plugin을 import하지 않음 (`spakky-logging`은 optional extra)
 - **Agent protocol adapter 플러그인** (spakky-agui, spakky-a2a, spakky-mcp) → `spakky` + `spakky-agent`에 의존. AG-UI/A2A는 typed media inbound를 `RunAgentInput.attachments`로 변환하고 `AgentRunner.run_events()`의 중립 `AgentEvent` stream을 각 프로토콜로 투영하며, MCP는 외부 MCP server tools를 lazy search/call 도구로 Agent run에 합류시킨다. 이 어댑터들은 `spakky-fastapi`/`spakky-grpc` 같은 inbound framework plugin에 역의존하지 않고 필요한 외부 SDK/FastAPI/Starlette/gRPC/MCP 라이브러리를 직접 사용한다.
 - **Actuator 코어** (spakky-actuator) → `spakky` 코어에만 의존
 - **캐시 코어** (spakky-cache) → `spakky` 코어에만 의존
@@ -224,7 +226,7 @@ graph TD
 - **로컬 이벤트 제공자** (spakky-mediator) → `spakky-event`에 의존. 이벤트 코어는 mediator에 의존하지 않음
 - **태스크 플러그인** (spakky-celery) → `spakky-task` + `spakky-auth` + `spakky-tracing`에 의존 (auth snapshot + 컨텍스트 전파)
 - **로깅 플러그인** (spakky-logging) → `spakky` 코어에만 의존
-- **OTel 플러그인** (spakky-opentelemetry) → `spakky` + `spakky-agent` + `spakky-tracing`에 의존, `spakky-logging` optional
+- **OTel 플러그인** (spakky-opentelemetry) → `spakky` + `spakky-agent` + `spakky-event` + `spakky-tracing`에 의존, `spakky-logging` optional
 - **사가 코어** (spakky-saga) → `spakky` + `spakky-domain` + `spakky-event`에 의존. 이벤트 코어는 saga에 의존하지 않음
 - **gRPC 플러그인** (spakky-grpc) → `spakky` + `spakky-auth` + `spakky-tracing`에 의존 + `grpcio`, `grpcio-health-checking`, `grpcio-reflection`, `protobuf` 외부 의존성
 - **Redis 캐시 플러그인** (spakky-redis) → `spakky-cache` + `spakky-actuator`에 의존 + `redis`, `pydantic-settings` 외부 의존성
@@ -493,6 +495,7 @@ from spakky.core.pod.annotations.order import Order
 @Order(0)
 @AsyncAspect()
 class TimingAspect(IAsyncAspect):
+    @Around(lambda method: Timed.exists(method))  # Timed: 대상 메서드에 붙이는 FunctionAnnotation
     async def around_async(self, joinpoint, *args, **kwargs):
         start = time.time()
         result = await joinpoint(*args, **kwargs)
@@ -533,37 +536,38 @@ spakky-data = "spakky.data.main:initialize"
 | `spakky-oauth` | `OAuthConfig`, `OAuthClient` |
 | `spakky-openfga` | `OpenFgaConfig`, `OpenFgaSdkCheckClient`, `OpenFgaAuthProvider` |
 | `spakky-openfga` contribution for `spakky-auth` | `openfga_auth_provider_contribution` |
-| `spakky-data` | `AsyncTransactionalAspect`, `TransactionalAspect`, `AggregateCollector`, `TransactionSynchronization` |
-| `spakky-event` | `AsyncTransactionalEventPublishingAspect`, `TransactionalEventPublishingAspect`, `EventPublisher`, `AsyncEventPublisher`, `AuthContextSnapshotHeaderInjector`, `EventDeliveryInstruments`, `DirectEventBus`, `AsyncDirectEventBus`, `EventHandlerProviderValidationPostProcessor` |
-| `spakky-fastapi` | `FastAPIConfig`, `fastapi_app`(기존 FastAPI Pod가 없을 때), `FastAPIActuatorConfig`, `BindLifespanPostProcessor`, `AddBuiltInMiddlewaresPostProcessor`, `RegisterActuatorPostProcessor`, `RegisterRoutesPostProcessor` |
+| `spakky-data` | `DataConfig`, `TransactionalAspect`, `AggregateCollector`, `TransactionSynchronization`; async mode 활성화 시 `AsyncTransactionalAspect` |
+| `spakky-event` | `AsyncTransactionalEventPublishingAspect`, `TransactionalEventPublishingAspect`, `AsyncIdempotentAspect`, `IdempotentAspect`, `EventPublisher`, `AsyncEventPublisher`, `AuthContextSnapshotHeaderInjector`, `EventDeliveryInstruments`, `DirectEventBus`, `AsyncDirectEventBus`, `EventHandlerProviderValidationPostProcessor` |
+| `spakky-fastapi` | `FastAPIConfig`, `fastapi_app`(기존 FastAPI Pod가 없을 때), `FastAPIActuatorConfig`, `ServerShutdownSignal`, `BindLifespanPostProcessor`, `AddBuiltInMiddlewaresPostProcessor`, `RegisterActuatorPostProcessor`, `RegisterRoutesPostProcessor` |
 | `spakky-typer` | `typer_app`(기존 Typer Pod가 없을 때), `ActuatorTyperConfig`, `ActuatorTyperCommandPostProcessor`, `TyperCLIPostProcessor` |
 | `spakky-rabbitmq` | `RabbitMQConnectionConfig`, `RabbitMQPostProcessor`, `RabbitMQEventConsumer`, `RabbitMQEventTransport`, `AsyncRabbitMQEventConsumer`, `AsyncRabbitMQEventTransport` |
 | `spakky-mediator` | `EventMediator`, `AsyncEventMediator`, `EventHandlerRegistrationPostProcessor` |
 | `spakky-kafka` | `KafkaConnectionConfig`, `KafkaEventConsumer`, `KafkaEventTransport`, `AsyncKafkaEventConsumer`, `AsyncKafkaEventTransport`, `KafkaPostProcessor` |
 | `spakky-sqlalchemy` | `SQLAlchemyConnectionConfig`, `SchemaRegistry`, `ConnectionManager`, `SessionManager`, `Transaction`; async mode 활성화 시 `AsyncConnectionManager`, `AsyncSessionManager`, `AsyncTransaction` |
 | `spakky-sqlalchemy` contribution for `spakky-outbox` | `OutboxMessageTable`, `SqlAlchemyOutboxStorage`; async mode 활성화 시 `AsyncSqlAlchemyOutboxStorage` |
-| `spakky-sqlalchemy` contribution for `spakky-agent` | `AgentStateTable`, `AgentSignalTable`, `AgentEvidenceTable`, `AgentConversationTurnTable`, `SqlAlchemyAgentStateRepository`, `SqlAlchemyAgentSignalRepository`, `SqlAlchemyAgentEvidenceRepository`, `SqlAlchemyAgentTaskStore` |
+| `spakky-sqlalchemy` contribution for `spakky-event` | `ProcessedEventTable`, `SqlAlchemyProcessedEventStore`; async mode 활성화 시 `AsyncSqlAlchemyProcessedEventStore` |
+| `spakky-sqlalchemy` contribution for `spakky-agent` | `AgentStateTable`, `AgentSignalTable`, `AgentEvidenceTable`, `AgentEvidenceOriginTable`, `AgentConversationTurnTable`, `SqlAlchemyAgentStateRepository`, `SqlAlchemyAgentSignalRepository`, `SqlAlchemyAgentEvidenceRepository`, `SqlAlchemyAgentTaskStore` |
 | `spakky-outbox` | `OutboxConfig`, `OutboxRelayWakeup`, `OutboxEventBus`, `AsyncOutboxEventBus`, `OutboxRelayBackgroundService`, `AsyncOutboxRelayBackgroundService` |
 | `spakky-task` | `DirectTaskExecutor`, `TaskRegistrationPostProcessor` |
 | `spakky-actuator` | `ActuatorConfig`, `ActuatorExtensionRegistry`, `_startup_report_info_contributor(app)`, `ActuatorExtensionPostProcessor`, `ActuatorAggregationService` |
 | `spakky-cache` | `CacheAspect`, `AsyncCacheAspect` |
-| `spakky-celery` | `CeleryConfig`, `celery_app`(기존 Celery Pod가 없을 때), `CeleryPostProcessor`, `CeleryTaskDispatchAspect`, `AsyncCeleryTaskDispatchAspect` |
+| `spakky-celery` | `CeleryConfig`와 `celery_app`(둘 다 기존 Celery Pod가 없을 때), `CeleryPostProcessor`, `CeleryTaskDispatchAspect`, `AsyncCeleryTaskDispatchAspect` |
 | `spakky-tracing` | `W3CTracePropagator` |
-| `spakky-opentelemetry` | `OpenTelemetryConfig`, `OTelSetupPostProcessor`, `LogContextBridge`, `OpenTelemetryAgentTelemetry`; `IAgentTelemetry` binding |
+| `spakky-opentelemetry` | `OpenTelemetryConfig`, `OTelSetupPostProcessor`, `LogContextBridge`, `OpenTelemetryAgentTelemetry`, `OpenTelemetryEventTelemetry`; `IAgentTelemetry`, `IEventTelemetry` binding |
 | `spakky-saga` | `KnownEvents`, `KnownEventPostProcessor`, `CausationContextCarrier`, `FaultDeliveryListener`, `AsyncFaultDeliveryListener` |
-| `spakky-grpc` | `GrpcConfig`, `descriptor_registry`, `grpc_server_spec`, `RegisterServicesPostProcessor`, `AddInterceptorsPostProcessor`, `BindServerPostProcessor` |
+| `spakky-grpc` | `GrpcConfig`, `descriptor_registry`, `grpc_health_servicer`, `grpc_server_spec`, `RegisterServicesPostProcessor`, `AddInterceptorsPostProcessor`, `BindServerPostProcessor` |
 | `spakky-redis` | `RedisCacheConfig`, `RedisCache`, `redis_cache_health_probe`, `redis_cache_metrics_info_contributor` |
-| `spakky-llm` | `LlmConfig`, `OpenAIChatProvider`, `OpenAIResponsesProvider`, `AnthropicMessagesProvider`, `GoogleGenerateContentProvider`, `LlmAgentModel` |
-| `spakky-agent` | `AgentBootstrapValidationPostProcessor` |
-| `spakky-agui` | `AgUiConfig` |
-| `spakky-a2a` | `A2AConfig`, `A2AAgentRegistry`, `A2AAgentServerSpec`, `RegisterA2AAgentServersPostProcessor`, `MountA2AASGIPostProcessor`, `RegisterA2AGRPCPostProcessor` |
-| `spakky-mcp` | `MCPConfig`, `MCPClient`, `MCPRuntimeServerResolver` |
+| `spakky-llm` | `LlmConfig`, `OpenAIChatProvider`, `OpenAIResponsesProvider`, `AnthropicMessagesProvider`, `GoogleGenerateContentProvider`, `LlmAgentModel`; `IAgentModel` binding |
+| `spakky-agent` | `InProcessAgentSignalMailbox`, `AgentRunnerFactory`, `AgentBootstrapValidationPostProcessor` |
+| `spakky-agui` | `AgentRunnerFactory`(`IAgentRunnerFactory` Pod가 없을 때), `AgUiConfig`, `AgUiAgentRegistry`, `MountAgUiFastAPIPostProcessor` |
+| `spakky-a2a` | `AgentRunnerFactory`(`IAgentRunnerFactory` Pod가 없을 때), `A2AConfig`, `A2AAgentDelegate`(`IAgentDelegate` binding), `A2AAgentRegistry`, `A2AAgentServerSpec`, `RegisterA2AAgentServersPostProcessor`, `MountA2AASGIPostProcessor`, `RegisterA2AGRPCPostProcessor` |
+| `spakky-mcp` | `McpConfig`, `McpHttpClientProvider`, `McpRuntimeServerResolver`, `McpClient`; `IMcpHttpClientProvider`, `IMcpRuntimeServerResolver`, `IAgentRunnerFactory` binding |
 
 ### Agentic workflow layer
 
 `spakky-agent`는 LLM SDK wrapper가 아니라 application layer building block입니다. `@Agent`는 `@UseCase`와 동격인 `@Pod` 계열 stereotype이고, inbound adapter는 `execute()`가 내보내는 `AgentYield` stream을 HTTP/WebSocket/CLI 이벤트로 변환합니다. Agent 내부의 비결정적 orchestration은 business workflow로 남고, 외부 세계 접근은 constructor DI로 받은 outbound port와 `@agent_tool` descriptor를 통해서만 표현합니다. `AgentExecutionSpec`은 `instructions`, `output_type`, `limits`, `teammates`, `compaction`, `delegation_allowed`, `metadata` 같은 실행 의미를 DI metadata로 보존하고, spec과 `@agent_tool` 메서드만 선언하고 `execute()`를 작성하지 않으면 `@Agent`가 `AgentRunner` 기반 bounded iterative orchestration을 `execute()`로 자동 바인딩합니다(ADR-0017). `AgentRunner`는 같은 orchestration 위에 inbound adapter용 public `AgentYield` stream(`run()`)과 protocol adapter용 중립 `AgentEvent` stream(`run_events()`)을 노출합니다. 후자는 message/reasoning delta, tool call lifecycle, run/step 경계를 분리하지만 외부 protocol과 event 개수·필드가 1:1이라는 뜻은 아닙니다. AG-UI는 lifecycle frame을 합성하고 A2A는 task status/message/artifact로 변환하며 protocol에 대응되지 않는 metadata는 생략할 수 있습니다(ADR-0013 §3).
 
-Core public API의 중심은 `AgentExecutionSpec`/`AgentExecutionLimits`, state/signal/evidence, `TextPart`와 image/audio/video/document input, model/tool/context/retrieval, `MemoryEntry`/`IMemoryStore`/`MemoryRetriever`, offline evaluation dataset/suite/evaluator, `ModelPricingCatalog`/`ModelCost`, `IAgentTelemetry`/`AgentSpanRecord`, delegation/safety/recovery contract입니다. `AgentExecutionLimits(max_steps=8, max_tool_calls=32, max_tokens=None, max_cost=None, timeout_seconds=None)`가 표준 loop의 유일한 limit surface이며 `max_cost`는 positive finite `Decimal`전용이고 `AgentExecutionSpec.timeout_seconds` alias는 없습니다. `RunAgentInput.parent_run_id`는 delegated child run을 parent run과 연결하는 중립 attribution이고, `ToolCallStartEvent.parent_message_id`와 `ToolCallResultEvent.message_id`는 adapter가 사용할 수 있는 중립 message link입니다. 모든 `AgentEvent`가 attribution과 metadata를 갖지만 protocol adapter가 전체를 wire에 복제하는 계약은 아닙니다. Durable 실행은 `RecoveryStrategy.ACTION_BOUNDARY` 또는 `accepted_signals`에서 파생되고 state/signal/evidence repository 세 개를 bootstrap에서 검증합니다. Core는 production in-memory state/retrieval/memory fallback, provider price 상수, hidden evaluator model이나 telemetry SDK를 제공하지 않습니다.
+Core public API의 중심은 `AgentExecutionSpec`/`AgentExecutionLimits`, state/signal/evidence, `TextPart`와 image/audio/video/document input, model/tool/context/retrieval, `MemoryEntry`/`IMemoryStore`/`MemoryRetriever`, offline evaluation dataset/suite/evaluator, `ModelPricingCatalog`/`ModelCost`, `IAgentTelemetry`/`AgentSpanRecord`, delegation/safety/recovery contract입니다. `AgentExecutionLimits(max_steps=None, max_tool_calls=None, max_tokens=None, max_cost=None, timeout_seconds=None)`가 표준 loop의 유일한 limit surface이며 `max_cost`는 positive finite `Decimal`전용이고 `AgentExecutionSpec.timeout_seconds` alias는 없습니다. `RunAgentInput.parent_run_id`는 delegated child run을 parent run과 연결하는 중립 attribution이고, `ToolCallStartEvent.parent_message_id`와 `ToolCallResultEvent.message_id`는 adapter가 사용할 수 있는 중립 message link입니다. 모든 `AgentEvent`가 attribution과 metadata를 갖지만 protocol adapter가 전체를 wire에 복제하는 계약은 아닙니다. Durable 실행은 `RecoveryStrategy.ACTION_BOUNDARY` 또는 `accepted_signals`에서 파생되고 state/signal/evidence repository 세 개를 bootstrap에서 검증합니다. Core는 production in-memory state/retrieval/memory fallback, provider price 상수, hidden evaluator model이나 telemetry SDK를 제공하지 않습니다.
 
 `ModelMessage.content`는 기존 plain `str` 또는 ordered `TextPart`/`ImagePart`/`AudioPart`/`VideoPart`/`DocumentPart` sequence입니다. `ModelMessage.user()`가 canonical shortcut이고 `RunAgentInput.attachments`는 기존 positional fields 뒤에 append되어 instruction을 첫 text part로 유지합니다. Media는 URI/bytes 중 정확히 하나, MIME family, optional source/digest와 document filename을 보존합니다. Default `MediaSafetyLimits`는 HTTPS, request 전체 16 parts와 inline bytes 합계 20 MiB이며 custom part가 더 작은 bound를 갖으면 aggregate도 그 값을 사용합니다. URI value construction은 DNS/fetch 없는 순수 validation이고 common model output은 계속 text/structured/tool contract입니다. `ModelRequest.__post_init__()`은 outer messages/context sequence를 tuple로 고정하고 request-level metadata를 snapshot하며 type과 request-wide media aggregate를 검증합니다. Nested message/context/manifest/digest/tool/schema copy는 `ModelRequest.snapshot()`이 수행하고 `LlmAgentModel.complete()`/`stream()`이 진입 시 그 deep snapshot을 만들어 capability, cache, provider와 store가 같은 request를 관찰하게 합니다.
 
@@ -653,7 +657,7 @@ Provider adapter는 공식 `openai`, `anthropic`, `google-genai` SDK의 async re
 
 Usage는 core `ModelUsage` input/output/total과 optional cached-input/aggregate-write/5m-write/1h-write field로 정규화합니다. OpenAI는 prompt details cached/write, Anthropic은 cache read/creation을 inclusive input에 포함하고 SDK `cache_creation` 5m/1h category를 보존합니다. Anthropic nonzero creation에 breakdown이 없거나 category 합이 aggregate와 다르면 `LlmResponseError`입니다. Google은 cached content token만 보존하고 cache-write field는 제공하지 않습니다. `spakky-llm`은 provider 요금 상수를 내장하지 않고 operator `ModelPricingCatalog`이 selected logical `model_ref`와 이 usage를 결합해 cost를 계산합니다.
 
-`LlmJsonCodec`은 value와 독립적으로 schema shape 전체를 먼저 재귀 검증하므로 사용되지 않은 branch의 unsupported validation keyword도 허용하지 않습니다. Non-finite number를 거부하고 boolean과 number를 구분하는 type-aware enum equality를 nested JSON에도 적용합니다. Portable subset 밖의 type, `anyOf`와 함께 선언된 지원 sibling constraint 위반, `prefixItems` 이후 금지된 tail을 거부하며, structured stream이 truncation으로 끝나도 누적 terminal JSON을 decode·validate합니다.
+`LlmJsonCodec`은 schema와 provider가 돌려준 값을 `jsonschema-rs`의 JSON Schema 2020-12 validator로 검증합니다. `format`은 annotation이라 값을 검증하지 않고, 원격 `$ref`는 가져오지 않습니다. Schema가 2020-12 meta-schema를 어기면 `invalid_schema`, reference를 풀 수 없으면 `unresolvable_reference`, 값이 schema를 어기면 `value_mismatch`를 `details`의 `reason`에 담아 `LlmResponseError`를 냅니다. `NaN`, `Infinity`, `-Infinity`는 JSON number로 받지 않습니다. Provider가 받는 범위로 줄인 schema 사본은 `spakky.plugins.llm.schema_wire`가 만들고, 줄인 keyword는 codec이 출력에서 다시 검증합니다(ADR-0026).
 
 Provider tool call은 request-declared catalog에 있는 name/schema만 허용합니다. `NONE`은 call을 금지하고 `REQUIRED`는 하나 이상을 요구하며, OpenAI의 `tool_calls`와 Anthropic의 `tool_use` terminal reason은 실제 call 유무와 일치해야 합니다. 모든 성공 stream은 terminal reason을 요구합니다. 세 adapter는 terminal/refusal, 전체 tool batch, choice/reason consistency, structured output을 모두 검증하기 전에는 side-effect authority인 `TOOL_CALL_CANDIDATE`를 게시하지 않습니다. OpenAI는 informational `START`/`ARGS_DELTA`만 먼저 stream할 수 있고 `END`/candidate를 보류하며, Anthropic은 모든 tool lifecycle event를, Google은 candidate를 terminal까지 buffer합니다.
 
@@ -667,7 +671,7 @@ OpenRouter는 standard OpenAI-compatible profile로, vLLM은 explicit base URL�
 
 `ILLMProvider.apis`는 구현 가능한 API family 집합이고 `is_default`는 replaceable default 여부입니다. First-party OpenAI/Anthropic/Google adapter는 `is_default=True`, custom 구현의 기본값은 false입니다. API family마다 non-default custom 구현이 정확히 하나면 함께 등록된 first-party default를 대체하고, non-default가 둘 이상이면 ambiguity로 실패합니다. Custom이 없을 때는 default가 정확히 하나여야 하며 empty API set·configured API 구현 누락도 `LlmConfigurationError`입니다. 이 규칙은 class 이름 검사가 아니라 port property만 사용합니다. First-party adapter가 만든 `ModelResponse`, `ModelStreamEvent`, `ModelToolCall`, normalized `ModelError`는 `model_ref`, `profile`, `provider`, `model` routing metadata를 공통으로 보존합니다. 이 metadata 계약을 core `AgentEvent` 전체나 외부 wire payload 전체로 확장해 해석하지 않습니다. SDK의 automatic tool execution은 사용하지 않고 validated candidate의 approval·dispatch와 assistant/TOOL continuation, result/evidence 방출은 `AgentRunner`가 소유합니다. Provider adapter는 runner가 전달한 assistant tool-call/TOOL history를 native SDK history로 복원하며 provider-specific call metadata를 유지합니다. 이 plugin은 core 또는 inbound adapter 외 다른 plugin을 역참조하지 않습니다. 결정 배경은 [ADR-0015](docs/adr/0015-multi-provider-llm-official-sdk-adapters.md), [ADR-0016](docs/adr/0016-operator-owned-model-catalog.md), [ADR-0017](docs/adr/0017-bounded-iterative-agent-loop.md), [ADR-0018](docs/adr/0018-typed-agent-output-and-context.md), [ADR-0021](docs/adr/0021-multimodal-model-content-and-llm-execution-policy.md)을 참조합니다.
 
-`spakky-sqlalchemy`는 ADR-0010 feature contribution 정책에 따라 Agent persistence를 기여합니다. `spakky.contributions.spakky.agent` entry point는 `spakky-agent` feature와 `spakky-sqlalchemy` provider가 모두 active일 때 base plugin 이후 로드되어 `AgentStateTable`, `AgentSignalTable`, `AgentEvidenceTable`과 세 repository Pod을 등록합니다. Signal은 `consumed_at`으로 pending queue를 구분하고, Evidence repository는 append/read만 노출해 append-only contract를 유지합니다. 별도 `spakky-agent-sqlalchemy` plugin은 만들지 않습니다.
+`spakky-sqlalchemy`는 ADR-0010 feature contribution 정책에 따라 Agent persistence를 기여합니다. `spakky.contributions.spakky.agent` entry point는 `spakky-agent` feature와 `spakky-sqlalchemy` provider가 모두 active일 때 base plugin 이후 로드되어 `AgentStateTable`, `AgentSignalTable`, `AgentEvidenceTable`, `AgentEvidenceOriginTable`, `AgentConversationTurnTable`과 세 repository Pod, `SqlAlchemyAgentTaskStore`를 등록합니다. Signal은 `consumed_at`으로 pending queue를 구분하고, Evidence repository는 append/read만 노출해 append-only contract를 유지합니다. 별도 `spakky-agent-sqlalchemy` plugin은 만들지 않습니다.
 
 ### 애플리케이션 데이터 캐시
 
@@ -739,7 +743,7 @@ classDiagram
 
 ### ValueObject
 
-- 동등성: `astuple(self)` 기반 (structural equality)
+- 동등성: 필드 값을 `dataclasses.astuple`과 같은 모양의 tuple로 만들어 비교 (structural equality). 값을 deep copy하지 않음
 - 모든 속성 타입이 hashable인지 `__init_subclass__`에서 검증
 - `clone()` → `self` 반환 (불변이므로 안전)
 - `validate()`는 기본 no-op virtual hook이며, 필요 시 재정의한다. `__post_init__()`에서 생성 직후 호출
@@ -1148,8 +1152,8 @@ flowchart TD
 ```mermaid
 sequenceDiagram
     participant S as UseCase
-    participant TA as "TransactionalAspect<br/>(@Order=0)"
-    participant EA as "EventPublishingAspect<br/>(@Order=1)"
+    participant EA as "EventPublishingAspect<br/>(@Order=0)"
+    participant TA as "TransactionalAspect<br/>(@Order=1)"
     participant R as Repository
     participant C as "AggregateCollector<br/>(CONTEXT)"
     participant A as Aggregate
@@ -1161,14 +1165,15 @@ sequenceDiagram
 
     Note over S,DB: @Transactional 메서드 호출
 
-    S->>TA: execute()
-    activate TA
-    TA->>DB: BEGIN TRANSACTION
-
-    TA->>EA: around()
+    S->>EA: execute()
     activate EA
 
-    EA->>S: 비즈니스 로직
+    EA->>TA: around()
+    activate TA
+    TA->>DB: BEGIN TRANSACTION
+    TA->>C: begin_transaction()
+
+    TA->>S: 비즈니스 로직
     S->>A: Aggregate.create(...)
     A->>A: add_event(CreatedEvent)
 
@@ -1177,31 +1182,32 @@ sequenceDiagram
     R->>C: collect(aggregate)
     Note right of C: 이벤트 모름!<br/>Aggregate만 추적
 
-    Note over EA,H: @AfterReturning: 이벤트 발행
+    TA->>DB: COMMIT
+    TA->>C: commit_transaction()
+    deactivate TA
 
-    EA->>C: all()
+    Note over EA,H: @AfterReturning: commit 뒤 이벤트 발행
+
+    EA->>C: drain_committed()
     C-->>EA: [Aggregate]
 
     loop for each aggregate
         EA->>A: aggregate.events
         A-->>EA: [DomainEvent]
-        loop for each event
-            EA->>P: publish(DomainEvent)
-            P->>M: dispatch(DomainEvent)
-            M->>H: @on_event handler
-            opt Handler creates IntegrationEvent
-                H->>P: publish(IntegrationEvent)
-                P->>B: send(IntegrationEvent)
-            end
-        end
         EA->>A: clear_events()
     end
 
-    EA->>C: clear()
-    deactivate EA
+    loop for each event
+        EA->>P: publish(DomainEvent)
+        P->>M: dispatch(DomainEvent)
+        M->>H: @on_event handler
+        opt Handler creates IntegrationEvent
+            H->>P: publish(IntegrationEvent)
+            P->>B: send(IntegrationEvent)
+        end
+    end
 
-    TA->>DB: COMMIT
-    deactivate TA
+    deactivate EA
 ```
 
 ---
@@ -1241,7 +1247,7 @@ Python 네이티브 타입 기반 cron 명세입니다. 문자열 대신 `Weekda
 
 ### `TaskRegistrationPostProcessor`
 
-`@TaskHandler` Pod를 스캔하여 `@task` 메서드의 `TaskRoute`를 수집합니다. 플러그인(예: `spakky-celery`)은 이 PostProcessor에서 수집된 라우트를 가져와 브로커에 등록합니다.
+`@TaskHandler` Pod를 스캔하여 `@task` 메서드의 `TaskRoute`를 수집합니다. 수집한 라우트는 `get_task_routes()`로 조회합니다. `spakky-celery`의 `CeleryPostProcessor`는 이 PostProcessor를 거치지 않고 `@TaskHandler` Pod를 직접 스캔해 Celery task와 beat schedule을 등록합니다.
 
 ### `ITaskResult`
 
@@ -1338,7 +1344,7 @@ flowchart TD
 
 `spakky-sqlalchemy`는 `spakky.contributions.spakky.outbox` entry point로 `SqlAlchemyOutboxStorage`와 `OutboxMessageTable`을 기여합니다. 이 contribution은 `spakky-outbox` feature와 `spakky-sqlalchemy` provider가 모두 active일 때 base plugin 이후 로드됩니다. 커스텀 저장소는 `IAsyncOutboxStorage`를 구현합니다.
 
-Agent persistence도 같은 contribution 모델을 사용합니다. `spakky.contributions.spakky.agent` entry point는 `SqlAlchemyAgentStateRepository`, `SqlAlchemyAgentSignalRepository`, `SqlAlchemyAgentEvidenceRepository`, `SqlAlchemyAgentTaskStore`(`ITaskStore`)와 `spakky_agent_state`, `spakky_agent_signal`, `spakky_agent_evidence`, `spakky_agent_conversation_turn` table을 등록합니다. Durable `@Agent`는 이 repository port가 없으면 bootstrap에서 실패하며, 운영용 in-memory fallback은 없습니다.
+Agent persistence도 같은 contribution 모델을 사용합니다. `spakky.contributions.spakky.agent` entry point는 `SqlAlchemyAgentStateRepository`, `SqlAlchemyAgentSignalRepository`, `SqlAlchemyAgentEvidenceRepository`, `SqlAlchemyAgentTaskStore`(`ITaskStore`)와 `spakky_agent_state`, `spakky_agent_signal`, `spakky_agent_evidence`, `spakky_agent_evidence_origin`, `spakky_agent_conversation_turn` table을 등록합니다. Durable `@Agent`는 이 repository port가 없으면 bootstrap에서 실패하며, 운영용 in-memory fallback은 없습니다.
 
 > **설계 배경**: [ADR-0002](docs/adr/0002-outbox-plugin-architecture.md), [ADR-0005](docs/adr/0005-merge-outbox-sqlalchemy-into-sqlalchemy.md), [ADR-0006](docs/adr/0006-move-outbox-to-core.md) 참조.
 
@@ -1437,12 +1443,12 @@ flowchart TD
 |---------|---------------|------|
 | `spakky-fastapi` | `RegisterRoutesPostProcessor` | `@ApiController`의 라우트를 FastAPI에 등록 |
 | | `BindLifespanPostProcessor` | 앱 라이프사이클 바인딩 |
-| | `AddBuiltInMiddlewaresPostProcessor` | CONTEXT 스코프 미들웨어 등록. `TracingMiddleware` 자동 추가 (`spakky-tracing` 필수 의존) |
+| | `AddBuiltInMiddlewaresPostProcessor` | `ErrorHandlingMiddleware` 추가. `ITracePropagator` Pod가 있으면 `TracingMiddleware`도 추가 |
 | | `RegisterActuatorPostProcessor` | `ActuatorAggregationService`가 있을 때 FastAPI actuator route 등록 |
 | `spakky-typer` | `TyperCLIPostProcessor` | `@CliController`의 커맨드를 Typer에 등록 |
 | | `ActuatorTyperCommandPostProcessor` | `ActuatorAggregationService`가 있을 때 actuator command group 등록 |
 | `spakky-grpc` | `RegisterServicesPostProcessor` | `@GrpcController`의 `@rpc` 메서드를 gRPC 서비스로 등록 |
-| | `AddInterceptorsPostProcessor` | `TracingInterceptor`, `ErrorHandlingInterceptor` 자동 추가 |
+| | `AddInterceptorsPostProcessor` | `ErrorHandlingInterceptor` 추가. `ITracePropagator` Pod가 있으면 `TracingInterceptor`도 추가 |
 | | `BindServerPostProcessor` | gRPC 서버 바인딩 및 라이프사이클 관리 |
 
 ### Agent 프로토콜 플러그인
@@ -1451,7 +1457,7 @@ flowchart TD
 |---------|------------------|-----------|
 | `spakky-agui` | typed multimodal inbound, `AgUiConfig`, `AgUiProjector`, `AgUiRunDriver`, SSE/HTTP/WebSocket/stdio endpoints, deferred-tool HITL ingestion | `ag-ui-protocol`, `fastapi[standard]`, `pydantic-settings`, `spakky-agent` |
 | `spakky-a2a` | validated multimodal inbound, A2A registry/server post-processors, `@A2ACompatible`, `A2AAgentDelegate`, in-memory `IA2ATaskRepository` fallback | `a2a-sdk[http-server]`, `grpcio`, `pydantic`, `pydantic-settings`, `spakky-agent` |
-| `spakky-mcp` | `MCPConfig`, `MCPClient.open_runner`, runtime MCP server resolution, lazy `mcp_search_tools`/`mcp_call_tool` catalog merge | `mcp`, `httpx`, `pydantic-settings`, `spakky-agent` |
+| `spakky-mcp` | `McpConfig`, `McpClient.open_runner`, runtime MCP server resolution, lazy `mcp_search_tools`/`mcp_call_tool` catalog merge | `mcp`, `httpx`, `pydantic-settings`, `spakky-agent` |
 
 ### 트랜스포트 플러그인
 
@@ -1464,20 +1470,20 @@ flowchart TD
 
 | 플러그인 | 등록 컴포넌트 | 외부 의존성 |
 |---------|-------------|-----------|
-| `spakky-sqlalchemy` | ConnectionConfig, SchemaRegistry, Session/ConnectionManager, Transaction; `spakky-outbox` contribution으로 `SqlAlchemyOutboxStorage` (sync+async), `OutboxMessageTable`; `spakky-agent` contribution으로 agent state/signal/evidence repository와 table | `sqlalchemy`; outbox contribution에는 `spakky-outbox` extra, agent contribution에는 `spakky-agent` extra 또는 별도 설치 필요 |
+| `spakky-sqlalchemy` | ConnectionConfig, SchemaRegistry, Session/ConnectionManager, Transaction; `spakky-outbox` contribution으로 `SqlAlchemyOutboxStorage` (sync+async), `OutboxMessageTable`; `spakky-agent` contribution으로 agent state/signal/evidence repository와 table; `spakky-event` contribution으로 `SqlAlchemyProcessedEventStore` (sync+async), `ProcessedEventTable` | `sqlalchemy`; outbox contribution에는 `outbox` extra, agent contribution에는 `agent` extra, event contribution에는 `event` extra 또는 별도 설치 필요 |
 | `spakky-cryptography` | `CryptographyAuthProvider`; `spakky.contributions.spakky.auth` contribution으로 snapshot sign/verify와 password hash/verify capability 선언 | `argon2-cffi`, `bcrypt`, `pycryptodome`, `spakky-auth` |
 | `spakky-policy` | `SpakkyPolicyAuthProvider`; `spakky.contributions.spakky.auth` contribution으로 policy/permission/role/scope capability 선언 | `pyyaml`, `spakky-auth` |
 | `spakky-oidc` | `OidcAuthenticationProvider`; `spakky.contributions.spakky.auth` contribution으로 bearer authentication capability 선언 | `pyjwt[crypto]`, `spakky-auth` |
 | `spakky-oauth` | `OAuthClient` (authorization code + PKCE, refresh, revoke); 저장소 port는 application이 구현 | `httpx`, `pydantic-settings` |
 | `spakky-redis` | `RedisCacheConfig`, `RedisCache` (sync+async), `RedisCacheHealthProbe`, `RedisCacheMetricsInfoContributor` | `redis`, `pydantic-settings`, `spakky-cache`, `spakky-actuator` |
 | `spakky-openfga` | `OpenFgaConfig`, `OpenFgaSdkCheckClient`, `OpenFgaAuthProvider` | `openfga-sdk`, `pydantic-settings`, `spakky-auth` |
-| `spakky-llm` | `LlmConfig`, `LlmAgentModel`, OpenAI/Anthropic/Google SDK provider, explicit `GoogleTextEmbedding` | `openai`, `anthropic`, `google-genai`, `google-auth`, `httpx`, `pydantic-settings`, `spakky-agent` |
+| `spakky-llm` | `LlmConfig`, `LlmAgentModel`, OpenAI/Anthropic/Google SDK provider, explicit `GoogleTextEmbedding` | `openai`, `anthropic`, `google-genai`, `google-auth`, `httpx`, `httpx2`, `jsonschema-rs`, `pydantic-settings`, `spakky-agent` |
 
 ### 태스크 플러그인
 
 | 플러그인 | 등록 컴포넌트 | 외부 의존성 |
 |---------|-------------|----------|
-| `spakky-task` | `TaskRegistrationPostProcessor` | (없음 — 추상화만 제공) |
+| `spakky-task` | `DirectTaskExecutor`, `TaskRegistrationPostProcessor` | (없음 — 추상화만 제공) |
 | `spakky-celery` | `CeleryConfig`, `CeleryPostProcessor`, `CeleryTaskDispatchAspect` (sync+async) | `celery`, `pydantic-settings`, `spakky-tracing` (컨텍스트 전파) |
 
 **태스크 시스템 아키텍처:**
@@ -1492,7 +1498,7 @@ flowchart TD
 | 플러그인 | 등록 컴포넌트 | 외부 의존성 |
 |---------|-------------|-----------|
 | `spakky-logging` | `LoggingConfig`, `LoggingSetupPostProcessor`, `LoggingAspect`, `AsyncLoggingAspect`, `LogContextBinder` | `pydantic-settings` |
-| `spakky-opentelemetry` | `OpenTelemetryConfig`, `OTelSetupPostProcessor`, `LogContextBridge`, `OpenTelemetryAgentTelemetry` + `IAgentTelemetry` binding | `opentelemetry-api/sdk/exporter`, `pydantic-settings`, `spakky-tracing`, `spakky-agent`; logging extra는 optional |
+| `spakky-opentelemetry` | `OpenTelemetryConfig`, `OTelSetupPostProcessor`, `LogContextBridge`, `OpenTelemetryAgentTelemetry` + `IAgentTelemetry` binding, `OpenTelemetryEventTelemetry` + `IEventTelemetry` binding | `opentelemetry-api/sdk/exporter`, `pydantic-settings`, `spakky-tracing`, `spakky-agent`, `spakky-event`; logging extra는 optional |
 
 **OTel Propagator 교체 메커니즘:**
 
@@ -1538,13 +1544,13 @@ Parent는 ambient `TraceContext`가 있으면 같은 trace/span id·flags의 non
 | UoW 패턴 | ❌ 불필요 | SQLAlchemy Session이 이미 UoW 역할 수행 |
 | 이벤트 수집 | `AggregateCollector` + Aspect | 자동화, 사용자 코드 무침투 |
 | Collector가 이벤트를 아나? | ❌ 모름 | Aggregate만 추적, SRP + 단방향 의존 |
-| Aspect 순서 | `@Order`로 제어 | Transaction(0) → Event(1) |
+| Aspect 순서 | `@Order`로 제어 | Event(0)가 바깥, Transaction(1)이 안쪽. commit이 끝난 뒤 발행 |
 | 발행 진입점 | `IEventPublisher` 단일 | 타입 기반 라우팅으로 Domain/Integration 통합 |
 | Domain Event 전달 | 명시적 `spakky-mediator`의 `EventMediator` | Spring `@EventListener`, eShop `MediatR` 패턴 |
 | Integration Event 전송 | `IEventBus` → `IEventTransport` 2단 분리 | eShop `IEventBus` 패턴, Outbox seam 확보, DI 경쟁 제거 |
 | Outbox 패턴 | `IEventBus` `@Primary` 교체, opt-in | 2단 인터페이스 분리로 PnP 달성, 강제 아닌 선택 |
 | 제공자 미설치 시 | handler 선언은 기동 오류, 미지원 발행은 typed configuration 오류 | 누락과 조용한 이벤트 폐기 방지 |
-| Handler 실패 | 전체 롤백 | 트랜잭션 내 실행 → 데이터 일관성 보장 |
+| Handler 실패 | 로그 후 나머지 handler 실행 | commit 뒤에 실행하므로 rollback하지 않음. `EventDeferredError`만 호출자에게 전파 |
 
 ### 플러그인 시스템
 
@@ -1582,7 +1588,11 @@ Parent는 ambient `TraceContext`가 있으면 같은 trace/span id·flags의 non
 | [0019](docs/adr/0019-minimal-retrieval-runtime.md) | Minimal retrieval runtime | Accepted |
 | [0020](docs/adr/0020-agent-memory-evaluation-cost-telemetry.md) | Semantic memory, evaluation, pricing과 Agent telemetry | Accepted |
 | [0021](docs/adr/0021-multimodal-model-content-and-llm-execution-policy.md) | Multimodal model content와 explicit LLM execution policy | Accepted |
+| [0022](docs/adr/0022-optional-domain-event-mediator-provider.md) | 로컬 domain event mediator의 명시적 플러그인 분리 | Accepted |
 | [0023](docs/adr/0023-live-per-run-signal-mailbox.md) | 실행별 신호 메일박스와 control·steering 두 차선 | Accepted |
+| [0024](docs/adr/0024-subscriber-delivery-contract.md) | 구독자별 전달 계약과 멱등 소비, 메모리 통합 이벤트 구현체 | Accepted |
+| [0025](docs/adr/0025-application-custom-agent-events.md) | 애플리케이션 정의 Agent 이벤트 | Accepted |
+| [0026](docs/adr/0026-full-json-schema-2020-12-structured-output.md) | 구조화 출력과 도구 스키마의 JSON Schema 2020-12 전체 지원 | Accepted |
 | [0027](docs/adr/0027-choreography-saga-with-event-faults.md) | 이벤트 `Fault`와 `@on_fault` 기반 코리오그래피 사가, 오케스트레이터 삭제 | Accepted |
 
 ---
