@@ -1099,7 +1099,7 @@ fn analyze_within_with_library_pod_expect_one_pod_per_application() {
     assert!(
         hints[0]
             .tooltip
-            .contains("Each application injects its own pod of `ILedger`")
+            .contains("Each application injects its own pod of `ILedger`: **BillingLedger**")
     );
 }
 
@@ -1295,4 +1295,73 @@ fn analyze_within_with_one_pod_chosen_by_different_rules_expect_no_single_reason
             vec!["FileLedger".to_owned()]
         )
     );
+}
+
+#[test]
+fn findings_with_a_loop_through_two_applications_expect_no_cycle() {
+    let root = std::env::temp_dir().join(format!("spakky-analyzer-loop-{}", std::process::id()));
+    let pod = "from spakky.core.pod.annotations.pod import Pod\n";
+    let files = [
+        (
+            "libs/ports",
+            "pyproject.toml",
+            "[project]\nname = \"ports\"\n".to_owned(),
+        ),
+        (
+            "libs/ports/ports",
+            "api.py",
+            format!(
+                "from abc import ABC\n\n{pod}\n\nclass IX(ABC): ...\n\n\nclass IY(ABC): ...\n\n\nclass IZ(ABC): ...\n\n\n@Pod()\nclass Core:\n    def __init__(self, x: IX) -> None: ...\n"
+            ),
+        ),
+        (
+            "libs/mid",
+            "pyproject.toml",
+            "[project]\nname = \"mid\"\ndependencies = [\"ports\"]\n".to_owned(),
+        ),
+        (
+            "libs/mid/mid",
+            "y.py",
+            format!(
+                "{pod}\nfrom ports.api import IY, IZ\n\n\n@Pod()\nclass YImpl(IY):\n    def __init__(self, z: IZ) -> None: ...\n"
+            ),
+        ),
+        (
+            "apps/a",
+            "pyproject.toml",
+            "[project]\nname = \"a\"\ndependencies = [\"mid\"]\n".to_owned(),
+        ),
+        (
+            "apps/a/a",
+            "impl.py",
+            format!(
+                "{pod}\nfrom ports.api import IX, IY, IZ\n\n\n@Pod()\nclass XA(IX):\n    def __init__(self, y: IY) -> None: ...\n\n\n@Pod()\nclass ZA(IZ): ...\n"
+            ),
+        ),
+        (
+            "apps/b",
+            "pyproject.toml",
+            "[project]\nname = \"b\"\ndependencies = [\"mid\"]\n".to_owned(),
+        ),
+        (
+            "apps/b/b",
+            "impl.py",
+            format!(
+                "{pod}\nfrom ports.api import IX, IZ, Core\n\n\n@Pod()\nclass XB(IX): ...\n\n\n@Pod()\nclass ZB(IZ):\n    def __init__(self, core: Core) -> None: ...\n"
+            ),
+        ),
+    ];
+    for (directory, file, text) in &files {
+        std::fs::create_dir_all(root.join(directory)).expect("create a project directory");
+        std::fs::write(root.join(directory).join(file), text).expect("write a project file");
+    }
+    let modules = spakky_analyzer::source::load(&root, None).expect("load the workspace");
+    let table = spakky_analyzer::symbols::SymbolTable::new(&modules);
+    let projects = spakky_analyzer::projects::Projects::read(&root);
+    let graph = PodGraph::analyze_within(&table, &projects);
+    std::fs::remove_dir_all(&root).expect("remove the workspace");
+
+    // XA는 apps/a에만, ZB는 apps/b에만 있어서 두 pod를 함께 담는 컨테이너가 없다.
+    assert_eq!(graph.cycles().len(), 1);
+    assert!(graph.findings().is_empty());
 }

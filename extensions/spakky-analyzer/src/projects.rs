@@ -32,8 +32,8 @@ impl Projects {
     /// Read every `pyproject.toml` below `root`; the root's own names no service.
     ///
     /// A file whose dependencies cannot be read (it does not parse, it has no
-    /// `[project]` table, or the table leaves `dependencies` to the build
-    /// backend) declares no project: its directory is treated like files
+    /// `[project]` table, or the table leaves `dependencies` or
+    /// `optional-dependencies` to the build backend) declares no project: its directory is treated like files
     /// outside every project. Projects under a test or example directory are
     /// skipped too, since they are built from the applications they exercise.
     pub fn read(root: &Path) -> Self {

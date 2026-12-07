@@ -131,6 +131,9 @@ pub struct PodInfo {
     /// Edits that put `@Primary()` above the pod's first decorator, with the
     /// import of `Primary` when the pod's file does not have it.
     pub mark_primary: Vec<Insertion>,
+    /// Applications whose containers hold the pod; empty when the workspace
+    /// is taken as one container.
+    pub applications: Vec<String>,
 }
 
 struct Request {
@@ -179,6 +182,11 @@ impl PodGraph {
             .collect();
         for (pod, dependencies) in pods.iter_mut().zip(resolved) {
             pod.dependencies = dependencies;
+            pod.applications = projects
+                .applications_of(&pod.service)
+                .into_iter()
+                .map(str::to_owned)
+                .collect();
         }
         Self::ordered(pods)
     }
@@ -424,6 +432,23 @@ impl PodGraph {
             if cycle.iter().any(|p| self.pods[*p].place.is_test_code()) {
                 continue;
             }
+            // 한 인자가 애플리케이션마다 다른 pod를 받으면 서로 다른 컨테이너의 pod가
+            // 이어져 보인다. 구성원을 모두 담는 애플리케이션이 없으면 순환이 아니다.
+            let mut apart = cycle
+                .iter()
+                .map(|p| &self.pods[*p].applications)
+                .filter(|applications| !applications.is_empty());
+            if let Some(first) = apart.next() {
+                let shared = apart.fold(first.clone(), |shared, applications| {
+                    shared
+                        .into_iter()
+                        .filter(|application| applications.contains(application))
+                        .collect()
+                });
+                if shared.is_empty() {
+                    continue;
+                }
+            }
             let mut names: Vec<&str> = cycle.iter().map(|p| self.pods[*p].name.as_str()).collect();
             names.push(self.pods[cycle[0]].name.as_str());
             let message = self.language.pod_cycle(&names.join(" -> "));
@@ -632,7 +657,7 @@ impl PodGraph {
                     language.injects_by_name(&chosen, &requested, count, &dependency.name)
                 }
                 ChoiceReason::NotChosen => language.injects(&chosen),
-                ChoiceReason::Application => language.injects_by_application(&requested),
+                ChoiceReason::Application => language.injects_by_application(&chosen, &requested),
             },
             DependencyState::Collection => language.injects_collection(&requested, count),
             DependencyState::Qualified => language.qualifier_chooses(&requested, count),
@@ -818,6 +843,7 @@ impl<'t, 'a> Declarations<'t, 'a> {
                 provides: self.ancestry(&symbol.qualname),
                 dependencies,
                 mark_primary: Self::mark_primary(module, &symbol.node.decorator_list),
+                applications: Vec::new(),
             });
         }
         for (index, module) in self.table.modules.iter().enumerate() {
@@ -850,6 +876,7 @@ impl<'t, 'a> Declarations<'t, 'a> {
                     provides,
                     dependencies: self.parameters(index, &node.parameters, 0),
                     mark_primary: Self::mark_primary(module, &node.decorator_list),
+                    applications: Vec::new(),
                 });
             }
         }
