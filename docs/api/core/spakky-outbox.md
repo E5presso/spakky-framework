@@ -32,6 +32,10 @@ Outbox 패턴 — 원자적 기록과 Relay 상태 계약
     options:
       show_root_heading: false
 
+::: spakky.outbox.relay.wakeup
+    options:
+      show_root_heading: false
+
 ## 공통
 
 ::: spakky.outbox.common.config

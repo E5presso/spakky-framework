@@ -20,6 +20,14 @@ Kafka 통합 — 이벤트 전송/수신
     options:
       show_root_heading: false
 
+::: spakky.plugins.kafka.event.worker
+    options:
+      show_root_heading: false
+
+::: spakky.plugins.kafka.event.records
+    options:
+      show_root_heading: false
+
 ## Auth Boundary
 
 ::: spakky.plugins.kafka.auth

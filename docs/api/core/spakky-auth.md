@@ -46,6 +46,10 @@ Provider-neutral 인증/인가 의미 모델입니다.
     options:
       show_root_heading: false
 
+::: spakky.auth.resolver
+    options:
+      show_root_heading: false
+
 ::: spakky.auth.metadata
     options:
       show_root_heading: false

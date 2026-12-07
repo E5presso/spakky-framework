@@ -43,6 +43,10 @@ Repository, Transaction 추상화 — 데이터 접근 계층
     options:
       show_root_heading: false
 
+::: spakky.data.persistency.transaction_synchronization
+    options:
+      show_root_heading: false
+
 ::: spakky.data.persistency.error
     options:
       show_root_heading: false

@@ -58,7 +58,7 @@
 
 ## 전달 계약
 
-통합 이벤트 소비자가 공통으로 따르는 구독자·재시도·dead-letter 계약입니다. 사용법은 [이벤트 시스템 가이드](../../guides/events.md#integration-event-전달-계약)를 참고하세요.
+통합 이벤트 소비자가 공통으로 따르는 구독자·재시도·dead-letter 계약입니다. 사용법은 [이벤트 시스템 가이드](../../guides/events.md#integration-event)를 참고하세요.
 
 ::: spakky.event.subscription
     options:
@@ -68,7 +68,17 @@
     options:
       show_root_heading: false
 
+::: spakky.event.retry
+    options:
+      show_root_heading: false
+
 ::: spakky.event.redrive
+    options:
+      show_root_heading: false
+
+## Telemetry
+
+::: spakky.event.telemetry
     options:
       show_root_heading: false
 
@@ -103,6 +113,10 @@
       show_root_heading: false
 
 ::: spakky.event.memory.config
+    options:
+      show_root_heading: false
+
+::: spakky.event.memory.post_processor
     options:
       show_root_heading: false
 

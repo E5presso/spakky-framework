@@ -357,6 +357,10 @@ checkpoint-bound field가 달라지면 pending action 전에 `agent_checkpoint_i
     options:
       show_root_heading: false
 
+::: spakky.agent.extension
+    options:
+      show_root_heading: false
+
 ::: spakky.agent.runner
     options:
       show_root_heading: false
@@ -504,6 +508,10 @@ checkpoint-bound field가 달라지면 pending action 전에 `agent_checkpoint_i
       show_root_heading: false
 
 ::: spakky.agent.interfaces.model
+    options:
+      show_root_heading: false
+
+::: spakky.agent.model_resolver
     options:
       show_root_heading: false
 

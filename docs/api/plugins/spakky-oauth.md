@@ -26,6 +26,10 @@ OAuth 2.0 client 플러그인 API입니다. Authorization code + PKCE, confident
     options:
       show_source: true
 
+::: spakky.plugins.oauth.constants
+    options:
+      show_source: true
+
 ::: spakky.plugins.oauth.error
     options:
       show_source: true

@@ -88,6 +88,12 @@ gRPC 서비스 컨트롤러 통합 — code-first, 타입 안전 프로토콜 �
     options:
       show_root_heading: false
 
+### Field 번호
+
+::: spakky.plugins.grpc.schema.field_number
+    options:
+      show_root_heading: false
+
 ### Descriptor 스냅샷
 
 ::: spakky.plugins.grpc.schema.snapshot

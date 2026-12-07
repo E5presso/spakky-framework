@@ -25,7 +25,7 @@ execution을 운영에서 사용하려면 `spakky-agent`와 `spakky-sqlalchemy[a
 `SqlAlchemyAgentStateRepository`, `SqlAlchemyAgentSignalRepository`,
 `SqlAlchemyAgentEvidenceRepository`, `SqlAlchemyAgentTaskStore`(`ITaskStore`)와
 `AgentStateTable`, `AgentSignalTable`, `AgentEvidenceTable`,
-`AgentConversationTurnTable`을 등록합니다. 운영용 in-memory fallback은 제공하지 않습니다.
+`AgentEvidenceOriginTable`, `AgentConversationTurnTable`을 등록합니다. 운영용 in-memory fallback은 제공하지 않습니다.
 
 ## 메인
 
@@ -86,6 +86,20 @@ execution을 운영에서 사용하려면 `spakky-agent`와 `spakky-sqlalchemy[a
       show_root_heading: false
 
 ::: spakky.plugins.sqlalchemy.outbox.table
+    options:
+      show_root_heading: false
+
+## 멱등 소비 처리 기록
+
+::: spakky.plugins.sqlalchemy.contributions.event
+    options:
+      show_root_heading: false
+
+::: spakky.plugins.sqlalchemy.event.store
+    options:
+      show_root_heading: false
+
+::: spakky.plugins.sqlalchemy.event.table
     options:
       show_root_heading: false
 
