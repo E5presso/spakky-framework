@@ -740,12 +740,16 @@ fn is_test_code_expect_tests_examples_and_test_files_only() {
         "app/test_reports.py",
         "app/reports_test.py",
         "app/conftest.py",
+        "apps/billing/src/billing/conftest.py",
+        "apps/billing/src/billing/tests/fakes.py",
     ] {
         assert!(place(path).is_test_code(), "{path} is test code");
     }
     for path in [
         "app/reports.py",
         "app/contest.py",
+        "apps/billing/src/billing/usecase/send_invoice_test.py",
+        "apps/billing/src/billing/test_mode.py",
         "latest/reports.py",
         "reports.py",
     ] {
@@ -941,4 +945,608 @@ fn hints_on_inherited_constructor_expect_one_hint_in_the_base_file() {
     assert_eq!(in_base[0].label, "← Clock");
     assert_eq!(in_base[0].place.line, 10);
     assert!(graph.hints("reports.py").is_empty());
+}
+
+const LEDGER_PORT: &str = "\
+from abc import ABC
+
+from spakky.core.pod.annotations.pod import Pod
+
+
+class ILedger(ABC): ...
+
+
+@Pod()
+class Audit:
+    def __init__(self, ledger: ILedger) -> None:
+        self.ledger = ledger
+";
+const BILLING_LEDGER: &str = "\
+from spakky.core.pod.annotations.pod import Pod
+from spakky.core.stereotype.usecase import UseCase
+
+from shop_ports.ledger import ILedger
+
+
+@Pod()
+class BillingLedger(ILedger): ...
+
+
+@UseCase()
+class Charge:
+    def __init__(self, ledger: ILedger) -> None:
+        self.ledger = ledger
+";
+const REFUND_LEDGER: &str = "\
+from spakky.core.pod.annotations.pod import Pod
+from spakky.core.stereotype.usecase import UseCase
+
+from shop_ports.ledger import ILedger
+
+
+@Pod()
+class RefundLedger(ILedger): ...
+
+
+@UseCase()
+class Refund:
+    def __init__(self, ledger: ILedger) -> None:
+        self.ledger = ledger
+";
+const SECOND_REFUND_LEDGER: &str = "\
+from spakky.core.pod.annotations.pod import Pod
+
+from shop_ports.ledger import ILedger
+
+
+@Pod()
+class ArchivedRefundLedger(ILedger): ...
+";
+
+/// Two applications that each provide the ledger of a library both depend on.
+fn ledger_workspace(label: &str, extra: &[(&str, &str, &str)]) -> (std::path::PathBuf, PodGraph) {
+    let root = std::env::temp_dir().join(format!(
+        "spakky-analyzer-ledger-{label}-{}",
+        std::process::id()
+    ));
+    let files = [
+        (
+            "libs/ports",
+            "pyproject.toml",
+            "[project]\nname = \"shop-ports\"\n",
+        ),
+        ("libs/ports/shop_ports", "ledger.py", LEDGER_PORT),
+        (
+            "apps/billing",
+            "pyproject.toml",
+            "[project]\nname = \"billing\"\ndependencies = [\"shop-ports>=1.0\"]\n",
+        ),
+        ("apps/billing/billing", "ledger.py", BILLING_LEDGER),
+        (
+            "apps/refund",
+            "pyproject.toml",
+            "[project]\nname = \"refund\"\ndependencies = [\"Shop_Ports[fast] ; python_version > '3.12'\"]\n",
+        ),
+        ("apps/refund/refund", "ledger.py", REFUND_LEDGER),
+    ];
+    for (directory, file, text) in files.iter().chain(extra) {
+        std::fs::create_dir_all(root.join(directory)).expect("create a project directory");
+        std::fs::write(root.join(directory).join(file), text).expect("write a project file");
+    }
+    let modules = spakky_analyzer::source::load(&root, None).expect("load the workspace");
+    let table = spakky_analyzer::symbols::SymbolTable::new(&modules);
+    let projects = spakky_analyzer::projects::Projects::read(&root);
+    let graph = PodGraph::analyze_within(&table, &projects);
+    std::fs::remove_dir_all(&root).expect("remove the workspace");
+    (root, graph)
+}
+
+fn first_dependency(graph: &PodGraph, pod: &str) -> (DependencyState, ChoiceReason, Vec<String>) {
+    let dependency = &graph
+        .pods
+        .iter()
+        .find(|candidate| candidate.name == pod)
+        .expect("the pod is declared")
+        .dependencies[0];
+    let shown = if dependency.chosen.is_empty() {
+        &dependency.candidates
+    } else {
+        &dependency.chosen
+    };
+    let names = shown.iter().map(|i| graph.pods[*i].name.clone()).collect();
+    (dependency.state, dependency.reason, names)
+}
+
+#[test]
+fn analyze_within_expect_each_application_to_inject_its_own_pod() {
+    let (_, graph) = ledger_workspace("apart", &[]);
+
+    assert_eq!(
+        first_dependency(&graph, "Charge"),
+        (
+            DependencyState::Resolved,
+            ChoiceReason::OnlyCandidate,
+            vec!["BillingLedger".to_owned()]
+        )
+    );
+    assert_eq!(
+        first_dependency(&graph, "Refund"),
+        (
+            DependencyState::Resolved,
+            ChoiceReason::OnlyCandidate,
+            vec!["RefundLedger".to_owned()]
+        )
+    );
+    assert!(graph.findings().is_empty());
+}
+
+#[test]
+fn analyze_within_with_library_pod_expect_one_pod_per_application() {
+    let (_, graph) = ledger_workspace("library", &[]);
+
+    assert_eq!(
+        first_dependency(&graph, "Audit"),
+        (
+            DependencyState::Resolved,
+            ChoiceReason::Application,
+            vec!["BillingLedger".to_owned(), "RefundLedger".to_owned()]
+        )
+    );
+    let hints = graph.hints("libs/ports/shop_ports/ledger.py");
+    assert_eq!(hints.len(), 1);
+    assert_eq!(hints[0].label, "← one of 2 pods, by application");
+    assert_eq!(hints[0].target, None);
+    assert!(
+        hints[0]
+            .tooltip
+            .contains("Each application injects its own pod of `ILedger`: **BillingLedger**")
+    );
+}
+
+#[test]
+fn analyze_within_with_two_pods_in_one_application_expect_ambiguous_there_only() {
+    let (_, graph) = ledger_workspace(
+        "twice",
+        &[("apps/refund/refund", "archive.py", SECOND_REFUND_LEDGER)],
+    );
+
+    assert_eq!(
+        first_dependency(&graph, "Charge").0,
+        DependencyState::Resolved
+    );
+    let expected = vec!["ArchivedRefundLedger".to_owned(), "RefundLedger".to_owned()];
+    assert_eq!(
+        first_dependency(&graph, "Refund"),
+        (
+            DependencyState::Ambiguous,
+            ChoiceReason::NotChosen,
+            expected.clone()
+        )
+    );
+    assert_eq!(
+        first_dependency(&graph, "Audit"),
+        (
+            DependencyState::Ambiguous,
+            ChoiceReason::NotChosen,
+            expected
+        )
+    );
+}
+
+#[test]
+fn analyze_with_several_projects_expect_one_container_for_the_workspace() {
+    let root = std::env::temp_dir().join(format!(
+        "spakky-analyzer-ledger-whole-{}",
+        std::process::id()
+    ));
+    for (directory, file, text) in [
+        ("libs/ports/shop_ports", "ledger.py", LEDGER_PORT),
+        ("apps/billing/billing", "ledger.py", BILLING_LEDGER),
+        ("apps/refund/refund", "ledger.py", REFUND_LEDGER),
+    ] {
+        std::fs::create_dir_all(root.join(directory)).expect("create a project directory");
+        std::fs::write(root.join(directory).join(file), text).expect("write a project file");
+    }
+    let modules = spakky_analyzer::source::load(&root, None).expect("load the workspace");
+    let table = spakky_analyzer::symbols::SymbolTable::new(&modules);
+    let projects = spakky_analyzer::projects::Projects::read(&root);
+    let graph = PodGraph::analyze_within(&table, &projects);
+    std::fs::remove_dir_all(&root).expect("remove the workspace");
+
+    assert_eq!(
+        first_dependency(&graph, "Charge").0,
+        DependencyState::Ambiguous
+    );
+}
+
+#[test]
+fn analyze_within_with_no_application_holding_a_pod_expect_the_whole_workspace() {
+    // apps/payout의 pyproject.toml이 shop-ports 의존을 적지 않아도, 전처럼 그 pod를 찾는다.
+    let (_, graph) = ledger_workspace(
+        "undeclared",
+        &[
+            (
+                "apps/payout",
+                "pyproject.toml",
+                "[project]\nname = \"payout\"\n",
+            ),
+            (
+                "apps/payout/payout",
+                "audit.py",
+                "from spakky.core.pod.annotations.pod import Pod\n\nfrom shop_ports.ledger import Audit\n\n\n@Pod()\nclass Payout:\n    def __init__(self, audit: Audit) -> None:\n        self.audit = audit\n",
+            ),
+        ],
+    );
+
+    assert_eq!(
+        first_dependency(&graph, "Payout"),
+        (
+            DependencyState::Resolved,
+            ChoiceReason::OnlyCandidate,
+            vec!["Audit".to_owned()]
+        )
+    );
+    assert!(graph.findings().is_empty());
+}
+
+#[test]
+fn analyze_within_with_a_test_project_over_the_applications_expect_them_apart() {
+    let (_, graph) = ledger_workspace(
+        "e2e",
+        &[(
+            "tests/e2e",
+            "pyproject.toml",
+            "[project]\nname = \"e2e\"\ndependencies = [\"billing\", \"refund\"]\n",
+        )],
+    );
+
+    assert_eq!(
+        first_dependency(&graph, "Charge").0,
+        DependencyState::Resolved
+    );
+    assert_eq!(
+        first_dependency(&graph, "Refund").0,
+        DependencyState::Resolved
+    );
+    assert!(graph.findings().is_empty());
+}
+
+const AUDIT_OWNER: &str = "\
+from spakky.core.pod.annotations.pod import Pod
+
+from shop_ports.ledger import ILedger
+
+
+@Pod()
+class MemoryLedger(ILedger): ...
+
+
+@Pod()
+class NullLedger(ILedger): ...
+";
+const PRIMARY_LEDGER: &str = "\
+from spakky.core.pod.annotations.pod import Pod
+from spakky.core.pod.annotations.primary import Primary
+
+from shop_ports.ledger import ILedger
+
+
+@Primary()
+@Pod()
+class FileLedger(ILedger): ...
+";
+
+#[test]
+fn analyze_within_with_primary_in_a_project_no_application_declares_expect_it_chosen() {
+    // 루트 pyproject.toml이 라이브러리들을 묶는 애플리케이션이면 분석기는 그 관계를 읽지 않는다.
+    // 그래도 전처럼 다른 프로젝트의 @Primary를 고른다.
+    let (_, graph) = ledger_workspace(
+        "primary",
+        &[
+            ("apps/billing/billing", "defaults.py", AUDIT_OWNER),
+            (
+                "libs/infra",
+                "pyproject.toml",
+                "[project]\nname = \"infra\"\ndependencies = [\"shop-ports\"]\n",
+            ),
+            ("libs/infra/infra", "ledger.py", PRIMARY_LEDGER),
+        ],
+    );
+
+    assert_eq!(
+        first_dependency(&graph, "Charge"),
+        (
+            DependencyState::Resolved,
+            ChoiceReason::Primary,
+            vec!["FileLedger".to_owned()]
+        )
+    );
+    assert!(graph.findings().is_empty());
+    let charge = graph
+        .pods
+        .iter()
+        .find(|pod| pod.name == "Charge")
+        .expect("the pod is declared");
+    let dependency = &charge.dependencies[0];
+    assert!(dependency.candidates.contains(&dependency.chosen[0]));
+    assert_eq!(dependency.candidates.len(), 5);
+}
+
+#[test]
+fn analyze_within_with_one_pod_chosen_by_different_rules_expect_no_single_reason() {
+    let (_, graph) = ledger_workspace(
+        "rules",
+        &[
+            ("libs/ports/shop_ports", "file_ledger.py", PRIMARY_LEDGER),
+            (
+                "apps/payout",
+                "pyproject.toml",
+                "[project]\nname = \"payout\"\ndependencies = [\"shop-ports\"]\n",
+            ),
+        ],
+    );
+
+    // apps/payout에는 FileLedger뿐이고, apps/billing과 apps/refund에서는 @Primary라서 고른다.
+    assert_eq!(
+        first_dependency(&graph, "Audit"),
+        (
+            DependencyState::Resolved,
+            ChoiceReason::NotChosen,
+            vec!["FileLedger".to_owned()]
+        )
+    );
+}
+
+#[test]
+fn findings_with_a_loop_through_two_applications_expect_no_cycle() {
+    let root = std::env::temp_dir().join(format!("spakky-analyzer-loop-{}", std::process::id()));
+    let pod = "from spakky.core.pod.annotations.pod import Pod\n";
+    let files = [
+        (
+            "libs/ports",
+            "pyproject.toml",
+            "[project]\nname = \"ports\"\n".to_owned(),
+        ),
+        (
+            "libs/ports/ports",
+            "api.py",
+            format!(
+                "from abc import ABC\n\n{pod}\n\nclass IX(ABC): ...\n\n\nclass IY(ABC): ...\n\n\nclass IZ(ABC): ...\n\n\n@Pod()\nclass Core:\n    def __init__(self, x: IX) -> None: ...\n"
+            ),
+        ),
+        (
+            "libs/mid",
+            "pyproject.toml",
+            "[project]\nname = \"mid\"\ndependencies = [\"ports\"]\n".to_owned(),
+        ),
+        (
+            "libs/mid/mid",
+            "y.py",
+            format!(
+                "{pod}\nfrom ports.api import IY, IZ\n\n\n@Pod()\nclass YImpl(IY):\n    def __init__(self, z: IZ) -> None: ...\n"
+            ),
+        ),
+        (
+            "apps/a",
+            "pyproject.toml",
+            "[project]\nname = \"a\"\ndependencies = [\"mid\"]\n".to_owned(),
+        ),
+        (
+            "apps/a/a",
+            "impl.py",
+            format!(
+                "{pod}\nfrom ports.api import IX, IY, IZ\n\n\n@Pod()\nclass XA(IX):\n    def __init__(self, y: IY) -> None: ...\n\n\n@Pod()\nclass ZA(IZ): ...\n"
+            ),
+        ),
+        (
+            "apps/b",
+            "pyproject.toml",
+            "[project]\nname = \"b\"\ndependencies = [\"mid\"]\n".to_owned(),
+        ),
+        (
+            "apps/b/b",
+            "impl.py",
+            format!(
+                "{pod}\nfrom ports.api import IX, IZ, Core\n\n\n@Pod()\nclass XB(IX): ...\n\n\n@Pod()\nclass ZB(IZ):\n    def __init__(self, core: Core) -> None: ...\n"
+            ),
+        ),
+    ];
+    for (directory, file, text) in &files {
+        std::fs::create_dir_all(root.join(directory)).expect("create a project directory");
+        std::fs::write(root.join(directory).join(file), text).expect("write a project file");
+    }
+    let modules = spakky_analyzer::source::load(&root, None).expect("load the workspace");
+    let table = spakky_analyzer::symbols::SymbolTable::new(&modules);
+    let projects = spakky_analyzer::projects::Projects::read(&root);
+    let graph = PodGraph::analyze_within(&table, &projects);
+    std::fs::remove_dir_all(&root).expect("remove the workspace");
+
+    // XA는 apps/a에만, ZB는 apps/b에만 있어서 두 pod를 함께 담는 컨테이너가 없다.
+    assert_eq!(graph.cycles().len(), 1);
+    assert!(graph.findings().is_empty());
+}
+
+/// Write a workspace, analyze it within its projects, and remove it.
+fn analyzed_workspace(label: &str, files: &[(&str, &str, String)]) -> PodGraph {
+    let root = std::env::temp_dir().join(format!("spakky-analyzer-{label}-{}", std::process::id()));
+    for (directory, file, text) in files {
+        std::fs::create_dir_all(root.join(directory)).expect("create a project directory");
+        std::fs::write(root.join(directory).join(file), text).expect("write a project file");
+    }
+    let modules = spakky_analyzer::source::load(&root, None).expect("load the workspace");
+    let table = spakky_analyzer::symbols::SymbolTable::new(&modules);
+    let projects = spakky_analyzer::projects::Projects::read(&root);
+    let graph = PodGraph::analyze_within(&table, &projects);
+    std::fs::remove_dir_all(&root).expect("remove the workspace");
+    graph
+}
+
+const POD_IMPORTS: &str = "from spakky.core.pod.annotations.pod import Pod\nfrom spakky.core.pod.annotations.primary import Primary\n";
+
+#[test]
+fn findings_with_a_loop_inside_a_shared_library_broken_by_each_application_expect_no_cycle() {
+    let graph = analyzed_workspace(
+        "library-loop",
+        &[
+            (
+                "libs/l",
+                "pyproject.toml",
+                "[project]\nname = \"l\"\n".to_owned(),
+            ),
+            (
+                "libs/l/l",
+                "api.py",
+                format!(
+                    "from abc import ABC\n\n{POD_IMPORTS}\n\nclass IX(ABC): ...\n\n\nclass IZ(ABC): ...\n\n\n@Pod()\nclass Core:\n    def __init__(self, x: IX) -> None: ...\n\n\n@Pod()\nclass X1(IX):\n    def __init__(self, z: IZ) -> None: ...\n\n\n@Pod()\nclass Z1(IZ):\n    def __init__(self, core: Core) -> None: ...\n"
+                ),
+            ),
+            (
+                "apps/a",
+                "pyproject.toml",
+                "[project]\nname = \"a\"\ndependencies = [\"l\"]\n".to_owned(),
+            ),
+            (
+                "apps/a/a",
+                "impl.py",
+                format!(
+                    "{POD_IMPORTS}\nfrom l.api import IZ\n\n\n@Primary()\n@Pod()\nclass ZA(IZ): ...\n"
+                ),
+            ),
+            (
+                "apps/b",
+                "pyproject.toml",
+                "[project]\nname = \"b\"\ndependencies = [\"l\"]\n".to_owned(),
+            ),
+            (
+                "apps/b/b",
+                "impl.py",
+                format!(
+                    "{POD_IMPORTS}\nfrom l.api import IX\n\n\n@Primary()\n@Pod()\nclass XB(IX): ...\n"
+                ),
+            ),
+        ],
+    );
+
+    // apps/a에서는 X1이 ZA를 받고, apps/b에서는 Core가 XB를 받아서 어느 컨테이너에도 순환이 없다.
+    assert!(graph.findings().is_empty());
+}
+
+#[test]
+fn findings_with_a_loop_through_undeclared_dependencies_expect_cycle() {
+    let graph = analyzed_workspace(
+        "undeclared-loop",
+        &[
+            (
+                "libs/core",
+                "pyproject.toml",
+                "[project]\nname = \"core\"\n".to_owned(),
+            ),
+            (
+                "libs/core/core",
+                "api.py",
+                format!(
+                    "from abc import ABC\n\n{POD_IMPORTS}\n\nclass IX(ABC): ...\n\n\n@Pod()\nclass Core:\n    def __init__(self, x: IX) -> None: ...\n"
+                ),
+            ),
+            (
+                "apps/a",
+                "pyproject.toml",
+                "[project]\nname = \"a\"\n".to_owned(),
+            ),
+            (
+                "apps/a/a",
+                "impl.py",
+                format!(
+                    "{POD_IMPORTS}\nfrom core.api import IX, Core\n\n\n@Pod()\nclass XA(IX):\n    def __init__(self, core: Core) -> None: ...\n"
+                ),
+            ),
+        ],
+    );
+
+    // apps/a가 core 의존을 적지 않아도, 작업 폴더 전체에서 고른 두 주입은 한 컨테이너의 것이다.
+    let findings = graph.findings();
+    assert_eq!(findings.len(), 2);
+    assert!(findings[0].message.contains("Pod dependency cycle"));
+}
+
+#[test]
+fn findings_with_a_loop_inside_one_application_expect_cycle() {
+    let graph = analyzed_workspace(
+        "application-loop",
+        &[
+            (
+                "libs/l",
+                "pyproject.toml",
+                "[project]\nname = \"l\"\n".to_owned(),
+            ),
+            (
+                "libs/l/l",
+                "api.py",
+                format!(
+                    "{POD_IMPORTS}\n\n@Pod()\nclass Left:\n    def __init__(self, right: \"Right\") -> None: ...\n\n\n@Pod()\nclass Right:\n    def __init__(self, left: Left) -> None: ...\n"
+                ),
+            ),
+            (
+                "apps/a",
+                "pyproject.toml",
+                "[project]\nname = \"a\"\ndependencies = [\"l\"]\n".to_owned(),
+            ),
+            (
+                "apps/b",
+                "pyproject.toml",
+                "[project]\nname = \"b\"\ndependencies = [\"l\"]\n".to_owned(),
+            ),
+        ],
+    );
+
+    assert_eq!(graph.findings().len(), 2);
+}
+
+#[test]
+fn findings_with_a_wrapper_pod_alone_in_one_application_expect_no_cycle() {
+    let graph = analyzed_workspace(
+        "wrapper",
+        &[
+            (
+                "libs/l",
+                "pyproject.toml",
+                "[project]\nname = \"l\"\n".to_owned(),
+            ),
+            (
+                "libs/l/l",
+                "api.py",
+                format!(
+                    "from abc import ABC\n\n{POD_IMPORTS}\n\nclass IX(ABC): ...\n\n\n@Pod()\nclass Caching(IX):\n    def __init__(self, inner: IX) -> None: ...\n"
+                ),
+            ),
+            (
+                "apps/a",
+                "pyproject.toml",
+                "[project]\nname = \"a\"\ndependencies = [\"l\"]\n".to_owned(),
+            ),
+            (
+                "apps/a/a",
+                "impl.py",
+                format!(
+                    "{POD_IMPORTS}\nfrom l.api import IX\n\n\n@Primary()\n@Pod()\nclass XA(IX): ...\n"
+                ),
+            ),
+            (
+                "apps/b",
+                "pyproject.toml",
+                "[project]\nname = \"b\"\ndependencies = [\"l\"]\n".to_owned(),
+            ),
+        ],
+    );
+
+    // apps/b에는 IX pod가 Caching뿐이다. Caching이 자기를 받는다고 보지 않는다.
+    assert_eq!(
+        first_dependency(&graph, "Caching"),
+        (
+            DependencyState::Resolved,
+            ChoiceReason::Primary,
+            vec!["XA".to_owned()]
+        )
+    );
+    assert!(graph.findings().is_empty());
 }

@@ -7,6 +7,7 @@ use std::time::Instant;
 use serde_json::json;
 use spakky_analyzer::events::EventFlow;
 use spakky_analyzer::pods::PodGraph;
+use spakky_analyzer::projects::Projects;
 use spakky_analyzer::server;
 use spakky_analyzer::source::load;
 use spakky_analyzer::symbols::SymbolTable;
@@ -55,7 +56,7 @@ fn main() -> ExitCode {
     let table = SymbolTable::new(&modules);
     let indexed = started.elapsed();
     let output = if *command == POD_COMMAND {
-        let graph = PodGraph::analyze(&table);
+        let graph = PodGraph::analyze_within(&table, &Projects::read(Path::new(root)));
         {
             let findings: Vec<serde_json::Value> = graph
                 .findings()
