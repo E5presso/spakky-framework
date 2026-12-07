@@ -1,8 +1,10 @@
 [package]
 name = "spakky-analyzer"
-version = "0.1.0"
+version = "13.3.0"
 edition = "2024"
 description = "Static analysis of a Spakky project: pod injection and event flow"
+license = "MIT"
+repository = "https://github.com/E5presso/spakky-framework"
 publish = false
 
 [dependencies]

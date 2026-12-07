@@ -65,6 +65,9 @@ version_files = [
   "plugins/spakky-oauth/pyproject.toml:version",
   "plugins/spakky-policy/pyproject.toml:version",
   "plugins/spakky-mcp/pyproject.toml:version",
+  "extensions/spakky-analyzer/pyproject.toml:version",
+  "extensions/spakky-analyzer/Cargo.toml:^version",
+  'extensions/vscode/package.json:^  "version"',
 ]
 update_changelog_on_bump = true
 
