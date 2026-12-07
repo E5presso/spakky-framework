@@ -12,7 +12,7 @@
 3. `RabbitMQEventConsumer`가 백그라운드 서비스로 구독자마다 큐 하나를 소비하며 핸들러에 dispatch
 4. 실패한 핸들러는 `retry` 설정에 따라 재시도하고, 끝내 실패한 메시지는 그 구독자의 dead-letter 큐로 이동
 
-핸들러 실행·재시도·dead-letter·redrive 규칙은 모든 브로커가 공유하는 [Integration Event 전달 계약](events.md#integration-event-전달-계약)을 따릅니다. 이 문서는 그 계약이 RabbitMQ에서 어떤 큐와 동작으로 구현되는지를 설명합니다.
+핸들러 실행·재시도·dead-letter·redrive 규칙은 모든 브로커가 공유하는 [Integration Event 전달 계약](events.md#integration-event)을 따릅니다. 이 문서는 그 계약이 RabbitMQ에서 어떤 큐와 동작으로 구현되는지를 설명합니다.
 
 ---
 
@@ -160,7 +160,7 @@ class ShippingHandler:
 - 큐·exchange·바인딩은 Consumer가 기동할 때 선언합니다. 이름 있는 구독자의 큐는 Consumer가 한 번 기동한 뒤부터 메시지를 받으므로, 발행 서비스보다 소비 서비스를 먼저 배포하세요.
 - 발행 Transport는 기본적으로 이벤트 이름 큐(이름 없는 구독자의 큐)를 선언하고 바인딩합니다. 어떤 이벤트의 소비자가 모두 이름 있는 구독자라면 이 큐에는 아무도 소비하지 않는 메시지가 쌓이므로, 발행 서비스에서 `SPAKKY_RABBITMQ__DECLARE_DEFAULT_QUEUE=false`로 끄세요. 이 값을 끄면 Transport는 큐를 만들지 않으므로, 소비 큐가 아직 없을 때 발행한 메시지는 브로커가 버립니다.
 - 한 구독(구독자와 이벤트 타입의 쌍)의 핸들러는 모두 동기이거나 모두 비동기여야 합니다. 동기·비동기 Consumer가 같은 큐를 나눠 소비하게 되기 때문입니다.
-- 구독자 이름 규칙과 예약어(`dlq`, `dlt`, `retry`, `redrive`는 쓸 수 없음)는 [Integration Event 전달 계약](events.md#integration-event-전달-계약)의 "구독자" 절을 따릅니다. 예약어 덕분에 구독자 큐 이름이 다른 구독자의 대기 큐·dead-letter 큐 이름과 겹치지 않습니다.
+- 구독자 이름 규칙과 예약어(`dlq`, `dlt`, `retry`, `redrive`는 쓸 수 없음)는 [Integration Event 전달 계약](events.md#integration-event)의 "구독자" 절을 따릅니다. 예약어 덕분에 구독자 큐 이름이 다른 구독자의 대기 큐·dead-letter 큐 이름과 겹치지 않습니다.
 - `<event_name>.<구독자>` 형태의 큐 이름이 다른 이벤트의 `event_name`과 겹치지 않도록 이벤트 이름을 정하세요.
 
 !!! note "`partition_key`는 RabbitMQ 라우팅에 사용되지 않습니다"
@@ -225,7 +225,7 @@ sequenceDiagram
 
 ---
 
-## 재시도
+## 재시도 { #retry }
 
 `retry` 설정(`RetryPolicy`)은 구독자 큐마다 독립적으로 적용됩니다. 한 구독자 안에서 핸들러 하나가 실패해도 나머지는 모두 실행하고, 재시도는 아직 성공하지 못한 핸들러만 다시 실행합니다. 기본값은 `max_attempts=1`이라 재시도 없이 바로 dead-letter 큐로 갑니다.
 
@@ -259,7 +259,7 @@ sequenceDiagram
 - 역직렬화할 수 없는 payload, 해석할 수 없는 재시도 상태 헤더: 핸들러를 호출하지 않고 바로 dead-letter 큐로 갑니다.
 - `EventDeferredError(retry_after)`: 시도 횟수를 세지 않고 `retry_after`만큼 기다렸다가 다시 전달합니다. `blocking`에서는 제자리에서, `delayed`에서는 대기 큐에서 기다립니다. 재시도 불가 실패가 없는 전달에서 핸들러 하나라도 deferral을 내면, 다른 핸들러의 재시도 가능한 실패가 있어도 전달 전체가 시도 횟수 없이 기다립니다.
 
-메시지 하나의 결과는 하나이므로, 핸들러 결과가 섞일 때의 우선순위(재시도 불가 실패 → deferral → 재시도)는 [Integration Event 전달 계약](events.md#integration-event-전달-계약)이 정합니다. 어느 경우든 아직 성공하지 못한 핸들러만 다음 전달에서 실행됩니다.
+메시지 하나의 결과는 하나이므로, 핸들러 결과가 섞일 때의 우선순위(재시도 불가 실패 → deferral → 재시도)는 [Integration Event 전달 계약](events.md#integration-event)이 정합니다. 어느 경우든 아직 성공하지 못한 핸들러만 다음 전달에서 실행됩니다.
 
 ---
 
@@ -275,7 +275,7 @@ sequenceDiagram
 | `x-spakky-dead-letter-attempts` | 시도 횟수 |
 | `x-spakky-dead-letter-failed-at` | 마지막 시도가 끝난 시각(ISO 8601) |
 
-원본은 브로커가 dead-letter 사본을 확인한 뒤에만 ack합니다. 확인되지 않으면 원본을 requeue하므로 메시지를 잃지 않습니다. 대신 같은 메시지가 dead-letter 큐에 두 번 들어갈 수 있으니, 부작용이 있는 핸들러는 [멱등 소비](events.md#멱등-소비)를 함께 쓰세요.
+원본은 브로커가 dead-letter 사본을 확인한 뒤에만 ack합니다. 확인되지 않으면 원본을 requeue하므로 메시지를 잃지 않습니다. 대신 같은 메시지가 dead-letter 큐에 두 번 들어갈 수 있으니, 부작용이 있는 핸들러는 [멱등 소비](events.md#idempotent-consumption)를 함께 쓰세요.
 
 재시도·dead-letter 사본에는 문자열(또는 bytes) 값 헤더만 옮겨집니다.
 

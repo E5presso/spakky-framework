@@ -264,7 +264,7 @@ DDL을 실행하지 않은 채 배포하면 다음 두 곳이 깨집니다.
 
 - Outbox 메시지의 `traceparent` 헤더는 이 발행 기록의 span id를 가리킵니다. 그래서 소비자의 처리 스팬은 발행 스팬의 자식이 되고, 두 스팬 사이의 간격에 메시지가 Outbox에 머문 시간이 들어갑니다.
 - Relay가 브로커로 보낸 시점은 따로 기록하지 않습니다.
-- 스팬 이름과 속성은 [OpenTelemetry 통합](opentelemetry.md#이벤트-스팬)에 있습니다.
+- 스팬 이름과 속성은 [OpenTelemetry 통합](opentelemetry.md#event-spans)에 있습니다.
 
 ## 인증 컨텍스트 전파
 
@@ -274,7 +274,7 @@ DDL을 실행하지 않은 채 배포하면 다음 두 곳이 깨집니다.
 
 `spakky-saga`를 함께 로드하면 `OutboxEventBus` / `AsyncOutboxEventBus`는 `@on_event` 핸들러 안에서 발행된 Integration Event의 Outbox message headers에 `x-spakky-saga-causes`를 저장합니다. 값은 그 핸들러가 처리하던 이벤트의 이름과 본문입니다. Relay가 전송할 때 이 헤더가 그대로 브로커 메시지에 포함됩니다.
 
-구독자가 이벤트를 포기했을 때 나가는 `Fault`는 Outbox 테이블을 거치지 않고 `DirectEventBus` / `AsyncDirectEventBus`로 바로 브로커에 전송됩니다. 자세한 내용은 [사가 심화](saga-advanced.md#spakky-outbox와-함께-쓸-때)에 있습니다.
+구독자가 이벤트를 포기했을 때 나가는 `Fault`는 Outbox 테이블을 거치지 않고 `DirectEventBus` / `AsyncDirectEventBus`로 바로 브로커에 전송됩니다. 자세한 내용은 [사가 심화](saga-advanced.md#spakky-outbox)에 있습니다.
 
 ---
 

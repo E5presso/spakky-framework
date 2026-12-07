@@ -212,7 +212,7 @@ uv add "spakky-opentelemetry[logging]"
 
 ---
 
-## 이벤트 스팬
+## 이벤트 스팬 { #event-spans }
 
 `OpenTelemetryEventTelemetry`는 `spakky-event`의 `IEventTelemetry` 구현체입니다. 플러그인을 로드하면 등록되고, `OTelSetupPostProcessor`가 `TracerProvider`에 `PresetSpanIdGenerator`를 넣어 스팬이 이벤트 헤더에 실린 span id를 그대로 갖게 합니다.
 

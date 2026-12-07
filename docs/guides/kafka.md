@@ -57,7 +57,7 @@ export SPAKKY_KAFKA__POLL_TIMEOUT=1.0
 | `sasl_mechanism` | `SPAKKY_KAFKA__SASL_MECHANISM` | `None` | SASL 인증 메커니즘 |
 | `sasl_username` | `SPAKKY_KAFKA__SASL_USERNAME` | `None` | SASL 사용자명 |
 | `sasl_password` | `SPAKKY_KAFKA__SASL_PASSWORD` | `None` | SASL 비밀번호 |
-| `ssl_ca_location` | `SPAKKY_KAFKA__SSL_CA_LOCATION` | `None` | PEM CA 파일 경로. 생략하면 시스템 신뢰 저장소 사용 — [TLS 인증서](#tls-인증서) 참조 |
+| `ssl_ca_location` | `SPAKKY_KAFKA__SSL_CA_LOCATION` | `None` | PEM CA 파일 경로. 생략하면 시스템 신뢰 저장소 사용 — [TLS 인증서](#tls) 참조 |
 | `ssl_certificate_location` | `SPAKKY_KAFKA__SSL_CERTIFICATE_LOCATION` | `None` | PEM client 인증서 경로 |
 | `ssl_key_location` | `SPAKKY_KAFKA__SSL_KEY_LOCATION` | `None` | 암호화되지 않은 PEM client 키 경로 |
 | `number_of_partitions` | `SPAKKY_KAFKA__NUMBER_OF_PARTITIONS` | `1` | 토픽 파티션 수 |
@@ -66,8 +66,8 @@ export SPAKKY_KAFKA__POLL_TIMEOUT=1.0
 | `poll_timeout` | `SPAKKY_KAFKA__POLL_TIMEOUT` | `1.0` | 폴링 타임아웃 (초) |
 | `dead_letter_topic_suffix` | `SPAKKY_KAFKA__DEAD_LETTER_TOPIC_SUFFIX` | `.dlt` | 원본 토픽에 붙여 dead-letter 토픽 이름을 만드는 접미사 |
 | `retry_topic_suffix` | `SPAKKY_KAFKA__RETRY_TOPIC_SUFFIX` | `.retry` | retry 토픽 이름을 만드는 접미사 (`mode`가 `delayed`인 구독자만 사용, dead-letter 접미사와 달라야 함) |
-| `retry` | `SPAKKY_KAFKA__RETRY__*` | `max_attempts=1` | 모든 구독자의 바탕 재시도 정책 — [재시도](#재시도) 참조 |
-| `subscriber_retry` | `SPAKKY_KAFKA__SUBSCRIBER_RETRY` (JSON) | `{}` | 구독자 이름마다 덮는 재시도 — [구독자마다 다른 재시도](#구독자마다-다른-재시도) 참조 |
+| `retry` | `SPAKKY_KAFKA__RETRY__*` | `max_attempts=1` | 모든 구독자의 바탕 재시도 정책 — [재시도](#retry) 참조 |
+| `subscriber_retry` | `SPAKKY_KAFKA__SUBSCRIBER_RETRY` (JSON) | `{}` | 구독자 이름마다 덮는 재시도 — [구독자마다 다른 재시도](#per-subscriber-retry) 참조 |
 | `dead_letter_delivery_timeout` | `SPAKKY_KAFKA__DEAD_LETTER_DELIVERY_TIMEOUT` | `10.0` | retry·dead-letter 레코드 배달을 기다리는 최대 시간 (초) |
 | `redrive_timeout` | `SPAKKY_KAFKA__REDRIVE_TIMEOUT` | `10.0` | redrive가 dead letter 없이 브로커를 기다리는 최대 시간 (초) |
 | `consumer_overrides` | `SPAKKY_KAFKA__CONSUMER_OVERRIDES` (JSON) | `{}` | 모든 구독자·redrive consumer에 덧붙이는 librdkafka 설정 |
@@ -93,7 +93,7 @@ export SPAKKY_KAFKA__SUBSCRIBER_CONSUMER_OVERRIDES='{"report-builder": {"max.pol
 > 실행합니다.
 >
 > **Breaking change**: 토픽 생성 오류를 더 이상 무시하지 않습니다. 필요한 토픽이 없고
-> `CreateTopics` 권한도 없으면 consumer 시작이 실패합니다 — [구독자](#구독자-subscriber)의
+> `CreateTopics` 권한도 없으면 consumer 시작이 실패합니다 — [구독자](#subscriber)의
 > "토픽 생성 권한" 참조.
 
 ---
@@ -258,7 +258,7 @@ class ShippingHandler:
 `subscriber`를 생략한 핸들러는 이름 없는 구독자에 속하며, 종전과 같은 group id와
 dead-letter 토픽을 씁니다. 구독자 이름 규칙(허용 문자, 예약된 이름)과 한 메시지에서 핸들러
 결과가 섞였을 때의 판정 순서는 모든 브로커에 공통이며
-[Integration Event 전달 계약](events.md#integration-event-전달-계약)을 따릅니다.
+[Integration Event 전달 계약](events.md#integration-event)을 따릅니다.
 
 | 자원 | 이름 없는 구독자 | 구독자 `s` |
 |------|------------------|------------|
@@ -289,7 +289,7 @@ dead-letter 토픽을 씁니다. 구독자 이름 규칙(허용 문자, 예약�
   `<topic>[.<subscriber>]<retry_topic_suffix>`를 미리 만들어 두어야 합니다. 필요한 토픽이
   모두 있으면 생성을 요청하지 않습니다.
 
-## 재시도
+## 재시도 { #retry }
 
 `retry`(`spakky.event.retry.RetryPolicy`)가 구독자마다 독립적으로 적용됩니다.
 
@@ -330,7 +330,7 @@ dead-letter 토픽을 씁니다. 구독자 이름 규칙(허용 문자, 예약�
   retry 토픽이 비었는지 확인하십시오.
 
 
-### 구독자마다 다른 재시도
+### 구독자마다 다른 재시도 { #per-subscriber-retry }
 
 `retry`는 모든 구독자의 바탕입니다. 구독자마다 다른 재시도가 필요하면 코드에서
 `@EventHandler(retry=...)`로 선언하거나, 배포 설정의 `subscriber_retry`로 줍니다.
