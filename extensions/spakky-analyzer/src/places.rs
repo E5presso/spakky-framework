@@ -47,15 +47,33 @@ impl Severity {
     }
 }
 
+/// Another line a finding is about, which an editor links from the finding.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Related {
+    pub place: Place,
+    pub message: String,
+}
+
 /// A problem an editor marks on a line.
 #[derive(Clone, Debug)]
 pub struct Finding {
     pub place: Place,
     pub severity: Severity,
     pub message: String,
+    /// The other lines involved: the candidates of an ambiguous parameter, the other members of a cycle.
+    pub related: Vec<Related>,
     /// Pod identifier and parameter name the finding is about; None when it
     /// is not about one constructor parameter.
     pub parameter: Option<(String, String)>,
+}
+
+/// What an editor does when a lens is clicked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LensAction {
+    /// Go to the lens's targets; with no target the lens is text only.
+    ShowTargets,
+    /// Show the event flow around the lens's line.
+    ShowEventFlow,
 }
 
 /// A line of text an editor shows above a place, leading to other places.
@@ -64,6 +82,7 @@ pub struct Lens {
     pub place: Place,
     pub title: String,
     pub targets: Vec<Place>,
+    pub action: LensAction,
 }
 
 /// Text an editor inserts at the start of a line, pushing that line down.

@@ -19,7 +19,7 @@ use ruff_python_parser::parse_expression;
 use ruff_text_size::Ranged;
 use serde_json::{Value, json};
 
-use crate::places::{Finding, Lens, Place, Severity};
+use crate::places::{Finding, Lens, LensAction, Place, Related, Severity};
 use crate::symbols::{ClassSymbol, SymbolTable, dotted_name};
 
 const SCHEMA_VERSION: u32 = 4;
@@ -34,6 +34,15 @@ const AGGREGATE_EMIT_METHOD: &str = "add_event";
 const HANDLER_DECORATORS: [&str; 2] = ["EventHandler", "event_handler"];
 const USE_CASE_DECORATORS: [&str; 2] = ["UseCase", "use_case"];
 const USE_CASE_METHOD: &str = "run";
+/// Title of the lens that opens the event flow around a handler or use case.
+const EVENT_FLOW_LENS: &str = "Show event flow";
+/// Words that tell an "emitted at" lens and a "received by" lens from the others.
+const EMITTED_LENS: &str = "emitted at ";
+const RECEIVED_LENS: &str = "received by ";
+const LENS_RANK_EMITTED: u8 = 0;
+const LENS_RANK_RECEIVED: u8 = 1;
+const LENS_RANK_UNDONE: u8 = 2;
+const LENS_RANK_FLOW: u8 = 3;
 /// Framework generic ports whose source is outside the analyzed tree.
 const GENERIC_PORTS: [&str; 2] = ["IGenericRepository", "IAsyncGenericRepository"];
 /// Methods of the generic ports that return their first type argument.
@@ -975,6 +984,11 @@ impl EventFlow {
     }
 
     /// Return what is undone, in order, when `failing` cannot handle its event.
+    ///
+    /// The runtime publishes `<event>.fault`, runs the `@on_fault(<event>)` handlers, and
+    /// only after they complete publishes the fault of the event that caused `<event>`.
+    /// So the path ends at the first event that has no `@on_fault` handler: that event
+    /// is the last step, with no handlers, and nothing before it is undone.
     pub fn rollback(&self, failing: &FlowNode) -> Vec<(String, Vec<&FlowNode>)> {
         let mut steps = Vec::new();
         let mut pending: Vec<String> = failing.event.iter().cloned().collect();
@@ -993,12 +1007,15 @@ impl EventFlow {
                     node.kind == NodeKind::OnFault && node.event.as_deref() == Some(event.as_str())
                 })
                 .collect();
-            pending.extend(
-                self.nodes
-                    .iter()
-                    .filter(|node| node.kind == NodeKind::OnEvent && node.emits_event(&event))
-                    .filter_map(|node| node.event.clone()),
-            );
+            let handlers: Vec<&FlowNode> = handlers;
+            if !handlers.is_empty() {
+                pending.extend(
+                    self.nodes
+                        .iter()
+                        .filter(|node| node.kind == NodeKind::OnEvent && node.emits_event(&event))
+                        .filter_map(|node| node.event.clone()),
+                );
+            }
             steps.push((event, handlers));
         }
         steps
@@ -1519,37 +1536,93 @@ impl EventFlow {
                 found.extend(self.emitted_at(event));
             }
         }
+        for event in &self.events {
+            if event.source.as_deref().map(Place::parse).as_ref() == Some(&here) {
+                found.extend(self.emitted_at(&event.name));
+                found.extend(self.receivers(&event.name));
+            }
+        }
         found
     }
 
     /// Return the lines of text to show above the handlers and publish calls of a file.
     pub fn lenses(&self, path: &str) -> Vec<Lens> {
-        let mut unique: BTreeMap<(Place, String), Lens> = BTreeMap::new();
-        let mut add = |place: Place, title: String, targets: Vec<Place>| {
+        // Lenses of one line read in this order: where the event comes from, where it
+        // goes, what is undone on failure, and last the link to the whole flow.
+        let mut unique: BTreeMap<(Place, u8, String), Lens> = BTreeMap::new();
+        let mut add = |place: Place, title: String, targets: Vec<Place>, action: LensAction| {
+            let rank = if action == LensAction::ShowEventFlow {
+                LENS_RANK_FLOW
+            } else if title.contains(EMITTED_LENS) {
+                LENS_RANK_EMITTED
+            } else if title.contains(RECEIVED_LENS) {
+                LENS_RANK_RECEIVED
+            } else {
+                LENS_RANK_UNDONE
+            };
             unique.insert(
-                (place.clone(), title.clone()),
+                (place.clone(), rank, title.clone()),
                 Lens {
                     place,
                     title,
                     targets,
+                    action,
                 },
             );
         };
+        for event in &self.events {
+            let Some(place) = event.source.as_deref().map(Place::parse) else {
+                continue;
+            };
+            if place.path != path {
+                continue;
+            }
+            let emitted_at = self.emitted_at(&event.name);
+            let receivers = self.receivers(&event.name);
+            add(
+                place.clone(),
+                format!(
+                    "emitted at {} {}",
+                    emitted_at.len(),
+                    Self::plural("place", emitted_at.len())
+                ),
+                emitted_at,
+                LensAction::ShowTargets,
+            );
+            add(
+                place,
+                format!(
+                    "received by {} {}",
+                    receivers.len(),
+                    Self::plural("handler", receivers.len())
+                ),
+                receivers,
+                LensAction::ShowTargets,
+            );
+        }
         for node in &self.nodes {
             let place = Place::parse(&node.source);
+            if place.path == path {
+                add(
+                    place.clone(),
+                    EVENT_FLOW_LENS.to_owned(),
+                    Vec::new(),
+                    LensAction::ShowEventFlow,
+                );
+            }
             if let (true, Some(event)) = (place.path == path, &node.event) {
                 let emitted_at = self.emitted_at(event);
-                let prefix = if node.kind == NodeKind::OnFault {
-                    "Fault of "
+                let subject = if node.kind == NodeKind::OnFault {
+                    format!("{event}.fault: {event}")
                 } else {
-                    ""
+                    format!("{event}:")
                 };
                 let title = format!(
-                    "{prefix}{event}: emitted at {} {}",
+                    "{subject} emitted at {} {}",
                     emitted_at.len(),
                     Self::plural("place", emitted_at.len())
                 );
-                add(place.clone(), title, emitted_at);
+                add(place.clone(), title, emitted_at, LensAction::ShowTargets);
             }
             if place.path == path && node.kind == NodeKind::OnEvent {
                 let undoers: Vec<Place> = self
@@ -1563,7 +1636,7 @@ impl EventFlow {
                     Self::plural("handler", undoers.len()),
                     if undoers.len() == 1 { "undoes" } else { "undo" }
                 );
-                add(place, title, undoers);
+                add(place, title, undoers, LensAction::ShowTargets);
             }
             for emission in &node.emissions {
                 let at = Place::parse(&emission.source);
@@ -1577,7 +1650,7 @@ impl EventFlow {
                     receivers.len(),
                     Self::plural("handler", receivers.len())
                 );
-                add(at, title, receivers);
+                add(at, title, receivers, LensAction::ShowTargets);
             }
         }
         unique.into_values().collect()
@@ -1590,6 +1663,7 @@ impl EventFlow {
             place,
             severity,
             message,
+            related: Vec::new(),
             parameter: None,
         };
         for cycle in self.cycles() {
@@ -1599,22 +1673,35 @@ impl EventFlow {
                 .collect();
             names.push(names[0]);
             let cycle_text = names.join(" -> ");
+            let mut members = Vec::new();
             for (position, node) in cycle.iter().enumerate() {
                 let following = cycle[(position + 1) % cycle.len()];
                 for emission in &node.emissions {
                     if Some(emission.event.as_str()) != following.event.as_deref() {
                         continue;
                     }
-                    found.push(finding(
-                        Place::parse(&emission.source),
-                        Severity::Error,
-                        format!(
-                            "Event cycle: {cycle_text}. This call emits {}, which leads back to {}.",
-                            emission.event,
-                            node.event.as_deref().unwrap_or_default()
-                        ),
-                    ));
+                    let member = Related {
+                        place: Place::parse(&emission.source),
+                        message: format!("{} emits {} here", node.name, emission.event),
+                    };
+                    let message = format!(
+                        "Event cycle: {cycle_text}. This call emits {}, which leads back to {}.",
+                        emission.event,
+                        node.event.as_deref().unwrap_or_default()
+                    );
+                    members.push((member, message));
                 }
+            }
+            for (member, message) in &members {
+                let mut cycle_finding =
+                    finding(member.place.clone(), Severity::Error, message.clone());
+                cycle_finding.related = members
+                    .iter()
+                    .map(|(other, _)| other)
+                    .filter(|other| *other != member)
+                    .cloned()
+                    .collect();
+                found.push(cycle_finding);
             }
         }
         for issue in &self.issues {

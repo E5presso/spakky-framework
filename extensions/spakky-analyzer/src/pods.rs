@@ -9,12 +9,12 @@ use ruff_text_size::Ranged;
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::places::{Finding, Insertion, Lens, Place, Severity};
+use crate::places::{Finding, Insertion, Lens, LensAction, Place, Related, Severity};
 use crate::source::Module;
 use crate::symbols::{ClassSymbol, SymbolTable};
 
 /// Decorators that register a pod, lower-cased with underscores removed.
-const POD_DECORATORS: [&str; 14] = [
+const POD_DECORATORS: [&str; 13] = [
     "pod",
     "controller",
     "usecase",
@@ -24,7 +24,6 @@ const POD_DECORATORS: [&str; 14] = [
     "taskhandler",
     "aspect",
     "asyncaspect",
-    "saga",
     "agent",
     "apicontroller",
     "grpccontroller",
@@ -316,6 +315,14 @@ impl PodGraph {
                             dependency.type_name,
                             names.join(", ")
                         ),
+                        related: dependency
+                            .candidates
+                            .iter()
+                            .map(|candidate| Related {
+                                place: self.pods[*candidate].place.clone(),
+                                message: format!("Candidate: {}", self.pods[*candidate].name),
+                            })
+                            .collect(),
                         parameter: Some((pod.identifier.clone(), dependency.name.clone())),
                     });
                 }
@@ -327,6 +334,7 @@ impl PodGraph {
                             "No pod in this workspace provides {}.",
                             dependency.type_name
                         ),
+                        related: Vec::new(),
                         parameter: None,
                     });
                 }
@@ -336,18 +344,33 @@ impl PodGraph {
             let mut names: Vec<&str> = cycle.iter().map(|p| self.pods[*p].name.as_str()).collect();
             names.push(self.pods[cycle[0]].name.as_str());
             let message = format!("Pod dependency cycle: {}.", names.join(" -> "));
+            let mut members = Vec::new();
             for (position, pod) in cycle.iter().enumerate() {
                 let following = cycle[(position + 1) % cycle.len()];
                 for dependency in &self.pods[*pod].dependencies {
                     if dependency.chosen.contains(&following) {
-                        found.push(Finding {
+                        members.push(Related {
                             place: dependency.place.clone(),
-                            severity: Severity::Error,
-                            message: message.clone(),
-                            parameter: None,
+                            message: format!(
+                                "{} is injected into {} here",
+                                self.pods[following].name, self.pods[*pod].name
+                            ),
                         });
                     }
                 }
+            }
+            for member in &members {
+                found.push(Finding {
+                    place: member.place.clone(),
+                    severity: Severity::Error,
+                    message: message.clone(),
+                    related: members
+                        .iter()
+                        .filter(|other| *other != member)
+                        .cloned()
+                        .collect(),
+                    parameter: None,
+                });
             }
         }
         found
@@ -404,19 +427,23 @@ impl PodGraph {
                 .into_iter()
                 .map(|(user, at)| self.pods[user].dependencies[at].place.clone())
                 .collect();
-            found.push(Lens {
-                place: pod.place.clone(),
-                title: format!(
-                    "pod: injected into {} {}",
-                    injected.len(),
-                    if injected.len() == 1 {
-                        "place"
-                    } else {
-                        "places"
-                    }
-                ),
-                targets: injected,
-            });
+            // A pod nothing receives (a handler, a use case) gets no line: a zero says nothing.
+            if !injected.is_empty() {
+                found.push(Lens {
+                    place: pod.place.clone(),
+                    title: format!(
+                        "pod: injected into {} {}",
+                        injected.len(),
+                        if injected.len() == 1 {
+                            "place"
+                        } else {
+                            "places"
+                        }
+                    ),
+                    targets: injected,
+                    action: LensAction::ShowTargets,
+                });
+            }
             for dependency in &pod.dependencies {
                 found.push(Lens {
                     place: dependency.place.clone(),
@@ -426,6 +453,7 @@ impl PodGraph {
                         .iter()
                         .map(|c| self.pods[*c].place.clone())
                         .collect(),
+                    action: LensAction::ShowTargets,
                 });
             }
         }

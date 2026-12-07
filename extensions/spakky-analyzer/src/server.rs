@@ -11,7 +11,7 @@ use lsp_server::{Connection, Message, Notification, Request, RequestId, Response
 use serde_json::{Value, json};
 
 use crate::events::EventFlow;
-use crate::places::{Finding, Place, Severity};
+use crate::places::{Finding, LensAction, Place, Severity};
 use crate::pods::{PodGraph, PodInfo, PodKind};
 use crate::source::load;
 use crate::symbols::SymbolTable;
@@ -20,6 +20,11 @@ const SERVER_NAME: &str = "spakky";
 const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Editor-side command a code lens runs: `(uri, line, locations)`.
 const SHOW_LOCATIONS_COMMAND: &str = "spakky.showLocations";
+/// Editor-side command the "Show event flow" lens runs: `(uri, line)`.
+const SHOW_EVENT_FLOW_COMMAND: &str = "spakky.showEventFlow";
+/// Notification after each save: `{current}`, false when the analysis was skipped
+/// and requests are still answered from the previous one.
+const ANALYZED_NOTIFICATION: &str = "spakky/analyzed";
 /// Request for the flow around a line: `{uri, line}` with a 0-based line.
 const FOCUS_REQUEST: &str = "spakky/eventflow/focus";
 /// Request for every pod with what it needs and where it is injected.
@@ -27,6 +32,7 @@ const PODS_REQUEST: &str = "spakky/pods";
 /// Column past the end of any line, so a range covers the whole line.
 const LINE_END: u32 = 10_000;
 const FILE_SCHEME: &str = "file://";
+const SOURCE_SUFFIX: &str = ".py";
 const METHOD_NOT_FOUND: i32 = -32601;
 /// LSP `DiagnosticSeverity` numbers.
 const SEVERITY_ERROR: u8 = 1;
@@ -207,14 +213,24 @@ impl Server {
                     .iter()
                     .map(|target| self.location(target))
                     .collect();
-                json!({
-                    "range": Self::range(&lens.place),
-                    "command": {
+                let line = lens.place.line - 1;
+                let command = match lens.action {
+                    LensAction::ShowEventFlow => json!({
+                        "title": lens.title,
+                        "command": SHOW_EVENT_FLOW_COMMAND,
+                        "arguments": [uri, line],
+                    }),
+                    // Nowhere to go: an empty command makes the editor show the title as text.
+                    LensAction::ShowTargets if locations.is_empty() => {
+                        json!({"title": lens.title, "command": ""})
+                    }
+                    LensAction::ShowTargets => json!({
                         "title": lens.title,
                         "command": SHOW_LOCATIONS_COMMAND,
-                        "arguments": [uri, lens.place.line - 1, locations],
-                    },
-                })
+                        "arguments": [uri, line, locations],
+                    }),
+                };
+                json!({"range": Self::range(&lens.place), "command": command})
             })
             .collect()
     }
@@ -225,9 +241,31 @@ impl Server {
         };
         let (line, column) = Self::position(params);
         match analysis.pods.hover(&path, line, column) {
-            Some(text) => json!({"contents": {"kind": "markdown", "value": text}}),
+            Some(text) => json!({"contents": {"kind": "markdown", "value": self.linked(&text)}}),
             None => Value::Null,
         }
+    }
+
+    /// Turn every `` `path:line` `` of a Markdown text into a link that opens that line.
+    fn linked(&self, text: &str) -> String {
+        let parts: Vec<&str> = text.split('`').collect();
+        let mut result = String::with_capacity(text.len());
+        for (index, part) in parts.iter().enumerate() {
+            // Odd parts are inside a pair of backticks, unless the last backtick is unpaired.
+            let quoted = index % 2 == 1 && index + 1 < parts.len();
+            let place = part.rsplit_once(':').filter(|(path, line)| {
+                path.ends_with(SOURCE_SUFFIX) && line.parse::<u32>().is_ok()
+            });
+            match (quoted, place) {
+                (true, Some((path, line))) => {
+                    result.push_str(&format!("[`{part}`]({}#L{line})", self.uri_of(path)));
+                }
+                (true, None) => result.push_str(&format!("`{part}`")),
+                (false, _) if index % 2 == 1 => result.push_str(&format!("`{part}")),
+                (false, _) => result.push_str(part),
+            }
+        }
+        result
     }
 
     fn symbols(&self, params: &Value) -> Value {
@@ -322,10 +360,11 @@ impl Server {
             Ok(modules) => modules,
             Err(error) => {
                 // A file that does not parse while it is being edited keeps the last result.
-                return self.notify(
+                self.notify(
                     "window/logMessage",
                     json!({"type": LOG_WARNING, "message": format!("Analysis skipped: {error}")}),
-                );
+                )?;
+                return self.notify(ANALYZED_NOTIFICATION, json!({"current": false}));
             }
         };
         let table = SymbolTable::new(&modules);
@@ -366,6 +405,18 @@ impl Server {
                     if let Some((pod, parameter)) = &finding.parameter {
                         diagnostic["data"] = json!({"pod": pod, "parameter": parameter});
                     }
+                    if !finding.related.is_empty() {
+                        diagnostic["relatedInformation"] = finding
+                            .related
+                            .iter()
+                            .map(|related| {
+                                json!({
+                                    "location": self.location(&related.place),
+                                    "message": related.message,
+                                })
+                            })
+                            .collect();
+                    }
                     diagnostic
                 })
                 .collect();
@@ -375,7 +426,7 @@ impl Server {
             )?;
         }
         self.marked = by_path.into_keys().collect();
-        Ok(())
+        self.notify(ANALYZED_NOTIFICATION, json!({"current": true}))
     }
 
     fn notify(&self, method: &str, params: Value) -> Result<(), Failure> {

@@ -7,7 +7,9 @@ use std::fs;
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use common::{FINES, FINES_FILE, LENDING_FILE, PAYMENTS, PAYMENTS_FILE, Project, line_in, line_of};
+use common::{
+    CONTRACTS, FINES, FINES_FILE, LENDING_FILE, PAYMENTS, PAYMENTS_FILE, Project, line_in, line_of,
+};
 use lsp_server::{Connection, Message, Notification, Request, RequestId};
 use serde_json::{Value, json};
 use spakky_analyzer::server::{file_uri, serve};
@@ -121,6 +123,17 @@ impl Editor {
             .all(|uri| self.diagnostics.contains_key(uri))
         {
             self.receive();
+        }
+    }
+
+    /// Wait for the next `spakky/analyzed` notification and return its parameters.
+    fn next_analyzed(&mut self) -> Value {
+        loop {
+            if let Message::Notification(notification) = self.receive()
+                && notification.method == "spakky/analyzed"
+            {
+                return notification.params;
+            }
         }
     }
 
@@ -329,9 +342,10 @@ fn hover_expect_markdown_about_the_parameter_and_the_pod() {
     );
 
     assert_eq!(on_parameter["contents"]["kind"], "markdown");
+    let declared = line_of("class CachedLoanRepository");
     let expected = format!(
-        "**loans**: `ILoanRepository`\n\nInjects **CachedLoanRepository** (`lending.py:{}`, primary): it is the only `@Primary` among the 2 pods",
-        line_of("class CachedLoanRepository")
+        "**loans**: `ILoanRepository`\n\nInjects **CachedLoanRepository** ([`lending.py:{declared}`]({}#L{declared}), primary): it is the only `@Primary` among the 2 pods",
+        editor.uri(LENDING_FILE)
     );
     let text = on_parameter["contents"]["value"]
         .as_str()
@@ -344,6 +358,142 @@ fn hover_expect_markdown_about_the_parameter_and_the_pod() {
     assert!(text.contains("Injected into 2 places:"));
     assert_eq!(elsewhere, Value::Null);
     assert_eq!(outside, Value::Null);
+}
+
+#[test]
+fn code_lens_without_targets_expect_text_only() {
+    let mut editor = Editor::start();
+
+    let params = json!({"textDocument": editor.document(LENDING_FILE)});
+    let lenses = editor.request("textDocument/codeLens", params);
+
+    let lenses = lenses.as_array().expect("a list of lenses");
+    let external = lenses
+        .iter()
+        .map(|lens| &lens["command"])
+        .find(|command| command["title"] == "bus ← IAsyncEventBus, provided outside this workspace")
+        .expect("the lens on a parameter provided outside the workspace");
+    assert_eq!(external["command"], "");
+    assert!(external.get("arguments").is_none());
+    assert!(
+        lenses
+            .iter()
+            .all(|lens| lens["command"]["title"] != "pod: injected into 0 places")
+    );
+}
+
+#[test]
+fn code_lens_on_handler_expect_event_flow_command() {
+    let mut editor = Editor::start();
+
+    let params = json!({"textDocument": editor.document(LENDING_FILE)});
+    let lenses = editor.request("textDocument/codeLens", params);
+
+    let line = line_of("async def remind") - 1;
+    let command = lenses
+        .as_array()
+        .expect("a list of lenses")
+        .iter()
+        .map(|lens| &lens["command"])
+        .find(|command| command["title"] == "Show event flow" && command["arguments"][1] == line)
+        .expect("the event flow lens on the handler");
+    assert_eq!(command["command"], "spakky.showEventFlow");
+    assert_eq!(command["arguments"][0], editor.uri(LENDING_FILE));
+}
+
+#[test]
+fn code_lens_on_event_class_expect_emitters_and_receivers() {
+    let mut editor = Editor::start();
+
+    let params = json!({"textDocument": editor.document("contracts.py")});
+    let lenses = editor.request("textDocument/codeLens", params);
+    let position = json!({
+        "textDocument": editor.document("contracts.py"),
+        "position": {"line": line_in("class BookLent", CONTRACTS) - 1, "character": 6},
+    });
+    let references = editor.request("textDocument/references", position);
+
+    let line = line_in("class BookLent", CONTRACTS) - 1;
+    let titles: Vec<&str> = lenses
+        .as_array()
+        .expect("a list of lenses")
+        .iter()
+        .filter(|lens| lens["range"]["start"]["line"] == line)
+        .filter_map(|lens| lens["command"]["title"].as_str())
+        .collect();
+    assert_eq!(titles, ["emitted at 1 place", "received by 1 handler"]);
+    assert_eq!(
+        Editor::lines(&references),
+        [
+            u64::from(line_of("async def remind")),
+            u64::from(line_of("async def lend_again") + 1),
+        ]
+    );
+}
+
+#[test]
+fn diagnostics_expect_related_information_for_candidates_and_cycle_members() {
+    let editor = Editor::start();
+
+    let related = |file: &str, prefix: &str| -> Vec<(String, u64)> {
+        let diagnostic = editor.diagnostics[&editor.uri(file)]
+            .iter()
+            .find(|diagnostic| {
+                diagnostic["message"]
+                    .as_str()
+                    .is_some_and(|message| message.starts_with(prefix))
+            })
+            .expect("the diagnostic");
+        diagnostic["relatedInformation"]
+            .as_array()
+            .expect("related information")
+            .iter()
+            .map(|related| {
+                (
+                    related["message"].as_str().expect("a message").to_owned(),
+                    related["location"]["range"]["start"]["line"]
+                        .as_u64()
+                        .expect("a line")
+                        + 1,
+                )
+            })
+            .collect()
+    };
+    assert_eq!(
+        related(FINES_FILE, "2 pods provide IFineTable"),
+        [
+            (
+                "Candidate: LocalFineTable".to_owned(),
+                u64::from(line_in("class LocalFineTable", FINES))
+            ),
+            (
+                "Candidate: RemoteFineTable".to_owned(),
+                u64::from(line_in("class RemoteFineTable", FINES))
+            ),
+        ]
+    );
+    let pod_cycle = related(LENDING_FILE, "Pod dependency cycle: ");
+    assert_eq!(pod_cycle.len(), 1);
+    assert!(pod_cycle[0].0.contains(" is injected into "));
+    let event_cycle = related(LENDING_FILE, "Event cycle: ");
+    assert_eq!(event_cycle.len(), 1);
+    assert!(event_cycle[0].0.contains(" emits "));
+}
+
+#[test]
+fn save_expect_analyzed_notification_saying_whether_the_result_is_current() {
+    let mut editor = Editor::start();
+
+    let first = editor.next_analyzed();
+    editor.saved();
+    let current = editor.next_analyzed();
+    fs::write(editor.project.root.join(LENDING_FILE), "def (:").expect("break the file");
+    editor.saved();
+    let skipped = editor.next_analyzed();
+
+    assert_eq!(first, json!({"current": true}));
+    assert_eq!(current, json!({"current": true}));
+    assert_eq!(skipped, json!({"current": false}));
 }
 
 #[test]
