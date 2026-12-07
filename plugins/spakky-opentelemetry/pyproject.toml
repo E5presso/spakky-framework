@@ -1,16 +1,16 @@
 [project]
 name = "spakky-opentelemetry"
-version = "14.0.0"
+version = "14.1.0"
 description = "OpenTelemetry SDK bridge for Spakky Framework"
 readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "MIT" }
 authors = [{ name = "Spakky", email = "sejong418@icloud.com" }]
 dependencies = [
-    "spakky>=14.0.0",
-    "spakky-agent>=14.0.0",
-    "spakky-event>=14.0.0",
-    "spakky-tracing>=14.0.0",
+    "spakky>=14.1.0",
+    "spakky-agent>=14.1.0",
+    "spakky-event>=14.1.0",
+    "spakky-tracing>=14.1.0",
     "opentelemetry-api>=1.20.0",
     "opentelemetry-sdk>=1.20.0",
     "opentelemetry-exporter-otlp>=1.20.0",
