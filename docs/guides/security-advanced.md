@@ -60,6 +60,19 @@ RabbitMQ consumer는 AMQP header를 문자열 값으로 변환하고 message-loc
 
 Kafka consumer는 message header를 decode하고 `ApplicationContext`를 비운 뒤, auth-aware handler wrapper에만 header를 전달합니다. 보호된 handler는 `x-spakky-auth-context-snapshot`을 먼저 확인하고, 없으면 `spakky.auth.context_snapshot`을 fallback으로 사용합니다. Header 이름은 대소문자를 구분하지 않습니다. Snapshot이 없거나 잘못되었거나 만료되면 non-ALLOW decision을 반환하고 handler는 실행되지 않습니다. Snapshot verifier를 사용할 수 없으면 consumer가 재시도 가능한 인프라 장애로 다룰 수 있도록 error를 전파합니다.
 
+## Context와 snapshot key
+
+`AuthContext`는 `spakky.auth.context` key로 `ApplicationContext.set_context_value()`에 저장됩니다. `store_auth_context()`와 `require_auth_context()`가 이 key를 사용합니다. `AuthInvocation`은 `spakky.auth.invocation` key에 저장되며 `store_auth_invocation()`과 `get_auth_invocation()`으로 다룹니다.
+
+`AuthContextSnapshot` 전파 key는 다음과 같습니다.
+
+| 용도 | Key |
+| --- | --- |
+| metadata | `spakky.auth.context_snapshot` |
+| header | `x-spakky-auth-context-snapshot` |
+
+Snapshot envelope는 schema version, subject, issuer, tenant, roles, scopes, selected claims, issued/expires timestamp, correlation id, delegation chain, signature material을 담은 canonical JSON을 unpadded base64url로 인코딩한 값입니다. 현재 schema version은 `1`입니다.
+
 ## R03 최종 적합성 매트릭스
 
 R03는 R04 뒤에 실행되는 인증/인가 마일스톤의 최종 기술 gate입니다. 아래 매트릭스는 구현된 boundary 동작을 package 간 기준으로 정리한 reference입니다.
