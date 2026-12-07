@@ -95,6 +95,15 @@ uvicorn main:api --reload
 
 기본 앱의 `title`·`description`·`version`·`debug`는 `FastAPIConfig`(`@Configuration`)가 `SPAKKY_FASTAPI_` 접두사 환경변수에서 읽습니다. 위처럼 `SPAKKY_FASTAPI_TITLE`을 설정하면 OpenAPI 문서 제목이 바뀝니다.
 
+| 환경변수 | 기본값 | 역할 |
+| --- | --- | --- |
+| `SPAKKY_FASTAPI_TITLE` | `Spakky API` | `FastAPI(title=...)` |
+| `SPAKKY_FASTAPI_DESCRIPTION` | `""` | `FastAPI(description=...)` |
+| `SPAKKY_FASTAPI_VERSION` | `0.1.0` | `FastAPI(version=...)` |
+| `SPAKKY_FASTAPI_DEBUG` | `false` | `FastAPI(debug=...)`. 500 응답에 traceback을 넣을지 정합니다 |
+
+직접 만든 `FastAPI` 인스턴스를 Pod로 등록하면 이 설정은 쓰이지 않습니다([커스텀 FastAPI 인스턴스](fastapi-advanced.md#custom-instance)).
+
 FastAPI lifespan은 `BindLifespanPostProcessor`가 감싸므로, ASGI 서버가 종료될 때 `ApplicationContext.stop()`이 호출되어 `IService`/`IAsyncService` 리소스가 정리됩니다.
 
 ---
@@ -226,7 +235,7 @@ class OrderController:
         return OrderResponse(order_id=str(order.uid), status=order.status.value)
 ```
 
-`@post(..., status_code=201)`처럼 route decorator에 전달한 옵션은 내부 `Route` annotation에 저장되고 그대로 `FastAPI.add_api_route()`에 전달됩니다.
+`@post(..., status_code=201)`처럼 route decorator에 전달한 옵션은 내부 `Route` annotation에 저장되고 그대로 `APIRouter.add_api_route()`에 전달됩니다.
 
 `spakky.plugins.fastapi.error`가 제공하는 기본 에러 클래스는 다음과 같습니다. 모두 `AbstractSpakkyFastAPIError`를 상속하며 `to_response()`로 JSON 응답으로 변환됩니다.
 
@@ -262,6 +271,40 @@ class FileController:
         return f"storage/{filename}"
 ```
 
+`get`·`post` 같은 데코레이터는 HTTP 메서드가 정해져 있습니다. 한 메서드로 여러 HTTP 메서드를 받으려면 `route` 데코레이터에 `methods`를 직접 넘깁니다.
+
+```python
+from spakky.plugins.fastapi.routes import route
+from spakky.plugins.fastapi.routes.route import HTTPMethod
+
+@ApiController("/files")
+class FileMetadataController:
+    @route("/{filename}/metadata", methods=[HTTPMethod.GET, HTTPMethod.HEAD])
+    async def metadata(self, filename: str) -> dict[str, str]:
+        return {"filename": filename}
+```
+
+---
+
+## 테스트
+
+컨테이너에서 꺼낸 `FastAPI` 앱을 `fastapi.testclient.TestClient`에 넘기면 등록된 route를 그대로 호출할 수 있습니다.
+
+```python
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from spakky.core.application.application import SpakkyApplication
+
+
+def test_get_user(application: SpakkyApplication) -> None:
+    fast_api = application.container.get(FastAPI)
+    client = TestClient(fast_api)
+    response = client.get("/users/1")
+    assert response.status_code == 200
+```
+
+`application`은 `SpakkyApplication`을 `start()`까지 마친 테스트 fixture입니다. `with TestClient(fast_api) as client:`로 쓰면 lifespan이 함께 돌고, `with` 블록이 끝날 때 `ApplicationContext.stop()`이 호출됩니다.
+
 ---
 
 ## 다음 단계
@@ -274,4 +317,6 @@ class FileController:
 | WebSocket | [FastAPI 심화](fastapi-advanced.md#websocket) |
 | Server-Sent Events(`@sse`) | [FastAPI 심화](fastapi-advanced.md#sse) |
 | 분산 트레이싱 자동 등록 | [FastAPI 심화](fastapi-advanced.md#tracing) |
+| 인증 경계(`AuthContext` seeding) | [FastAPI 심화](fastapi-advanced.md#auth-boundary) |
+| Actuator endpoint | [FastAPI 심화](fastapi-advanced.md#actuator) |
 | Agent stream 노출 | [FastAPI 심화](fastapi-advanced.md#agent-stream) |
