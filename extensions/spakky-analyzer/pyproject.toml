@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "spakky-analyzer"
-version = "0.2.1"
+version = "0.2.2"
 description = "Static analyzer and language server for Spakky projects: pod injection and event flow"
 readme = "README.md"
 requires-python = ">=3.12"

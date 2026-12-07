@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use crate::events::EventFlow;
 use crate::places::{Finding, LensAction, Place, Severity};
 use crate::pods::{PodGraph, PodInfo, PodKind};
+use crate::projects::Projects;
 use crate::source::load;
 use crate::symbols::SymbolTable;
 use crate::text::Language;
@@ -436,7 +437,7 @@ impl Server {
         };
         let table = SymbolTable::new(&modules);
         let mut analysis = Analysis {
-            pods: PodGraph::analyze(&table),
+            pods: PodGraph::analyze_within(&table, &Projects::read(root)),
             flow: EventFlow::analyze(&table),
         };
         analysis.pods.language = self.language;

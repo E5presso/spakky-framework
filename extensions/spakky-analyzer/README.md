@@ -65,7 +65,8 @@ spakky-analyzer events <root>
 - `events`: `{"schema_version": 4, "events": [...], "nodes": [...], "issues": [...], "cycles": [...], "rollbacks": [...]}`.
 - `--timings`를 붙이면 단계별 시간을 stderr에 씁니다.
 - 두 명령은 순환이나 진단이 있어도 종료 코드 0으로 끝납니다. 인자가 틀리면 사용법을 stderr에 쓰고 2로 끝납니다.
-- 테스트와 예제의 Pod(`tests/`, `test/`, `examples/` 폴더, `test_*.py`, `*_test.py`, `conftest.py`)는 애플리케이션 코드의 주입 후보로 세지 않습니다. 그 파일들 안에서는 모호한 주입, 없는 Pod, Pod 순환 진단도 내지 않습니다. 테스트는 필요한 Pod만 골라 자기 컨테이너에 넣기 때문입니다.
+- 테스트와 예제의 Pod(`tests/`, `test/`, `examples/` 폴더, `src/` 밖의 `test_*.py`, `*_test.py`, `conftest.py`)는 애플리케이션 코드의 주입 후보로 세지 않습니다. `src/` 아래의 `send_invoice_test.py`처럼 이름에 test가 든 파일은 애플리케이션 코드로 봅니다. 그 파일들 안에서는 모호한 주입, 없는 Pod, Pod 순환 진단도 내지 않습니다. 테스트는 필요한 Pod만 골라 자기 컨테이너에 넣기 때문입니다.
+- 애플리케이션마다 컨테이너가 따로 뜨는 워크스페이스에서는 주입 후보를 애플리케이션별로 셉니다. `pyproject.toml`이 있는 폴더가 프로젝트이고, 다른 프로젝트가 의존하지 않는 프로젝트가 애플리케이션입니다. 애플리케이션의 컨테이너에는 그 애플리케이션과, 그 `pyproject.toml`의 `dependencies`·`optional-dependencies`를 따라가 닿는 프로젝트의 Pod만 들어갑니다. 예를 들어 `apps/billing`과 `apps/refund`가 `libs/ports`의 `ILedger`를 하나씩 구현하면, `apps/billing`의 유스케이스에는 `apps/billing`의 구현 하나만 후보입니다. 두 애플리케이션이 함께 쓰는 `libs/ports` 안의 Pod가 `ILedger`를 받으면 힌트에 `← 애플리케이션마다 다른 Pod (2개)`라고 적습니다.
 
 ## 구조
 
@@ -73,7 +74,8 @@ spakky-analyzer events <root>
 |------|---------|
 | `src/source.rs` | `*.py`를 찾아 병렬로 파싱하고, 파일마다 서비스를 정합니다. 숨김 디렉터리와 `venv`, `node_modules`, `__pycache__`, `build`, `dist`는 건너뜁니다. |
 | `src/symbols.rs` | 클래스, 함수, import를 모으고 이름을 해석합니다. `__init__` 재수출을 따라갑니다. |
-| `src/pods.rs` | Pod 선언과 생성자 파라미터를 읽고, 컨테이너가 고를 Pod를 정합니다. |
+| `src/projects.rs` | 폴더마다 `pyproject.toml`의 이름과 의존 패키지를 읽어, 어느 애플리케이션의 컨테이너에 어느 프로젝트의 Pod가 들어가는지 정합니다. |
+| `src/pods.rs` | Pod 선언과 생성자 파라미터를 읽고, 애플리케이션마다 컨테이너가 고를 Pod를 정합니다. |
 | `src/events.rs` | 표현식의 타입을 추론하고, 핸들러와 유스케이스에서 호출을 따라가 발행되는 이벤트를 모읍니다. |
 | `src/places.rs` | 에디터에 알려 주는 것의 모양입니다: 줄, 진단, lens, 인레이 힌트, 삽입할 텍스트. |
 | `src/text.rs` | 에디터에 보이는 문구입니다. 영어와 한국어가 한 함수에 나란히 있습니다. |

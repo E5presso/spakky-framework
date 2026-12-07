@@ -122,7 +122,8 @@ spakky-analyzer events .
 - `--timings`를 붙이면 단계별 시간을 stderr에 씁니다.
 - 두 명령의 진단 문구는 영어입니다.
 - 두 명령은 순환이나 진단이 있어도 종료 코드 0으로 끝납니다. CI에서 막으려면 JSON의 `findings`나 `cycles`를 검사합니다.
-- 테스트와 예제의 Pod(`tests/`, `test/`, `examples/` 폴더, `test_*.py`, `*_test.py`, `conftest.py`)는 애플리케이션 코드의 주입 후보로 세지 않습니다. 그 파일들 안에서는 모호한 주입, 없는 Pod, Pod 순환 진단도 내지 않습니다. 테스트는 필요한 Pod만 골라 자기 컨테이너에 넣기 때문입니다.
+- 테스트와 예제의 Pod(`tests/`, `test/`, `examples/` 폴더, `src/` 밖의 `test_*.py`, `*_test.py`, `conftest.py`)는 애플리케이션 코드의 주입 후보로 세지 않습니다. `src/` 아래의 `send_invoice_test.py`처럼 이름에 test가 든 파일은 애플리케이션 코드로 봅니다. 그 파일들 안에서는 모호한 주입, 없는 Pod, Pod 순환 진단도 내지 않습니다. 테스트는 필요한 Pod만 골라 자기 컨테이너에 넣기 때문입니다.
+- 애플리케이션마다 컨테이너가 따로 뜨는 워크스페이스에서는 주입 후보를 애플리케이션별로 셉니다. `pyproject.toml`이 있는 폴더가 프로젝트이고, 다른 프로젝트가 의존하지 않는 프로젝트가 애플리케이션입니다. 애플리케이션의 컨테이너에는 그 애플리케이션과, 그 `pyproject.toml`의 `dependencies`·`optional-dependencies`를 따라가 닿는 프로젝트의 Pod만 들어갑니다. 예를 들어 `apps/billing`과 `apps/refund`가 `libs/ports`의 `ILedger`를 하나씩 구현하면, `apps/billing`의 유스케이스에는 `apps/billing`의 구현 하나만 후보입니다. 두 애플리케이션이 함께 쓰는 `libs/ports` 안의 Pod가 `ILedger`를 받으면 힌트에 `← 애플리케이션마다 다른 Pod (2개)`라고 적습니다.
 - 숨김 디렉터리와 `venv`, `node_modules`, `__pycache__`, `build`, `dist`는 읽지 않습니다.
 
 ## 실행 중의 이벤트 스팬

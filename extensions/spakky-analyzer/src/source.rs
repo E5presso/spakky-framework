@@ -13,10 +13,11 @@ const SHARED_SERVICE: &str = "(shared)";
 const PACKAGE_FILE: &str = "__init__";
 const SOURCE_EXTENSION: &str = "py";
 /// File that makes a directory a project of its own.
-const PROJECT_FILE: &str = "pyproject.toml";
-const HIDDEN_PREFIX: char = '.';
+pub(crate) const PROJECT_FILE: &str = "pyproject.toml";
+pub(crate) const HIDDEN_PREFIX: char = '.';
 /// Directories that hold installed or generated code, not the project's own.
-const SKIPPED_DIRECTORIES: [&str; 5] = ["venv", "node_modules", "__pycache__", "build", "dist"];
+pub(crate) const SKIPPED_DIRECTORIES: [&str; 5] =
+    ["venv", "node_modules", "__pycache__", "build", "dist"];
 
 /// One parsed `*.py` file.
 pub struct Module {

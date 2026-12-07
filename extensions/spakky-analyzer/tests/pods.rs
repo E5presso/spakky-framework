@@ -740,12 +740,15 @@ fn is_test_code_expect_tests_examples_and_test_files_only() {
         "app/test_reports.py",
         "app/reports_test.py",
         "app/conftest.py",
+        "apps/billing/src/billing/tests/fakes.py",
     ] {
         assert!(place(path).is_test_code(), "{path} is test code");
     }
     for path in [
         "app/reports.py",
         "app/contest.py",
+        "apps/billing/src/billing/usecase/send_invoice_test.py",
+        "apps/billing/src/billing/test_mode.py",
         "latest/reports.py",
         "reports.py",
     ] {
@@ -941,4 +944,216 @@ fn hints_on_inherited_constructor_expect_one_hint_in_the_base_file() {
     assert_eq!(in_base[0].label, "← Clock");
     assert_eq!(in_base[0].place.line, 10);
     assert!(graph.hints("reports.py").is_empty());
+}
+
+const LEDGER_PORT: &str = "\
+from abc import ABC
+
+from spakky.core.pod.annotations.pod import Pod
+
+
+class ILedger(ABC): ...
+
+
+@Pod()
+class Audit:
+    def __init__(self, ledger: ILedger) -> None:
+        self.ledger = ledger
+";
+const BILLING_LEDGER: &str = "\
+from spakky.core.pod.annotations.pod import Pod
+from spakky.core.stereotype.usecase import UseCase
+
+from shop_ports.ledger import ILedger
+
+
+@Pod()
+class BillingLedger(ILedger): ...
+
+
+@UseCase()
+class Charge:
+    def __init__(self, ledger: ILedger) -> None:
+        self.ledger = ledger
+";
+const REFUND_LEDGER: &str = "\
+from spakky.core.pod.annotations.pod import Pod
+from spakky.core.stereotype.usecase import UseCase
+
+from shop_ports.ledger import ILedger
+
+
+@Pod()
+class RefundLedger(ILedger): ...
+
+
+@UseCase()
+class Refund:
+    def __init__(self, ledger: ILedger) -> None:
+        self.ledger = ledger
+";
+const SECOND_REFUND_LEDGER: &str = "\
+from spakky.core.pod.annotations.pod import Pod
+
+from shop_ports.ledger import ILedger
+
+
+@Pod()
+class ArchivedRefundLedger(ILedger): ...
+";
+
+/// Two applications that each provide the ledger of a library both depend on.
+fn ledger_workspace(label: &str, extra: &[(&str, &str, &str)]) -> (std::path::PathBuf, PodGraph) {
+    let root = std::env::temp_dir().join(format!(
+        "spakky-analyzer-ledger-{label}-{}",
+        std::process::id()
+    ));
+    let files = [
+        (
+            "libs/ports",
+            "pyproject.toml",
+            "[project]\nname = \"shop-ports\"\n",
+        ),
+        ("libs/ports/shop_ports", "ledger.py", LEDGER_PORT),
+        (
+            "apps/billing",
+            "pyproject.toml",
+            "[project]\nname = \"billing\"\ndependencies = [\"shop-ports>=1.0\"]\n",
+        ),
+        ("apps/billing/billing", "ledger.py", BILLING_LEDGER),
+        (
+            "apps/refund",
+            "pyproject.toml",
+            "[project]\nname = \"refund\"\ndependencies = [\"Shop_Ports[fast] ; python_version > '3.12'\"]\n",
+        ),
+        ("apps/refund/refund", "ledger.py", REFUND_LEDGER),
+    ];
+    for (directory, file, text) in files.iter().chain(extra) {
+        std::fs::create_dir_all(root.join(directory)).expect("create a project directory");
+        std::fs::write(root.join(directory).join(file), text).expect("write a project file");
+    }
+    let modules = spakky_analyzer::source::load(&root, None).expect("load the workspace");
+    let table = spakky_analyzer::symbols::SymbolTable::new(&modules);
+    let projects = spakky_analyzer::projects::Projects::read(&root);
+    let graph = PodGraph::analyze_within(&table, &projects);
+    std::fs::remove_dir_all(&root).expect("remove the workspace");
+    (root, graph)
+}
+
+fn first_dependency(graph: &PodGraph, pod: &str) -> (DependencyState, ChoiceReason, Vec<String>) {
+    let dependency = &graph
+        .pods
+        .iter()
+        .find(|candidate| candidate.name == pod)
+        .expect("the pod is declared")
+        .dependencies[0];
+    let shown = if dependency.chosen.is_empty() {
+        &dependency.candidates
+    } else {
+        &dependency.chosen
+    };
+    let names = shown.iter().map(|i| graph.pods[*i].name.clone()).collect();
+    (dependency.state, dependency.reason, names)
+}
+
+#[test]
+fn analyze_within_expect_each_application_to_inject_its_own_pod() {
+    let (_, graph) = ledger_workspace("apart", &[]);
+
+    assert_eq!(
+        first_dependency(&graph, "Charge"),
+        (
+            DependencyState::Resolved,
+            ChoiceReason::OnlyCandidate,
+            vec!["BillingLedger".to_owned()]
+        )
+    );
+    assert_eq!(
+        first_dependency(&graph, "Refund"),
+        (
+            DependencyState::Resolved,
+            ChoiceReason::OnlyCandidate,
+            vec!["RefundLedger".to_owned()]
+        )
+    );
+    assert!(graph.findings().is_empty());
+}
+
+#[test]
+fn analyze_within_with_library_pod_expect_one_pod_per_application() {
+    let (_, graph) = ledger_workspace("library", &[]);
+
+    assert_eq!(
+        first_dependency(&graph, "Audit"),
+        (
+            DependencyState::Resolved,
+            ChoiceReason::Application,
+            vec!["BillingLedger".to_owned(), "RefundLedger".to_owned()]
+        )
+    );
+    let hints = graph.hints("libs/ports/shop_ports/ledger.py");
+    assert_eq!(hints.len(), 1);
+    assert_eq!(hints[0].label, "← one of 2 pods, by application");
+    assert_eq!(hints[0].target, None);
+    assert!(
+        hints[0]
+            .tooltip
+            .contains("Each application injects its own pod of `ILedger`")
+    );
+}
+
+#[test]
+fn analyze_within_with_two_pods_in_one_application_expect_ambiguous_there_only() {
+    let (_, graph) = ledger_workspace(
+        "twice",
+        &[("apps/refund/refund", "archive.py", SECOND_REFUND_LEDGER)],
+    );
+
+    assert_eq!(
+        first_dependency(&graph, "Charge").0,
+        DependencyState::Resolved
+    );
+    let expected = vec!["ArchivedRefundLedger".to_owned(), "RefundLedger".to_owned()];
+    assert_eq!(
+        first_dependency(&graph, "Refund"),
+        (
+            DependencyState::Ambiguous,
+            ChoiceReason::NotChosen,
+            expected.clone()
+        )
+    );
+    assert_eq!(
+        first_dependency(&graph, "Audit"),
+        (
+            DependencyState::Ambiguous,
+            ChoiceReason::NotChosen,
+            expected
+        )
+    );
+}
+
+#[test]
+fn analyze_with_several_projects_expect_one_container_for_the_workspace() {
+    let root = std::env::temp_dir().join(format!(
+        "spakky-analyzer-ledger-whole-{}",
+        std::process::id()
+    ));
+    for (directory, file, text) in [
+        ("libs/ports/shop_ports", "ledger.py", LEDGER_PORT),
+        ("apps/billing/billing", "ledger.py", BILLING_LEDGER),
+        ("apps/refund/refund", "ledger.py", REFUND_LEDGER),
+    ] {
+        std::fs::create_dir_all(root.join(directory)).expect("create a project directory");
+        std::fs::write(root.join(directory).join(file), text).expect("write a project file");
+    }
+    let modules = spakky_analyzer::source::load(&root, None).expect("load the workspace");
+    let table = spakky_analyzer::symbols::SymbolTable::new(&modules);
+    let projects = spakky_analyzer::projects::Projects::read(&root);
+    let graph = PodGraph::analyze_within(&table, &projects);
+    std::fs::remove_dir_all(&root).expect("remove the workspace");
+
+    assert_eq!(
+        first_dependency(&graph, "Charge").0,
+        DependencyState::Ambiguous
+    );
 }

@@ -164,6 +164,24 @@ impl Language {
         }
     }
 
+    pub fn injects_by_application(self, requested: &str) -> String {
+        match self {
+            Self::English => format!(
+                "Each application injects its own pod of {requested}: the candidates below are in different applications."
+            ),
+            Self::Korean => format!(
+                "애플리케이션마다 자기 {requested} Pod를 주입합니다. 아래 후보는 서로 다른 애플리케이션에 있습니다."
+            ),
+        }
+    }
+
+    pub fn one_per_application(self, count: usize) -> String {
+        match self {
+            Self::English => format!("one of {count} pods, by application"),
+            Self::Korean => format!("애플리케이션마다 다른 Pod ({count}개)"),
+        }
+    }
+
     pub fn injects_collection(self, requested: &str, count: usize) -> String {
         match self {
             Self::English => {

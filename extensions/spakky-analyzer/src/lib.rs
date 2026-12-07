@@ -4,6 +4,7 @@
 pub mod events;
 pub mod places;
 pub mod pods;
+pub mod projects;
 pub mod server;
 pub mod source;
 pub mod symbols;
