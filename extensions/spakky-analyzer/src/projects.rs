@@ -114,7 +114,11 @@ impl Projects {
             .and_then(|value| value.as_array())
             .into_iter()
             .flatten()
-            .any(|field| field.as_str() == Some(DEPENDENCIES_KEY));
+            .any(|field| {
+                [DEPENDENCIES_KEY, EXTRAS_KEY]
+                    .map(Some)
+                    .contains(&field.as_str())
+            });
         if dynamic {
             return None;
         }

@@ -72,6 +72,10 @@ fn read_with_unreadable_dependencies_expect_no_project() {
                 "[project]\nname = \"dynamic\"\ndynamic = [\"version\", \"dependencies\"]\n",
             ),
             (
+                "apps/extras",
+                "[project]\nname = \"extras\"\ndynamic = [\"optional-dependencies\"]\n",
+            ),
+            (
                 "apps/odd",
                 "[project]\nname = \"odd\"\ndynamic = [\"version\"]\ndependencies = [1, \"\", \" missing-project\"]\n",
             ),
@@ -84,7 +88,13 @@ fn read_with_unreadable_dependencies_expect_no_project() {
     let projects = Projects::read(&root);
     fs::remove_dir_all(&root).expect("remove the workspace");
 
-    for unknown in ["apps/broken", "apps/tool", "apps/dynamic", "tests/e2e"] {
+    for unknown in [
+        "apps/broken",
+        "apps/tool",
+        "apps/dynamic",
+        "apps/extras",
+        "tests/e2e",
+    ] {
         assert!(projects.applications_of(unknown).is_empty(), "{unknown}");
         assert!(projects.holds("apps/odd", unknown), "{unknown}");
     }

@@ -250,7 +250,7 @@ impl PodGraph {
         // 어느 애플리케이션에도 그 타입의 pod가 없으면 프로젝트의 의존 관계를 다 읽지
         // 못한 것일 수 있으므로, 전처럼 작업 폴더 전체를 한 컨테이너로 본다.
         let containers: Vec<Vec<usize>> = if held.iter().all(Vec::is_empty) {
-            vec![provided]
+            vec![provided.clone()]
         } else {
             held
         };
@@ -275,7 +275,12 @@ impl PodGraph {
             let filled = containers.iter().filter(|held| !held.is_empty());
             let picks: Vec<Option<(usize, ChoiceReason)>> = filled
                 .clone()
-                .map(|held| Self::pick(pods, &dependency.name, held))
+                // 애플리케이션 안에서 고를 수 없어도 작업 폴더 전체에서는 고를 수 있으면
+                // (다른 프로젝트의 `@Primary`), 읽지 못한 의존 관계가 있다고 보고 그 pod를 고른다.
+                .map(|held| {
+                    Self::pick(pods, &dependency.name, held)
+                        .or_else(|| Self::pick(pods, &dependency.name, &provided))
+                })
                 .collect();
             if let Some(undecided) = filled.zip(&picks).find(|(_, pick)| pick.is_none()) {
                 state = DependencyState::Ambiguous;
@@ -285,6 +290,10 @@ impl PodGraph {
                 chosen = picks.iter().flatten().map(|(picked, _)| *picked).collect();
                 chosen.sort_unstable();
                 chosen.dedup();
+                // 작업 폴더 전체에서 고른 pod는 그 애플리케이션의 후보에 없으므로 후보에 더한다.
+                if chosen.iter().any(|picked| !candidates.contains(picked)) {
+                    candidates = provided.clone();
+                }
                 let rules: Vec<ChoiceReason> = picks.iter().flatten().map(|pick| pick.1).collect();
                 reason = match chosen.as_slice() {
                     [_] if rules.iter().all(|rule| *rule == rules[0]) => rules[0],

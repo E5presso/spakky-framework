@@ -1210,3 +1210,89 @@ fn analyze_within_with_a_test_project_over_the_applications_expect_them_apart() 
     );
     assert!(graph.findings().is_empty());
 }
+
+const AUDIT_OWNER: &str = "\
+from spakky.core.pod.annotations.pod import Pod
+
+from shop_ports.ledger import ILedger
+
+
+@Pod()
+class MemoryLedger(ILedger): ...
+
+
+@Pod()
+class NullLedger(ILedger): ...
+";
+const PRIMARY_LEDGER: &str = "\
+from spakky.core.pod.annotations.pod import Pod
+from spakky.core.pod.annotations.primary import Primary
+
+from shop_ports.ledger import ILedger
+
+
+@Primary()
+@Pod()
+class FileLedger(ILedger): ...
+";
+
+#[test]
+fn analyze_within_with_primary_in_a_project_no_application_declares_expect_it_chosen() {
+    // 루트 pyproject.toml이 라이브러리들을 묶는 애플리케이션이면 분석기는 그 관계를 읽지 않는다.
+    // 그래도 전처럼 다른 프로젝트의 @Primary를 고른다.
+    let (_, graph) = ledger_workspace(
+        "primary",
+        &[
+            ("apps/billing/billing", "defaults.py", AUDIT_OWNER),
+            (
+                "libs/infra",
+                "pyproject.toml",
+                "[project]\nname = \"infra\"\ndependencies = [\"shop-ports\"]\n",
+            ),
+            ("libs/infra/infra", "ledger.py", PRIMARY_LEDGER),
+        ],
+    );
+
+    assert_eq!(
+        first_dependency(&graph, "Charge"),
+        (
+            DependencyState::Resolved,
+            ChoiceReason::Primary,
+            vec!["FileLedger".to_owned()]
+        )
+    );
+    assert!(graph.findings().is_empty());
+    let charge = graph
+        .pods
+        .iter()
+        .find(|pod| pod.name == "Charge")
+        .expect("the pod is declared");
+    let dependency = &charge.dependencies[0];
+    assert!(dependency.candidates.contains(&dependency.chosen[0]));
+    assert_eq!(dependency.candidates.len(), 5);
+}
+
+#[test]
+fn analyze_within_with_one_pod_chosen_by_different_rules_expect_no_single_reason() {
+    let (_, graph) = ledger_workspace(
+        "rules",
+        &[
+            ("libs/ports/shop_ports", "file_ledger.py", PRIMARY_LEDGER),
+            (
+                "apps/payout",
+                "pyproject.toml",
+                "[project]\nname = \"payout\"\ndependencies = [\"shop-ports\"]\n",
+            ),
+        ],
+    );
+
+    // apps/payout에는 FileLedger뿐이고, apps/billing과 apps/refund에서는 @Primary라서 고른다.
+    assert_eq!(
+        first_dependency(&graph, "Audit"),
+        (
+            DependencyState::Resolved,
+            ChoiceReason::NotChosen,
+            vec!["FileLedger".to_owned()]
+        )
+    );
+}
