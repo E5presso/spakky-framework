@@ -451,6 +451,12 @@ builder_route = LlmModelRoute(
 message를 `developer` role로 보내고 `temperature`와 `top_p`를 제거합니다. 이 두 parameter는
 ChatGPT 로그인 경로에서 HTTP 400으로 거절됩니다.
 
+Responses adapter는 user message의 text, image(URI 또는 inline)와 filename이 있는 inline
+`DocumentPart`를 받습니다. Document는 `input_file`의 `file_data`(data URL)로 보내며 PDF, docx,
+xlsx, pptx, csv, `text/plain` 같은 OpenAI File inputs 가이드의 MIME type을 받습니다. 목록에 없는
+MIME type, URI document, filename이 없는 document, audio와 video는 요청 전에
+`LlmUnsupportedFeatureError`입니다.
+
 #### Token을 호출 시점에 공급하기
 
 `credential_provider`는 application이 등록한 `ILLMCredentialProvider` Pod의 `name`입니다.
@@ -631,6 +637,15 @@ acceptance test는 공식 SDK client 경계를 deterministic fake로 대체해 m
 location, credential 선택과 routing metadata를 network 없이 검증합니다. 실제 backend를
 호출하는 acceptance 환경에서만 해당 배포 credential을 준비하세요.
 
+### Google text embedding
+
+`spakky.plugins.llm.providers.google.GoogleTextEmbedding`은 core `ITextEmbedding` 구현입니다.
+Plugin은 이 adapter를 자동 등록하지 않습니다. Application이
+`GoogleTextEmbedding.from_config(config, model_ref, output_dimensionality=...)`로 직접 만들며,
+`model_ref`가 가리키는 route의 profile은 `google-gemini-developer` 또는 `google-vertex` API여야
+합니다. `VectorRetriever`와 조합하는 예제는
+[AI Agent 심화](agents-advanced.md#retrieval-extension-ports)에 있습니다.
+
 ## Route capability 선언
 
 Capability는 provider 이름에서 추론하지 않고 각 `LlmModelRoute`가 선언합니다.
@@ -672,6 +687,53 @@ Core의 portable input은 `TextPart`, `ImagePart`, `AudioPart`, `VideoPart`, `Do
 선택 route의 `input_modalities`와 실제 provider adapter가 요청 part를 모두 지원해야 합니다.
 가장 작은 attachment 예제와 URI 검증 경계는 앞의
 [Multimodal route와 URI authority](#multimodal-route-uri-authority)를 확인하세요.
+
+## Structured output과 tool schema 검증 { #structured-output-schema }
+
+Structured output은 `AgentExecutionSpec(output_type=...)`으로 선언합니다. Provider별
+response-format object를 application이 직접 만들지 않습니다. 선택한 route의
+`supports_structured_output`이 `true`여야 합니다.
+
+```python
+from pydantic import BaseModel
+
+from spakky.agent import Agent, AgentExecutionSpec, IAgentModel
+
+
+class Answer(BaseModel):
+    answer: str
+    confidence: float
+
+
+@Agent(spec=AgentExecutionSpec(name="support_agent", output_type=Answer))
+class SupportAgent:
+    def __init__(self, model: IAgentModel) -> None:
+        self.model = model
+```
+
+Structured output schema와 tool parameter schema는 JSON Schema 2020-12 전체를 쓸 수 있습니다.
+`LlmJsonCodec`이 provider가 돌려준 structured output과 tool argument를 원래 schema로
+검증하며, 검증은 `jsonschema-rs`가 합니다.
+
+- `format`은 2020-12 기본대로 annotation이며 값을 검증하지 않습니다.
+- 원격 `$ref`는 가져오지 않습니다. `LlmJsonCodec(external_schemas=...)`로 등록한 schema만
+  풀립니다.
+- Schema가 meta-schema를 어기거나 reference를 풀 수 없으면 provider 호출 전에, provider 값이
+  schema를 어기면 응답 때 `LlmResponseError`입니다. `details`에는 `schema_keyword`와
+  `reason`(`invalid_schema`, `unresolvable_reference`, `value_mismatch`)만 들어갑니다.
+
+Provider에는 그 provider가 받는 범위로 줄인 wire 사본을 보냅니다. 사본은 원래 schema보다
+넓을 수 있지만 출력은 항상 원래 schema로 검증합니다.
+
+| Provider | Structured output을 보내는 방식 | Strict로 보낼 수 없는 schema |
+| --- | --- | --- |
+| OpenAI-compatible, Responses | `json_schema` format. Strict 요청은 모든 object를 required-all과 `additionalProperties=false`로 닫은 사본 | 원래 schema를 `strict: false`로 전송 |
+| Anthropic | `output_config.format` | schema를 담은 system 지시문으로 전송 (tool은 `strict: false`) |
+| Google | `response_mime_type="application/json"` + `response_json_schema` | 해당 없음 |
+| vLLM dialect | 같은 OpenAI 요청 + `extra_body.structured_outputs.json` | 해당 없음 |
+
+Provider별 keyword 규칙 표는
+[ADR-0026](../adr/0026-full-json-schema-2020-12-structured-output.md)에 있습니다.
 
 ## 실행에서 모델 선택하기
 

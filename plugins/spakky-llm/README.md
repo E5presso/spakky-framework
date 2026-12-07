@@ -57,6 +57,7 @@ classDiagram
     LlmAgentModel --> ILLMResponseCache
     LlmAgentModel --> LlmResilienceController
     ILLMProvider <|.. OpenAIChatProvider
+    ILLMProvider <|.. OpenAIResponsesProvider
     ILLMProvider <|.. AnthropicMessagesProvider
     ILLMProvider <|.. GoogleGenerateContentProvider
     ILLMMediaUriPolicy <|.. PublicLlmMediaUriPolicy
@@ -78,12 +79,13 @@ classDiagram
 | `ILLMResponseCache`, `ILLMCacheScopeResolver` | exact/semantic complete-response cache backend와 trusted tenant/safety partition port; production default 없음 |
 | `ILLMBatchProvider`, `ILLMFileProvider`, `ILLMNativeToolProvider` | interactive inference와 분리된 optional batch/file/native web·file-search port; 자동 주입·실행 없음 |
 | `OpenAIChatProvider` | 공식 `openai` SDK로 standard OpenAI-compatible API와 vLLM dialect 처리 |
+| `OpenAIResponsesProvider` | 공식 `openai` SDK로 OpenAI Responses API와 `chatgpt` dialect 처리 |
 | `AnthropicMessagesProvider` | 공식 `anthropic` SDK로 native Messages API 처리 |
 | `GoogleGenerateContentProvider` | 공식 `google-genai` SDK로 Gemini Developer API와 Vertex AI 처리 |
 | `GoogleTextEmbedding` | explicit `LlmConfig` Google route를 snapshot해 async text embedding batch를 `EmbeddingVector`로 정규화 |
-| `LlmJsonCodec` | structured output과 tool argument를 portable JSON Schema subset으로 검증 |
+| `LlmJsonCodec` | structured output과 tool argument를 JSON Schema 2020-12 전체로 검증 |
 
-Plugin entry point는 세 first-party SDK adapter와 router를 등록하고 `IAgentModel`을 `LlmAgentModel`에 binding합니다. `GoogleTextEmbedding`, cache backend/scope resolver, optional platform port와 custom media policy는 application authority가 필요한 explicit opt-in이므로 자동 등록하지 않습니다. Root package `spakky.plugins.llm`은 plugin identity인 `PLUGIN_NAME`만 export합니다. 구현 타입이 필요하면 `spakky.plugins.llm.config`, `spakky.plugins.llm.model`, `spakky.plugins.llm.provider`, `spakky.plugins.llm.cache`, `spakky.plugins.llm.media`, `spakky.plugins.llm.resilience`, `spakky.plugins.llm.providers.openai`, `spakky.plugins.llm.providers.anthropic`, `spakky.plugins.llm.providers.google`의 명시적 모듈 경로를 사용합니다.
+Plugin entry point는 `LlmConfig`, 네 first-party SDK adapter(`OpenAIChatProvider`, `OpenAIResponsesProvider`, `AnthropicMessagesProvider`, `GoogleGenerateContentProvider`)와 router를 등록하고 `IAgentModel`을 `LlmAgentModel`에 binding합니다. `GoogleTextEmbedding`, cache backend/scope resolver, optional platform port와 custom media policy는 application authority가 필요한 explicit opt-in이므로 자동 등록하지 않습니다. Root package `spakky.plugins.llm`은 plugin identity인 `PLUGIN_NAME`만 export합니다. 구현 타입이 필요하면 `spakky.plugins.llm.config`, `spakky.plugins.llm.model`, `spakky.plugins.llm.provider`, `spakky.plugins.llm.cache`, `spakky.plugins.llm.media`, `spakky.plugins.llm.resilience`, `spakky.plugins.llm.codec`, `spakky.plugins.llm.error`, `spakky.plugins.llm.providers.openai`, `spakky.plugins.llm.providers.openai_responses`, `spakky.plugins.llm.providers.anthropic`, `spakky.plugins.llm.providers.google`의 명시적 모듈 경로를 사용합니다.
 
 ## Operator model catalog
 
@@ -750,7 +752,7 @@ model = app.container.get(type_=IAgentModel)
 
 ## 의존성 경계
 
-이 plugin은 `spakky`와 `spakky-agent` core contract, provider 공식 SDK(`openai`, `anthropic`, `google-genai`), Google credential resolver(`google-auth`)에 의존합니다. `httpx`는 Google SDK의 async transport를 명시적으로 주입하고 transport 예외를 Spakky error로 정규화하는 데 사용합니다. HTTP request나 SSE parsing은 직접 구현하지 않으며 provider SDK가 transport lifecycle을 소유합니다. 다른 Spakky plugin을 import하지 않습니다.
+이 plugin은 `spakky`와 `spakky-agent` core contract, provider 공식 SDK(`openai`, `anthropic`, `google-genai`), Google credential resolver(`google-auth`), JSON Schema validator(`jsonschema-rs`)에 의존합니다. `httpx`는 Google SDK의 async transport를 명시적으로 주입하고 transport 예외를 Spakky error로 정규화하는 데 사용합니다. `httpx2`는 Responses adapter가 stream 중 발생한 timeout·transport·decoding 예외를 Spakky error로 정규화하는 데 사용합니다. HTTP request나 SSE parsing은 직접 구현하지 않으며 provider SDK가 transport lifecycle을 소유합니다. 다른 Spakky plugin을 import하지 않습니다.
 
 ## 개발 검증
 
