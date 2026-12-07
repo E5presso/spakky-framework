@@ -103,7 +103,7 @@ handler = app.container.get(EmailTaskHandler)
 handler.send_email("user@example.com", "Hello", "World")
 ```
 
-AOP aspect가 호출을 가로채 Celery로 자동 라우팅합니다.
+AOP aspect가 호출을 가로채 Celery로 자동 라우팅합니다. 호출은 메서드 본문의 반환값 대신 `CeleryTaskResult`(`spakky-task`의 `ITaskResult` 구현)를 돌려줍니다. `task_id`로 task ID를 읽고 `get()` 또는 `await get_async()`로 결과를 기다립니다.
 
 ### Dispatch 동작
 
@@ -117,15 +117,19 @@ AOP aspect가 호출을 가로채 Celery로 자동 라우팅합니다.
 | 구성 요소 | 설명 |
 |-----------|-------------|
 | `CeleryConfig` | 환경변수에서 로드되는 설정 |
+| `celery_app` | `CeleryConfig`로 기본 `Celery` 앱을 만드는 Pod factory. 이미 `Celery` Pod가 등록되어 있으면 등록하지 않음 |
 | `CeleryPostProcessor` | `@TaskHandler` pod를 스캔하고 메서드를 Celery task/schedule로 등록 |
 | `CeleryTaskDispatchAspect` | 동기 `@task` 호출을 가로채는 AOP aspect |
 | `AsyncCeleryTaskDispatchAspect` | 비동기 `@task` 호출을 가로채는 AOP aspect |
+| `CeleryTaskResult` | Celery `AsyncResult`를 감싼 `ITaskResult` 구현 |
 
 ## 에러
 
 | 에러 | 설명 |
 |-------|-------------|
 | `InvalidScheduleRouteError` | `ScheduleRoute` has no valid schedule specification |
+| `InvalidTimezoneError` | `SPAKKY_CELERY__TIMEZONE`이 IANA timezone 이름이 아님 |
+| `AuthSnapshotPropagationSignerUnavailableError` | snapshot propagation이 켜져 있고 `AuthContext`도 있는데 `IAuthContextSnapshotSigner`가 등록되지 않음 |
 
 ## 분산 트레이싱
 
@@ -139,7 +143,7 @@ AOP aspect가 호출을 가로채 Celery로 자동 라우팅합니다.
 
 `SPAKKY_AUTH_SNAPSHOT_PROPAGATION_ENABLED=true`와 `IAuthContextSnapshotSigner` / `IAuthContextSnapshotVerifier` provider가 등록되어 있으면, `CeleryTaskDispatchAspect`와 `AsyncCeleryTaskDispatchAspect`는 현재 request/context scope의 `AuthContext`를 signed `AuthContextSnapshot`으로 직렬화해 Celery task header `spakky.auth.context_snapshot`에 저장합니다.
 
-Worker endpoint는 task 실행 시작 시 `ApplicationContext.clear_context()` 후 `spakky.plugins.celery.task_context`를 설정하고, 보호된 task metadata가 있으면 snapshot을 검증해 `AuthContext`를 다시 seed합니다. 이후 `@protected`, `@require_scope`, `@require_role`, `@require_permission`, `@require_policy`, `@require_relation` requirement를 worker boundary에서 fail-closed로 평가합니다. Worker에는 inbound 요청이 없으므로 `AuthDynamicRef.tenant(...)`로 선언한 tenant는 해석할 수 없고, checker를 부르지 않고 `DENY / DYNAMIC_REF_UNRESOLVED`로 실패합니다.
+Worker endpoint는 task 실행 시작 시 `ApplicationContext.clear_context()` 후 context key `__celery_task__`(`CELERY_TASK_CONTEXT_KEY`)를 `True`로 설정하고, 보호된 task metadata가 있으면 snapshot을 검증해 `AuthContext`를 다시 seed합니다. 이후 `@protected`, `@require_scope`, `@require_role`, `@require_permission`, `@require_policy`, `@require_relation` requirement를 worker boundary에서 fail-closed로 평가합니다. Worker에는 inbound 요청이 없으므로 `AuthDynamicRef.tenant(...)`로 선언한 tenant는 해석할 수 없고, checker를 부르지 않고 `DENY / DYNAMIC_REF_UNRESOLVED`로 실패합니다.
 
 | 상황 | 결과 |
 |------|------|

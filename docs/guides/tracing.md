@@ -70,6 +70,7 @@ flowchart TD
 | RabbitMQ 메시지 | spakky-rabbitmq | 메시지 헤더에 자동 주입/추출     |
 | Kafka 레코드    | spakky-kafka    | 레코드 헤더에 자동 주입/추출     |
 | Celery 태스크   | spakky-celery   | 태스크 헤더에 자동 주입/추출     |
+| gRPC 호출       | spakky-grpc     | interceptor가 요청 metadata에서 추출, trailing metadata에 주입 |
 
 > **참고**: 각 플러그인에서 `spakky-tracing`은 필수 의존성입니다. 컨테이너에 `ITracePropagator`가 등록되어 있으면 자동으로 활성화되며, 없으면 트레이싱 없이 정상 동작합니다.
 
@@ -133,6 +134,17 @@ TraceContext.set(ctx)
 child = ctx.child()
 TraceContext.set(child)
 ```
+
+### traceparent 헤더 파싱
+
+```python
+from spakky.tracing.context import TraceContext
+
+header = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+ctx = TraceContext.from_traceparent(header)
+```
+
+형식이 맞지 않거나 trace_id 또는 span_id가 0으로만 이루어진 header는 `InvalidTraceparentError`를 발생시킵니다.
 
 ### Propagator — 주입/추출
 

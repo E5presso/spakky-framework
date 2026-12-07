@@ -74,7 +74,7 @@ graph TD
   classDef external fill:#ECEFF1,stroke:#546E7A,color:#263238
 ```
 
-핵심은 `OutboxEventBus`가 `@Primary`로 기본 `IAsyncEventBus`를 대체한다는 점입니다. 핸들러가 부른 UseCase가 `publisher.publish()`로 Integration Event를 발행하면, 이벤트가 브로커로 바로 나가지 않고 **같은 트랜잭션 안에서 Outbox 테이블에 저장**됩니다. 트랜잭션이 commit되어야 메시지도 함께 남고, rollback되면 비즈니스 데이터와 메시지가 함께 사라집니다. 실제 브로커 전송은 `OutboxRelayBackgroundService`가 별도로 폴링하며 수행합니다.
+핵심은 `OutboxEventBus`가 `@Primary`로 기본 `IAsyncEventBus`를 대체한다는 점입니다. 핸들러가 부른 UseCase가 `publisher.publish()`로 Integration Event를 발행하면, 이벤트가 브로커로 바로 나가지 않고 **같은 트랜잭션 안에서 Outbox 테이블에 저장**됩니다. 트랜잭션이 commit되어야 메시지도 함께 남고, rollback되면 비즈니스 데이터와 메시지가 함께 사라집니다. 실제 브로커 전송은 `OutboxRelayBackgroundService`가 commit 직후 깨어나거나 `polling_interval_seconds`마다 Outbox 테이블을 읽어 따로 수행합니다.
 
 Fault는 이 경로를 타지 않습니다. `FaultDeliveryListener`는 소비자가 메시지를 처리하는 중에 Fault를 내고, 그 시점에는 Outbox 레코드를 함께 commit할 트랜잭션이 없으므로 `DirectEventBus`로 바로 브로커에 보냅니다.
 
@@ -230,7 +230,7 @@ sequenceDiagram
 
 ### Outbox 전송 시점
 
-UseCase가 발행한 Integration Event는 트랜잭션 commit 시점에 Outbox 테이블에 남고, 실제 브로커 전송은 `OutboxRelayBackgroundService`가 commit 직후 깨어나 따로 처리합니다. 브로커가 수락 가능한 레코드는 확인될 때까지 재전송되므로 성공 전달 경로는 중복 가능한 at-least-once 의미를 갖습니다. 영구적인 레코드 귀속 거부만 retry/abandon 예산을 쓰며, 연결·timeout·queue·그 밖의 transport 장애는 원래 예외 타입을 유지하고 예산을 소모하지 않습니다. 폴링 주기·배치 크기·재시도 설정과 전송 상태 전이 도식은 [Transactional Outbox](outbox.md)의 "폴링 → 전송 흐름"에서 다룹니다.
+UseCase가 발행한 Integration Event는 트랜잭션 commit 시점에 Outbox 테이블에 남고, 실제 브로커 전송은 `OutboxRelayBackgroundService`가 commit 직후 깨어나 따로 처리합니다. 브로커가 수락 가능한 레코드는 확인될 때까지 재전송되므로 성공 전달 경로는 중복 가능한 at-least-once 의미를 갖습니다. 영구적인 레코드 귀속 거부만 retry/abandon 예산을 쓰며, 연결·timeout·queue·그 밖의 transport 장애는 원래 예외 타입을 유지하고 예산을 소모하지 않습니다. 폴링 주기·배치 크기·재시도 설정과 전송 상태 전이 도식은 [Transactional Outbox](outbox.md)의 "commit → 전송 흐름"과 "설정"에서 다룹니다.
 
 ---
 

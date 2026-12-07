@@ -70,6 +70,7 @@ with LogContext.scope(trace_id="t-789"):
 | `SpakkyPrettyFormatter`     | 개발용 ANSI color multi-column format           |
 | `LoggingConfig`             | 중앙 logging configuration용 `@Configuration` pod |
 | `LoggingSetupPostProcessor` | application start 시 root logger 자동 설정           |
+| `LogContextBinder`          | core `ILogContextBinder` 구현 Pod. 다른 플러그인이 `LogContext`에 값을 바인딩할 때 사용 |
 | 민감 데이터 masking      | log output에서 `password`, `token`, `secret` 등을 masking |
 | 느린 호출 감지         | method 실행 시간이 threshold를 넘으면 warning 출력 |
 | 결과 truncation           | 긴 return value를 log output에서 잘라냄 |

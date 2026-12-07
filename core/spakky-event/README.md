@@ -119,7 +119,7 @@ app = (
 
 | 데코레이터 | 설명 |
 |-----------|-------------|
-| `@EventHandler(subscriber=None)` / `@event_handler` | 클래스를 event handler로 표시(`@Pod` 확장). `subscriber`는 통합 이벤트를 독립적으로 읽는 구독자 이름. `@event_handler`는 인자 없는 형태 |
+| `@EventHandler(subscriber=None, retry=None)` / `@event_handler` | 클래스를 event handler로 표시(`@Pod` 확장). `subscriber`는 통합 이벤트를 독립적으로 읽는 구독자 이름, `retry`는 그 구독자에 선언하는 `RetryPolicy`. `@event_handler`는 인자 없는 형태 |
 | `@on_event(EventType, name=None)` | 메서드를 특정 event type의 handler로 표시. `name`은 dead-letter 메타데이터와 멱등 키에 쓰는 처리기 이름(기본 `<클래스>.<메서드>`) |
 | `@Idempotent()` / `@idempotent` | handler가 같은 이벤트를 한 번만 처리하도록 표시. 통합 이벤트와, `spakky-mediator`가 전달하는 도메인 이벤트에 적용 |
 
@@ -132,7 +132,7 @@ app = (
 | `IEventTransport` / `IAsyncEventTransport` | 실제 message broker transport. `send`로 payload를 넘기고, 배치 끝에서 `flush`로 전송을 확정합니다. 영구적이고 특정 레코드에 귀속되는 거부만 `EventDeliveryRejectedError`로 통일하며, connection·timeout·queue 등 transport 전체 장애는 client 예외 타입을 보존합니다. 애플리케이션 수명 밖의 발행은 `EventTransportNotRunningError`로 거부됩니다 |
 | `IEventConsumer` / `IAsyncEventConsumer` | Handler callback 등록 |
 | `IDomainEventConsumer` / `IAsyncDomainEventConsumer` | 로컬 Domain Event handler 등록 역할 |
-| `IIntegrationEventConsumer` / `IAsyncIntegrationEventConsumer` | 브로커 Integration Event handler 등록 역할. `register(event, handler, *, subscriber=None, handler_name=None)`이며 구현체는 전달 계약을 따릅니다 |
+| `IIntegrationEventConsumer` / `IAsyncIntegrationEventConsumer` | 브로커 Integration Event handler 등록 역할. `register(event, handler, *, subscriber=None, handler_name=None, retry=None)`이며 구현체는 전달 계약을 따릅니다 |
 | `IEventRedriver` / `IAsyncEventRedriver` | 구독자의 dead-letter를 그 구독자의 실패한 처리기에만 다시 전달 |
 | `IProcessedEventStore` / `IAsyncProcessedEventStore` | 멱등 소비의 처리 기록 저장소 |
 | `IEventDispatcher` / `IAsyncEventDispatcher` | In-process handler dispatch |
@@ -163,10 +163,9 @@ app = (
 
 | 타입 | 설명 |
 |------|-------------|
-| `EventRoute` | event routing metadata용 annotation 클래스 |
-| `EventT_contra` | `AbstractEvent`에 bound된 TypeVar |
-| `EventHandlerCallback` | 동기 event callback용 type alias |
-| `AsyncEventHandlerCallback` | 비동기 event callback용 type alias |
+| `EventRoute` | event routing metadata용 annotation 클래스(`spakky.event.stereotype.event_handler`) |
+| `EventHandlerCallback` | 동기 event callback용 type alias(`spakky.event.event_consumer`) |
+| `AsyncEventHandlerCallback` | 비동기 event callback용 type alias(`spakky.event.event_consumer`) |
 
 ### 에러
 

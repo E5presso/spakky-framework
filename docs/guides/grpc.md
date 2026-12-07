@@ -10,7 +10,7 @@
 1. `@GrpcController`로 gRPC 서비스 컨트롤러를 선언
 2. `@rpc`로 메서드를 RPC 엔드포인트로 마크
 3. pydantic `BaseModel`으로 요청/응답 타입 정의 (`ProtoField`로 필드 번호를 명시하거나 생략하여 자동 번호 부여)
-4. `DescriptorBuilder`가 Python 타입에서 protobuf descriptor를 자동 생성
+4. `schema/descriptor_builder.py`의 `build_file_descriptor()`가 Python 타입에서 protobuf descriptor를 자동 생성
 5. PostProcessor들이 서비스 등록, 인터셉터 추가, 서버 바인딩을 자동 처리
 
 ---
@@ -123,12 +123,14 @@ protobuf는 모든 method에 input/output 메시지 타입을 요구하므로 re
 
 ### RpcMethodType
 
-| 값 | 설명 |
-|----|------|
-| `UNARY` | 단일 요청, 단일 응답 |
-| `SERVER_STREAMING` | 단일 요청, 스트림 응답 |
-| `CLIENT_STREAMING` | 스트림 요청, 단일 응답 |
-| `BIDI_STREAMING` | 양방향 스트리밍 |
+| 값 | 설명 | 시그니처 |
+|----|------|----------|
+| `UNARY` | 단일 요청, 단일 응답 | `async def m(self, req: Req) -> Resp` |
+| `SERVER_STREAMING` | 단일 요청, 스트림 응답 | `async def m(self, req: Req) -> AsyncIterator[Resp]` |
+| `CLIENT_STREAMING` | 스트림 요청, 단일 응답 | `async def m(self, reqs: AsyncIterator[Req]) -> Resp` |
+| `BIDI_STREAMING` | 양방향 스트리밍 | `async def m(self, reqs: AsyncIterator[Req]) -> AsyncIterator[Resp]` |
+
+`request_type`·`response_type`을 생략하면 첫 번째 인자와 반환 타입의 type hint에서 메시지 모델을 읽고, `AsyncIterator[T]`이면 `T`를 씁니다.
 
 ---
 
@@ -138,7 +140,7 @@ protobuf는 모든 method에 input/output 메시지 타입을 요구하므로 re
 
 pydantic `BaseModel` 필드에 protobuf 필드 번호를 명시적으로 지정할 때 사용하는 **선택적** 어노테이션입니다. `.proto` 파일 없이 Python 타입만으로 protobuf descriptor를 생성합니다. 메시지 타입은 **반드시 `pydantic.BaseModel` 서브클래스**여야 합니다.
 
-**기본 동작 — 자동 번호 부여**: `ProtoField`를 생략하면 `DescriptorBuilder`가 필드 이름의 SHA-256 해시에서 protobuf 필드 번호를 자동으로 결정합니다. 이름에서 번호가 결정되므로 필드 선언 순서를 바꿔도 기존 번호는 변하지 않고, 필드를 추가해도 기존 번호가 보존되어 와이어 호환성이 유지됩니다. 단 새 필드 이름의 salt-0 해시가 기존 필드 번호와 충돌하는 드문 경우(약 5.4억분의 1 확률)에만 기존 필드가 재해싱되며, 이때는 `ProtoField(number=N)`으로 번호를 고정할 수 있습니다. 예약 구간 19000–19999는 자동으로 건너뜁니다.
+**기본 동작 — 자동 번호 부여**: `ProtoField`를 생략하면 `assign_field_numbers()`(`schema/field_number.py`)가 필드 이름의 SHA-256 해시에서 protobuf 필드 번호를 자동으로 결정합니다. 이름에서 번호가 결정되므로 필드 선언 순서를 바꿔도 기존 번호는 변하지 않고, 필드를 추가해도 기존 번호가 보존되어 와이어 호환성이 유지됩니다. 단 새 필드 이름의 salt-0 해시가 기존 필드 번호와 충돌하는 드문 경우(약 5.4억분의 1 확률)에만 기존 필드가 재해싱되며, 이때는 `ProtoField(number=N)`으로 번호를 고정할 수 있습니다. 예약 구간 19000–19999는 자동으로 건너뜁니다.
 
 ```python
 from pydantic import BaseModel
@@ -188,7 +190,7 @@ class GetUserResponse(BaseModel):
 
 ### DescriptorRegistry
 
-protobuf descriptor를 캐싱하고 관리합니다. `DescriptorBuilder`가 Python 타입에서 descriptor를 자동 생성합니다.
+protobuf descriptor를 캐싱하고 관리합니다. `build_file_descriptor()`가 컨트롤러 클래스에서 만든 `FileDescriptorProto`를 `register()`로 등록하고, 서버·클라이언트·리플렉션이 같은 registry에서 메시지 클래스와 service descriptor를 찾습니다. 플러그인은 `descriptor_registry` Pod 하나를 등록해 공유합니다.
 
 ---
 
@@ -196,11 +198,34 @@ protobuf descriptor를 캐싱하고 관리합니다. `DescriptorBuilder`가 Pyth
 
 ### TracingInterceptor
 
-`spakky-tracing`과 연동하여 gRPC 요청의 분산 트레이싱을 자동 처리합니다. 요청 메타데이터에서 `traceparent` 헤더를 추출하여 `TraceContext`를 복원합니다.
+`spakky-tracing`과 연동하여 gRPC 요청의 분산 트레이싱을 자동 처리합니다. 컨테이너에 `ITracePropagator`가 있을 때만(`spakky-tracing` 플러그인 로드 시) 설치됩니다. 요청 메타데이터에서 `traceparent`를 추출하여 `TraceContext`를 복원하고, 없으면 새 루트 트레이스를 시작합니다. 응답 trailing metadata에는 `traceparent`를 주입합니다.
 
 ### ErrorHandlingInterceptor
 
-`AbstractGrpcStatusError` 서브클래스를 적절한 gRPC 상태 코드로 자동 변환합니다. 처리되지 않은 예외는 `INTERNAL` 상태로 매핑됩니다.
+`AbstractGrpcStatusError` 서브클래스를 적절한 gRPC 상태 코드로 자동 변환합니다. 처리되지 않은 예외는 `INTERNAL` 상태로 매핑됩니다. 항상 설치됩니다.
+
+### 인증 경계
+
+gRPC 핸들러는 호출마다 `ApplicationContext.clear_context()`를 먼저 부르고, 컨트롤러 메서드를 실행하기 전에 gRPC metadata에서 credential을 읽어 `spakky-auth`의 `AuthContext`를 저장합니다.
+
+| Metadata key | Credential |
+|---|---|
+| `authorization: Bearer <token>` | `CredentialCarrierKind.BEARER_TOKEN` |
+| `spakky.auth.context_snapshot` | `CredentialCarrierKind.AUTH_CONTEXT_SNAPSHOT` |
+| `x-spakky-auth-context-snapshot` | `CredentialCarrierKind.AUTH_CONTEXT_SNAPSHOT` |
+
+credential이 있으면 `IAuthenticationProvider.authenticate()`를 `AuthInvocation(boundary="grpc", operation="/<package>.<service>/<method>")`와 함께 호출합니다. credential은 있는데 provider가 없으면 `UNAVAILABLE`로 실패합니다. credential이 없는 호출은 그대로 통과하고, `@protected`·`@require_scope` 같은 `spakky-auth` decorator가 붙은 메서드는 `AuthContext`가 없으면 `UNAUTHENTICATED`로 실패합니다.
+
+`ErrorHandlingInterceptor`는 `spakky-auth` 에러를 다음 상태로 바꿉니다.
+
+| Auth 결과 | gRPC 상태 코드 |
+|---|---|
+| `CHALLENGE`, 인증 실패, `AuthContext` 없음 | `UNAUTHENTICATED` |
+| `DENY` | `PERMISSION_DENIED` |
+| provider를 쓸 수 없음 | `UNAVAILABLE` |
+| 그 밖의 auth 에러 | `INTERNAL` |
+
+decorator와 provider 구성은 [인증/인가](security.md)를 참고하세요.
 
 ---
 
@@ -319,6 +344,10 @@ spakky-grpc-descriptor-snapshot apps | diff - descriptors.json
 | `UnsupportedFieldTypeError` | 지원하지 않는 protobuf 필드 타입 |
 | `DescriptorAlreadyRegisteredError` | 이미 등록된 descriptor 재등록 시도 |
 | `ProtoFieldNumberConflictError` | 명시 `ProtoField` 번호가 자동 부여 필드의 번호와 충돌 |
+| `InvalidProtoFieldNumberError` | 명시 `ProtoField` 번호가 `1`..`536_870_911` 범위 밖이거나 예약 구간 `19_000`..`19_999` 안에 있음 |
+| `DuplicateProtoFieldNumberError` | 한 메시지 안에서 두 필드가 같은 명시 `ProtoField` 번호를 사용 |
+| `UnsupportedResponseTypeError` | 컨트롤러 메서드가 protobuf `Message`도 `BaseModel`도 아닌 값을 반환 |
+| `NoControllerFoundError` | `spakky-grpc-descriptor-snapshot`에 넘긴 모듈에 `@GrpcController`가 하나도 없음 |
 | `MessagelessRpcMethodError` | `@rpc` 메서드가 request 또는 response 모델을 선언하지 않음 — 컨트롤러 등록 시점과 클라이언트 호출 생성 시점 모두에서 발생 |
 
 ### 전송 보안 설정 에러
@@ -441,7 +470,7 @@ asyncio.run(main())
 | `SPAKKY_GRPC_BIND_ADDRESSES` | FastAPI와 마찬가지로 런타임 공유 객체는 플러그인이 제공하고, gRPC listener 주소만 환경 설정으로 지정함 |
 | 메서드 시그니처 제약 | `@rpc` 메서드는 **요청 `BaseModel` 1개**만 파라미터로 받음. FastAPI처럼 path/query 파라미터를 분리하지 않음 (path·query 개념이 gRPC에 없음) |
 | 메시지는 pydantic `BaseModel` | `pydantic.BaseModel` 서브클래스로 선언. 필드 번호는 이름 해시에서 자동 부여되며, `Annotated[T, ProtoField(number=N)]`으로 명시 지정도 가능. protobuf ↔ BaseModel 변환은 `google.protobuf.json_format` 브릿지로 수행 |
-| 스트리밍 | `AsyncIterator[T]`를 요청/응답 타입으로 사용하여 4가지 스트리밍 패턴 지원 (FastAPI는 `StreamingResponse`로 단방향만) |
+| 스트리밍 | `AsyncIterator[T]`를 요청/응답 타입으로 사용하여 4가지 스트리밍 패턴 지원 (FastAPI 플러그인은 `@sse`로 서버 → 클라이언트 단방향 stream을, `@websocket`으로 양방향 연결을 제공) |
 | 에러 → 상태 코드 매핑 | HTTP 상태 코드 대신 gRPC `StatusCode`. `AbstractGrpcStatusError` 서브클래스를 `ErrorHandlingInterceptor`가 매핑 |
 
 ## 다음 단계

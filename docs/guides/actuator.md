@@ -96,6 +96,10 @@ class BuildInfo(IInfoContributor):
 비동기 probe와 비동기 info contributor도 지원합니다.
 동기 평가 메서드에서 비동기 extension이 발견되면 명시적 actuator 에러가 발생하므로, 비동기 transport에서는 `evaluate_*_async()`를 사용하세요.
 
+Probe의 `check()` / `check_async()`가 예외를 던져도 평가는 중단되지 않습니다. 해당 component가 unhealthy로 기록되고, `details["error"]`에 예외의 `message`와 `type`(클래스 이름)이 담깁니다.
+
+`spakky-actuator` 플러그인은 `StartupReportInfoContributor`를 기본으로 등록합니다. 이 contributor는 `SpakkyApplication`의 startup report를 `info`의 `startup` 키 아래에 `phase_count`, `records`, `total_elapsed_seconds`로 노출합니다.
+
 ## FastAPI 노출
 
 `spakky-actuator`와 `spakky-fastapi`를 함께 로드하면 다음 route가 등록됩니다.

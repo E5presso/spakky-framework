@@ -28,14 +28,15 @@ from spakky.tracing.context import TraceContext
 ctx = TraceContext.new_root()
 TraceContext.set(ctx)
 
-# 현재 trace 접근
+# 현재 trace 접근 (설정된 context가 없으면 None)
 current = TraceContext.get()
-print(current.to_traceparent())
-# 00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01
+if current is not None:
+    print(current.to_traceparent())
+    # 00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01
 
-# child span 생성
-child = current.child()
-TraceContext.set(child)
+    # child span 생성
+    child = current.child()
+    TraceContext.set(child)
 ```
 
 ### 들어오는 trace header 파싱
@@ -46,6 +47,8 @@ from spakky.tracing.context import TraceContext
 header = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
 ctx = TraceContext.from_traceparent(header)
 ```
+
+형식이 맞지 않거나 trace_id 또는 span_id가 0으로만 이루어진 header는 `InvalidTraceparentError`를 발생시킵니다.
 
 ### W3CTracePropagator로 주입/추출
 
@@ -62,6 +65,8 @@ propagator.inject(carrier)
 # incoming header에서 trace 추출
 ctx = propagator.extract(carrier)
 ```
+
+`spakky-tracing` 플러그인을 로드하면 `W3CTracePropagator`가 Pod로 등록되어 `ITracePropagator`로 주입받을 수 있습니다. `extract()`는 header가 없거나 형식이 잘못되면 `None`을 반환하고, 반환한 context를 활성화하지 않으므로 호출한 쪽에서 `TraceContext.set()`을 호출해야 합니다.
 
 ## 개발 검증
 

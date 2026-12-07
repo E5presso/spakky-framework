@@ -26,6 +26,12 @@
     options:
       show_root_heading: false
 
+## HTTP 인증
+
+::: spakky.plugins.mcp.auth
+    options:
+      show_root_heading: false
+
 ## Runtime Resolution
 
 ::: spakky.plugins.mcp.runtime

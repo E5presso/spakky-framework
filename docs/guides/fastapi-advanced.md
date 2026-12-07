@@ -27,7 +27,7 @@ sequenceDiagram
   RR->>App: include_router(router)
 ```
 
-`response_model`이 비어 있으면 메서드의 반환 타입 annotation으로 `create_model_field("", return_annotation)`을 시도합니다. FastAPI가 모델 필드를 만들 수 없는 타입(`str`·`dict` 등)이면 `FastAPIError`가 발생하고, 이 경우 `response_model` 없이 등록합니다. 따라서 응답 스키마를 OpenAPI에 노출하려면 반환 타입을 Pydantic 모델로 선언합니다.
+`response_model`이 비어 있으면 메서드의 반환 타입 annotation으로 `create_model_field("", return_annotation)`을 시도합니다. `str`·`dict`·`list[int]`처럼 Pydantic이 다룰 수 있는 타입은 그대로 `response_model`이 됩니다. 반환 타입 annotation이 없거나 FastAPI가 모델 필드를 만들 수 없는 타입(`FileResponse` 같은 응답 클래스, Pydantic이 모르는 일반 클래스)이면 `FastAPIError`가 발생하고, 이 경우 `response_model` 없이 등록합니다. 따라서 응답 스키마를 OpenAPI에 노출하려면 반환 타입을 Pydantic 모델로 선언합니다.
 
 등록된 endpoint는 요청마다 `ApplicationContext.clear_context()`를 호출해 CONTEXT scope Pod가 이전 요청과 섞이지 않도록 정리하고, 컨테이너에서 컨트롤러 인스턴스를 다시 resolve해 실제 메서드를 호출합니다. `spakky-auth`를 함께 쓰면 이 경계에서 인증 컨텍스트를 seed하고, `AbstractSpakkyAuthError`를 HTTP 응답으로 매핑합니다.
 
@@ -286,6 +286,49 @@ uvicorn을 쓴다면 `timeout_graceful_shutdown`도 함께 정해 둡니다. 신
 
 별도 설정이나 코드 변경 없이, 플러그인 로드만으로 동작합니다.
 
+## 인증 경계 { #auth-boundary }
+
+`spakky-auth`는 `spakky-fastapi`의 필수 의존성입니다. route와 WebSocket endpoint는 context를 초기화한 뒤 요청에서 credential을 읽고, 컨테이너의 `IAuthenticationProvider`로 인증해 `AuthContext`를 저장한 다음 컨트롤러 메서드를 호출합니다. 인증만을 위해 메서드에 `Request`·`WebSocket`·`AuthContext` 파라미터를 선언할 필요는 없습니다.
+
+- HTTP는 `Authorization: Bearer <token>` 헤더를 읽습니다.
+- WebSocket은 같은 헤더를 먼저 보고, 없으면 `access_token` query를 읽습니다.
+- `@protected`·`@require_scope` 같은 `spakky-auth` decorator가 없는 메서드는 credential이나 provider가 없어도 그대로 실행됩니다.
+- 요청마다 `AuthInvocation`을 저장합니다. 속성은 `handler`, `http.header.<소문자 이름>`, `http.path.<이름>`, `http.query.<이름>`이고, `authorization`·`cookie`·`proxy-authorization` 헤더와 `access_token` query는 담지 않습니다.
+
+인증 실패는 다음처럼 응답합니다.
+
+| 실패 | HTTP | WebSocket close code |
+| --- | --- | --- |
+| credential 없음(`AuthContextNotFoundError`), 인증 실패(`AuthenticationError`) | `401` | `1008` |
+| 요구사항 거부(`AuthRequirementDeniedError`) | `403` | `1008` |
+| provider 없음(`AuthRequirementProviderUnavailableError`), metadata 충돌(`ConflictingAuthMetadataError`) 등 그 밖의 `AbstractSpakkyAuthError` | `500` | `1011` |
+
+decorator와 provider 구성은 [인증/인가](security.md), 경계별 동작 비교는 [인증/인가 심화](security-advanced.md)를 참고하세요.
+
+## Actuator endpoint { #actuator }
+
+`spakky-actuator` 플러그인을 함께 로드하면 `RegisterActuatorPostProcessor`가 `FastAPI` Pod에 다음 route를 등록합니다. 컨테이너에 `ActuatorAggregationService`가 없으면 아무것도 등록하지 않습니다.
+
+| Endpoint | 정상 | 비정상 |
+| --- | --- | --- |
+| `GET /actuator/health` | `200 OK` | `503 Service Unavailable` |
+| `GET /actuator/readiness` | `200 OK` | `503 Service Unavailable` |
+| `GET /actuator/liveness` | `200 OK` | `503 Service Unavailable` |
+| `GET /actuator/info` | `200 OK` | N/A |
+
+노출 여부와 base path는 `FastAPIActuatorConfig`(`@Configuration`)가 `SPAKKY_FASTAPI_ACTUATOR_` 접두사 환경변수에서 읽습니다.
+
+| 환경변수 | 기본값 | 역할 |
+| --- | --- | --- |
+| `SPAKKY_FASTAPI_ACTUATOR_ENABLED` | `true` | actuator route 전체 등록 여부 |
+| `SPAKKY_FASTAPI_ACTUATOR_BASE_PATH` | `/actuator` | route 앞에 붙는 경로 |
+| `SPAKKY_FASTAPI_ACTUATOR_HEALTH_ENABLED` | `true` | `health` route 등록 여부 |
+| `SPAKKY_FASTAPI_ACTUATOR_READINESS_ENABLED` | `true` | `readiness` route 등록 여부 |
+| `SPAKKY_FASTAPI_ACTUATOR_LIVENESS_ENABLED` | `true` | `liveness` route 등록 여부 |
+| `SPAKKY_FASTAPI_ACTUATOR_INFO_ENABLED` | `true` | `info` route 등록 여부 |
+
+actuator route에는 인증이 자동으로 적용되지 않습니다. 운영 환경에서 지켜야 할 노출 기준과 probe 등록 방법은 [Actuator](actuator.md)를 참고하세요.
+
 ## AgentYield stream 노출 { #agent-stream }
 
 `@Agent`는 inbound adapter에서 `@UseCase`처럼 container로 resolve한 뒤 `execute()`를 호출합니다. Agent 전용 FastAPI plugin package를 만들 필요는 없습니다. CodeAssistant demo의 WebSocket 예제는 `core/spakky-agent/examples/inbound_adapter_examples.py`에 있습니다.
@@ -296,6 +339,7 @@ from examples.inbound_adapter_examples import (
     agent_signal_from_json,
     agent_yield_to_event,
     code_assistant_command_from_json,
+    code_assistant_signals_from_json,
 )
 from fastapi import WebSocket
 from spakky.agent import IAgentSignalRepository
@@ -315,22 +359,17 @@ class AgentController(IContainerAware):
     @websocket("/code/ws")
     async def code(self, socket: WebSocket) -> None:
         await socket.accept()
-        command = code_assistant_command_from_json(await socket.receive_json())
+        payload = await socket.receive_json()
+        run_input = code_assistant_command_from_json(payload)
         agent = self._container.get(CodeAssistant)
         signals = self._container.get(IAgentSignalRepository)
 
-        async for item in agent.execute(command):
+        for signal_payload in code_assistant_signals_from_json(payload):
+            signals.append(agent_signal_from_json(run_input.state_id, signal_payload))
+        async for item in agent.execute(run_input):
             await socket.send_json(agent_yield_to_event(item))
-            if item.kind.value == "approval":
-                signals.append(
-                    agent_signal_from_json(
-                        command.state_id,
-                        await socket.receive_json(),
-                        approval=item.payload,
-                    )
-                )
 ```
 
-실제 예제는 inbound JSON을 `CodeAssistantCommand`와 `AgentSignal`로 변환합니다. 핵심은 WebSocket이 transport 변환만 담당하고, agent business workflow는 container에서 얻은 `CodeAssistant.execute()` 안에 남긴다는 점입니다.
+실제 예제는 inbound JSON을 `RunAgentInput`과 `AgentSignal`로 변환합니다. 첫 payload의 `signals` 배열에 담긴 user message·approval decision·cancel은 실행 전에 `IAgentSignalRepository`에 append합니다. 핵심은 WebSocket이 transport 변환만 담당하고, agent business workflow는 container에서 얻은 `CodeAssistant.execute()` 안에 남긴다는 점입니다.
 
 SSE나 AG-UI/CopilotKit 연동이 필요하면 [AI Agent 개발](agents.md)의 SSE 및 AG-UI adapter 예제를 사용합니다. Spakky-native SSE는 `AgentYield`를 `data: {"kind": ...}` frame으로 보내고, CopilotKit용 endpoint는 AG-UI `data: {"type": ...}` event stream으로 별도 변환해야 합니다.

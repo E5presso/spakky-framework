@@ -121,7 +121,7 @@ app = (
 )
 ```
 
-### 시작 진단와 manifest 재사용
+### 시작 진단과 manifest 재사용
 
 시작 진단은 opt-in입니다. 활성화하면 `load_plugins`, `scan`,
 `registration`, `post_processor_registration`, `instantiation`,
@@ -160,6 +160,31 @@ service_a = app.container.get(type_=UserService)
 service_b = app.container.get(type_=UserService)
 assert service_a is service_b  # 같은 인스턴스
 ```
+
+---
+
+## Pod 스코프
+
+`@Pod(scope=...)`로 인스턴스 생명주기를 바꿀 수 있습니다. 기본값은 `Pod.Scope.SINGLETON`입니다.
+
+```python
+# Singleton(기본값): 컨테이너당 인스턴스 하나
+@Pod(scope=Pod.Scope.SINGLETON)
+class SingletonService:
+    pass
+
+# Prototype: 조회하거나 주입할 때마다 새 인스턴스
+@Pod(scope=Pod.Scope.PROTOTYPE)
+class PrototypeService:
+    pass
+
+# Context: 같은 context 안에서는 같은 인스턴스
+@Pod(scope=Pod.Scope.CONTEXT)
+class ContextScopedService:
+    pass
+```
+
+`CONTEXT` 스코프 인스턴스는 `ApplicationContext`의 context 저장소에 보관됩니다. `clear_context()`를 호출하면 지워지고, 다음 조회 때 새 인스턴스가 만들어집니다.
 
 ---
 

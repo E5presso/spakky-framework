@@ -34,6 +34,12 @@ query/content, tool arguments/results key는 exporter 전에 제거하고
     options:
       show_root_heading: false
 
+## Event telemetry
+
+::: spakky.plugins.opentelemetry.event_telemetry
+    options:
+      show_root_heading: false
+
 ## 후처리기
 
 ::: spakky.plugins.opentelemetry.post_processor

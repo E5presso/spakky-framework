@@ -208,8 +208,8 @@ uv run pre-commit install -t pre-commit -t commit-msg -t pre-push
 
 ### PR 코드 리뷰 자동 승인
 
-현재 설치되는 Neurath 0.3.1은 작업·단계·근거·위임·lease MCP를 제공합니다. 이전 설치의
-`/review-pr`, `final-local-review` receipt publisher와 `/autopilot`은 현재 패키지에 없습니다.
+현재 설치되는 Neurath 0.4.1은 task·workflow·collaboration·memory·maintenance CLI를 제공합니다. 이전 설치의
+`/review-pr`, `final-local-review` receipt publisher는 현재 패키지에 없습니다.
 따라서 이 명령이 실행되거나 `ai-review` status가 자동 게시된다고 가정하지 않습니다.
 publisher가 없는 동안에는 사람의 GitHub review로 PR 승인 요건을 충족합니다.
 

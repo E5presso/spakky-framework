@@ -80,18 +80,28 @@ SQLAlchemy는 이 설정에 맞춰 비동기 연결·세션·트랜잭션과 Out
 
 ```python
 from typing import Self
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import String
 from sqlalchemy.orm import Mapped, mapped_column
 
+from spakky.core.common.mutability import mutable
 from spakky.domain.models.aggregate_root import AbstractAggregateRoot
 from spakky.plugins.sqlalchemy.orm.table import AbstractMappableTable, Table
 
 # Domain model
+@mutable
 class User(AbstractAggregateRoot[UUID]):
     name: str
     email: str
+
+    @classmethod
+    def next_id(cls) -> UUID:
+        return uuid4()
+
+    @classmethod
+    def create(cls, name: str, email: str) -> Self:
+        return cls(uid=cls.next_id(), name=name, email=email)
 
 # domain mapping을 가진 table 정의
 @Table(User)
@@ -216,6 +226,9 @@ class FindUserByEmailUseCase(IAsyncQueryUseCase[FindUserByEmailQuery, UserDTO | 
 migration용 table metadata를 얻으려면 `SchemaRegistry`에 접근합니다:
 
 ```python
+from sqlalchemy import MetaData
+
+from spakky.core.pod.annotations.pod import Pod
 from spakky.plugins.sqlalchemy.orm.schema_registry import SchemaRegistry
 
 @Pod()
@@ -267,7 +280,7 @@ from datetime import UTC, datetime, timedelta
 deleted = await storage.purge_published(datetime.now(UTC) - timedelta(days=7))
 ```
 
-### 스키마 업그레이드 — `partition_key` 컬럼 추가
+### 스키마 업그레이드 — `partition_key`·`abandoned_at` 컬럼 추가
 
 `OutboxMessageTable`은 migration용 metadata만 제공하고 운영 스키마 적용은 사용자
 migration이 소유합니다. 이미 `spakky_event_outbox`가 배포된 환경을 이 버전으로
@@ -275,6 +288,7 @@ migration이 소유합니다. 이미 `spakky_event_outbox`가 배포된 환경�
 
 ```sql
 ALTER TABLE spakky_event_outbox ADD COLUMN partition_key TEXT NULL;
+ALTER TABLE spakky_event_outbox ADD COLUMN abandoned_at TIMESTAMPTZ NULL;
 ```
 
 미적용 시 `save()`의 INSERT가 비즈니스 트랜잭션과 함께 롤백되고, 릴레이의
@@ -343,7 +357,8 @@ spakky-sqlalchemy = "spakky.plugins.sqlalchemy.contributions.agent:initialize"
 ```
 
 `spakky-agent`와 `spakky-sqlalchemy` base plugin이 함께 active이면 contribution loader가
-`AgentStateTable`, `AgentSignalTable`, `AgentEvidenceTable`, `AgentConversationTurnTable`과
+`AgentStateTable`, `AgentSignalTable`, `AgentEvidenceTable`, `AgentEvidenceOriginTable`,
+`AgentConversationTurnTable`과
 세 repository 구현, `ITaskStore` 구현(`SqlAlchemyAgentTaskStore`)을 등록합니다.
 `AgentExecutionSpec(recovery=RecoveryStrategy.ACTION_BOUNDARY)` 또는 `accepted_signals`를
 사용하는 Agent는 bootstrap 시 `IAgentStateRepository`, `IAgentSignalRepository`,
@@ -493,10 +508,10 @@ from spakky.data import EntityAlreadyExistsError
 
 try:
     async with transaction:
-        await user_repo.save(User.create(username="alice", ...))
+        await user_repo.save(user)
 except EntityAlreadyExistsError:
     async with transaction:
-        user = await user_repo.get_by_username("alice")  # 이미 있는 것을 읽습니다
+        ...  # 새 트랜잭션에서 이미 있는 Aggregate를 읽습니다(유일 키 조회는 QueryUseCase)
 ```
 
 - 오류 인자는 `save`에서는 그 Aggregate의 `uid`, `save_all`에서는 새로 넣으려던 Aggregate의 `uid` 목록입니다. 일괄 `flush()`는 어느 행이 부딪혔는지 알려 주지 않습니다. 원래 `IntegrityError`는 `__cause__`에 있습니다.

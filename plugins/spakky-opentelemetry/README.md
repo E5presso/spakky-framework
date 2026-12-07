@@ -3,7 +3,7 @@
 > Spakky Framework를 OpenTelemetry SDK에 연결하는 observability bridge입니다.
 > `spakky-tracing`의 W3C propagator를 OpenTelemetry propagator로 교체하고, `spakky-agent`의 privacy-safe telemetry를 exact OTel span으로 저장하며, 선택적으로 logging context와 trace context를 동기화합니다.
 
-`spakky-tracing`이 제공하는 `ITracePropagator`와 `spakky-agent`이 제공하는 `IAgentTelemetry` 두 port의 OpenTelemetry 구현체입니다. 플러그인을 설치하면 `OTelSetupPostProcessor`가 컨테이너의 `W3CTracePropagator`를 `OTelTracePropagator`로 교체하고 `OpenTelemetryAgentTelemetry`를 `IAgentTelemetry`에 bind하여 OTel 백엔드(Jaeger, Grafana Tempo 등)와 연동합니다.
+`spakky-tracing`이 제공하는 `ITracePropagator`, `spakky-agent`이 제공하는 `IAgentTelemetry`, `spakky-event`가 제공하는 `IEventTelemetry` 세 port의 OpenTelemetry 구현체입니다. 플러그인을 설치하면 `OTelSetupPostProcessor`가 컨테이너의 `W3CTracePropagator`를 `OTelTracePropagator`로 교체하고 `OpenTelemetryAgentTelemetry`를 `IAgentTelemetry`에, `OpenTelemetryEventTelemetry`를 `IEventTelemetry`에 bind하여 OTel 백엔드(Jaeger, Grafana Tempo 등)와 연동합니다.
 
 ## spakky-tracing과의 관계
 
@@ -35,6 +35,7 @@ pip install spakky-opentelemetry[logging]
 | `OTelSetupPostProcessor` | `IPostProcessor` — TracerProvider 초기화 및 W3CTracePropagator 교체 |
 | `OTelTracePropagator` | `ITracePropagator` 구현 — OTel SDK의 `TraceContextTextMapPropagator` 브릿지 |
 | `OpenTelemetryAgentTelemetry` | `IAgentTelemetry` 구현 — completed Agent operation을 exact timestamp/parent/status의 OTel span으로 기록 |
+| `OpenTelemetryEventTelemetry` | `IEventTelemetry` 구현 — 이벤트 발행과 처리를 OTel span으로 기록 |
 | `LogContextBridge` | TraceContext의 trace_id/span_id를 `spakky-logging`의 `LogContext`에 동기화 (선택) |
 | `ExporterType` | `StrEnum` — 지원 exporter 타입 (`otlp`, `console`, `none`) |
 
@@ -96,7 +97,7 @@ bridge.sync()  # LogContext에 trace_id, span_id 바인딩
 
 ## 의존성 경계
 
-Spakky 패키지 간 production dependency는 `spakky` core, `spakky-tracing`, `spakky-agent`입니다. `spakky-llm`나 다른 plugin을 import하지 않으며 Agent semantic은 core `AgentSpanRecord`로만 받습니다. `spakky-logging`은 `[logging]` extra일 때만 사용하고 설치되지 않으면 `LogContextBridge` 경로는 no-op입니다.
+Spakky 패키지 간 production dependency는 `spakky` core, `spakky-tracing`, `spakky-agent`, `spakky-event`입니다. `spakky-llm`나 다른 plugin을 import하지 않으며 Agent semantic은 core `AgentSpanRecord`로만 받습니다. `spakky-logging`은 `[logging]` extra일 때만 사용하고 설치되지 않으면 `LogContextBridge` 경로는 no-op입니다.
 
 OTel API/SDK, exporter와 `pydantic-settings`는 외부 dependency입니다. 이 plugin은 raw Agent body를 수집하는 다른 telemetry backend을 자동 추가하지 않습니다.
 

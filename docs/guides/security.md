@@ -274,11 +274,55 @@ api = app.container.get(FastAPI)
 ```
 
 `SPAKKY_POLICY_DOCUMENT_PATH`가 YAML, TOML, JSON policy document를 가리키면
-plugin이 해당 문서를 DI-managed `PolicyDocument`로 로드합니다.
+plugin이 해당 문서를 DI-managed `PolicyDocument`로 로드합니다. 형식은 파일 확장자(`.yaml`/`.yml`, `.toml`, `.json`)로 정합니다.
+경로를 설정하지 않으면 statement가 없는 빈 policy document를 등록하므로 모든 인가 요청이 거부됩니다.
 
 명시적 deny는 matching allow보다 우선합니다. Matching allow가 없으면 default deny evidence를
 반환합니다. Condition은 `all`, `any`, `not` composition과 `equals`, `not_equals`, `in`,
 `contains`, `exists` operator를 지원합니다.
+
+Policy document의 top-level 필드는 다음과 같습니다. 모두 생략할 수 있습니다. `version`을 생략하면 `"1"`, `metadata`를 생략하면 `name: policy`가 됩니다.
+
+| 필드 | 의미 |
+| --- | --- |
+| `version` | policy document schema version 문자열 |
+| `metadata` | `name`, optional `description`, `labels` |
+| `subjects` | subject ref와 역할, scope, permission, claim, tenant binding |
+| `resources` | resource ref와 optional tenant |
+| `actions` | action ref |
+| `permissions` | resource/action 묶음을 가진 named permission |
+| `roles` | permission 묶음을 가진 named role |
+| `scopes` | permission 묶음을 가진 named scope |
+| `policies` | statement 목록을 가진 named policy |
+| `conditions` | 재사용 가능한 atomic/composite condition |
+
+```yaml
+version: "1"
+metadata:
+  name: document-policy
+subjects:
+  - ref: user:alice
+    roles: [role:editor]
+resources:
+  - ref: document:1
+actions:
+  - ref: read
+permissions:
+  - ref: permission:document-read
+    resources: [document:1]
+    actions: [read]
+roles:
+  - ref: role:editor
+    permissions: [permission:document-read]
+policies:
+  - ref: policy:read-document
+    statements:
+      - ref: allow-editor
+        effect: allow
+        roles: [role:editor]
+        resources: [document:1]
+        actions: [read]
+```
 
 ### OpenFGA
 
@@ -291,6 +335,16 @@ export SPAKKY_OPENFGA_AUTHORIZATION_MODEL_ID=model-id
 export SPAKKY_OPENFGA_PRINCIPAL_TYPE=user
 export SPAKKY_OPENFGA_INCLUDE_TENANT_IN_OBJECT=true
 ```
+
+| 환경변수 | 의미 | 기본값 |
+| --- | --- | --- |
+| `SPAKKY_OPENFGA_API_URL` | OpenFGA API URL | `http://localhost:8080` |
+| `SPAKKY_OPENFGA_STORE_ID` | check request에 사용할 store id | `""` |
+| `SPAKKY_OPENFGA_AUTHORIZATION_MODEL_ID` | optional authorization model id | 미설정 |
+| `SPAKKY_OPENFGA_PRINCIPAL_TYPE` | type prefix 없는 subject id에 붙일 user type | `user` |
+| `SPAKKY_OPENFGA_TENANT_SEPARATOR` | tenant ref와 resource ref를 결합할 separator | `/` |
+| `SPAKKY_OPENFGA_INCLUDE_TENANT_IN_OBJECT` | tenant ref를 object string 앞에 붙일지 여부 | `true` |
+| `SPAKKY_OPENFGA_RELATION_CHECK_AVAILABLE` | relation check provider 가용성 | `true` |
 
 `RelationCheckRequest.relation`과 `AuthorizationRequest.action`은 OpenFGA relation으로 매핑됩니다. `AuthContext.subject.id`는 OpenFGA user로 매핑되며 type prefix가 없으면 `principal_type`이 붙습니다. Tenant가 있으면 기본적으로 `<tenant>/<resource>` 형태로 object ref에 포함됩니다.
 
@@ -337,7 +391,18 @@ app = (
 
 Snapshot propagation은 `spakky-auth`가 제공하는 기본 설정 Pod로 관리되며, `SPAKKY_AUTH_SNAPSHOT_PROPAGATION_ENABLED=true`로 활성화합니다.
 `SPAKKY_CRYPTOGRAPHY_SNAPSHOT_KEY`에는 url-safe Base64 HMAC key를 설정할 수 있습니다.
-Snapshot envelope이 없거나 잘못되었거나 만료되면 `CHALLENGE`로 매핑됩니다. Verification provider를 사용할 수 없으면 `ERROR`가 됩니다. Password verification failure는 `CHALLENGE / INVALID_CREDENTIAL`, password provider 비가용은 `ERROR / VERIFICATION_PROVIDER_UNAVAILABLE`로 매핑됩니다.
+
+| 환경변수 | 의미 | 기본값 |
+| --- | --- | --- |
+| `SPAKKY_CRYPTOGRAPHY_SNAPSHOT_KEY` | snapshot HMAC key, URL-safe base64 문자열 | 런타임 생성 32-byte key |
+| `SPAKKY_CRYPTOGRAPHY_SNAPSHOT_KEY_ID` | signed snapshot envelope에 들어갈 key id | `spakky-cryptography:default` |
+| `SPAKKY_CRYPTOGRAPHY_SNAPSHOT_TTL` | 새 snapshot 유효 기간. 환경변수로 지정할 때는 초 단위 숫자 또는 Pydantic duration 형식을 사용 | `300` |
+| `SPAKKY_CRYPTOGRAPHY_VERIFICATION_AVAILABLE` | snapshot verification provider 가용성 | `true` |
+| `SPAKKY_CRYPTOGRAPHY_PASSWORD_AVAILABLE` | password hash/verify provider 가용성 | `true` |
+
+기본 key는 프로세스 시작마다 새로 생성됩니다. 여러 프로세스가 같은 snapshot을 검증해야 하는 운영 환경에서는 `SPAKKY_CRYPTOGRAPHY_SNAPSHOT_KEY`를 고정하세요.
+
+Snapshot envelope이 없거나 잘못되었거나 만료되면 `CHALLENGE`로 매핑됩니다. Verification provider를 사용할 수 없으면 `ERROR`가 됩니다. Password verification failure는 `CHALLENGE / INVALID_CREDENTIAL`로 매핑됩니다. Password provider를 사용할 수 없으면 `verify_password()`는 `ERROR / VERIFICATION_PROVIDER_UNAVAILABLE` decision을 반환하고, `hash_password()`는 `AuthVerificationProviderUnavailableError`를 올립니다.
 
 ---
 

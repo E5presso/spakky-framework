@@ -892,6 +892,16 @@ root alias로 재노출하지 않으므로 아래 실제 모듈에서 import합�
     options:
       show_root_heading: false
 
+## JSON 검증과 provider wire 사본
+
+::: spakky.plugins.llm.codec
+    options:
+      show_root_heading: false
+
+::: spakky.plugins.llm.schema_wire
+    options:
+      show_root_heading: false
+
 ## 오류와 상수
 
 ::: spakky.plugins.llm.error

@@ -104,7 +104,7 @@ python main.py users create --name "John" --email "john@example.com"
 ## @CliController — CLI 명령 그룹
 
 `@CliController`는 클래스를 CLI 명령 그룹으로 등록합니다. `group_name`을 생략하면 클래스명에서 자동으로 kebab-case 이름이 생성됩니다(`pascal_to_kebab`, 예: `UserController` → `user-controller`).
-메서드에는 독립 함수인 `@command()`를 사용합니다. `@command(name=...)`을 생략하면 메서드명이 명령 이름이 됩니다.
+메서드에는 독립 함수인 `@command()`를 사용합니다. `@command(name=...)`을 생략하면 Typer가 메서드명의 `_`를 `-`로 바꿔 명령 이름으로 씁니다(예: `list_users` → `list-users`).
 
 ```python
 from spakky.plugins.typer.stereotypes.cli_controller import CliController, command
@@ -144,6 +144,21 @@ python main.py users delete --user-id "user-123"
 ```
 
 `@command()`에는 Typer의 명령 옵션을 그대로 전달할 수 있습니다 — `help`, `short_help`, `epilog`, `hidden`, `deprecated`, `rich_help_panel` 등이 `TyperCommand` annotation에 저장되어 Typer에 그대로 넘어갑니다.
+
+| 옵션 | 타입 | 기본값 | 설명 |
+| --- | --- | --- | --- |
+| `name` | `str \| None` | `None` | 명령 이름 |
+| `cls` | `type[TyperCommand] \| None` | `None` | 커스텀 Typer command class |
+| `context_settings` | `dict \| None` | `None` | Click context 설정 |
+| `help` | `str \| None` | `None` | 명령 전체 help text |
+| `epilog` | `str \| None` | `None` | help 뒤에 표시할 text |
+| `short_help` | `str \| None` | `None` | 명령 목록용 짧은 help text |
+| `options_metavar` | `str` | `[OPTIONS]` | usage에 표시할 option metavar |
+| `add_help_option` | `bool` | `True` | `--help` option 추가 여부 |
+| `no_args_is_help` | `bool` | `False` | 인자가 없을 때 help 표시 |
+| `hidden` | `bool` | `False` | help 출력에서 명령 숨김 |
+| `deprecated` | `bool` | `False` | 명령을 deprecated로 표시 |
+| `rich_help_panel` | `str \| None` | `None` | Rich help panel 이름 |
 
 ---
 
@@ -208,5 +223,7 @@ class DataCLI:
 | --- | --- |
 | 명령 등록 내부 동작 | [CLI 심화](typer-advanced.md#command-registration) |
 | 비동기 명령·컨텍스트 정리 | [CLI 심화](typer-advanced.md#async-context) |
+| 커스텀 Typer 인스턴스 | [CLI 심화](typer-advanced.md#custom-instance) |
 | 인증/인가 경계 통합 | [CLI 심화](typer-advanced.md#auth-boundary) |
+| Actuator command | [CLI 심화](typer-advanced.md#actuator) |
 | Agent stream CLI | [CLI 심화](typer-advanced.md#agent-stream-cli) |

@@ -9,6 +9,12 @@ RBAC/PBAC/ABAC authorization evaluator를 제공합니다.
     options:
       show_root_heading: false
 
+## 설정
+
+::: spakky.plugins.policy.config
+    options:
+      show_root_heading: false
+
 ## Policy Model
 
 ::: spakky.plugins.policy.model

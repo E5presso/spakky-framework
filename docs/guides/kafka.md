@@ -11,7 +11,7 @@
 2. Integration Event 발행 시 `KafkaEventTransport`가 Kafka 토픽으로 전송
 3. `KafkaEventConsumer`가 백그라운드 서비스로 토픽을 소비하며 핸들러에 dispatch
 
-Transport는 producer를 발행마다 새로 만들지 않고 하나를 재사용합니다. 비동기 transport는 애플리케이션이 서비스를 시작할 때 producer를 열고 종료할 때 닫으므로, 브로커 연결과 메타데이터 조회가 발행마다 반복되지 않고 producer 단위 설정(배치·멱등 발행)이 수명 내내 유지됩니다. 시작 시점에 브로커에 연결하지 못하면 `app.start()`가 실패하며, 애플리케이션 수명 밖의 발행은 `EventTransportNotRunningError`로 거부됩니다.
+Transport는 producer를 발행마다 새로 만들지 않고 하나를 재사용합니다. 비동기 transport는 애플리케이션이 서비스를 시작할 때 producer를 열고 종료할 때 닫으므로, 브로커 연결과 메타데이터 조회가 발행마다 반복되지 않고 producer 단위 설정(배치·멱등 발행)이 수명 내내 유지됩니다. 시작 시점에 브로커에 연결하지 못하면 `app.start()`가 실패하며, 애플리케이션 수명 밖의 비동기 발행은 `EventTransportNotRunningError`로 거부됩니다.
 
 ---
 
@@ -57,14 +57,17 @@ export SPAKKY_KAFKA__POLL_TIMEOUT=1.0
 | `sasl_mechanism` | `SPAKKY_KAFKA__SASL_MECHANISM` | `None` | SASL 인증 메커니즘 |
 | `sasl_username` | `SPAKKY_KAFKA__SASL_USERNAME` | `None` | SASL 사용자명 |
 | `sasl_password` | `SPAKKY_KAFKA__SASL_PASSWORD` | `None` | SASL 비밀번호 |
+| `ssl_ca_location` | `SPAKKY_KAFKA__SSL_CA_LOCATION` | `None` | PEM CA 파일 경로. 생략하면 시스템 신뢰 저장소 사용 — [TLS 인증서](#tls) 참조 |
+| `ssl_certificate_location` | `SPAKKY_KAFKA__SSL_CERTIFICATE_LOCATION` | `None` | PEM client 인증서 경로 |
+| `ssl_key_location` | `SPAKKY_KAFKA__SSL_KEY_LOCATION` | `None` | 암호화되지 않은 PEM client 키 경로 |
 | `number_of_partitions` | `SPAKKY_KAFKA__NUMBER_OF_PARTITIONS` | `1` | 토픽 파티션 수 |
 | `replication_factor` | `SPAKKY_KAFKA__REPLICATION_FACTOR` | `1` | 토픽 복제 팩터 |
 | `auto_offset_reset` | `SPAKKY_KAFKA__AUTO_OFFSET_RESET` | `earliest` | 오프셋 리셋 정책 |
 | `poll_timeout` | `SPAKKY_KAFKA__POLL_TIMEOUT` | `1.0` | 폴링 타임아웃 (초) |
 | `dead_letter_topic_suffix` | `SPAKKY_KAFKA__DEAD_LETTER_TOPIC_SUFFIX` | `.dlt` | 원본 토픽에 붙여 dead-letter 토픽 이름을 만드는 접미사 |
 | `retry_topic_suffix` | `SPAKKY_KAFKA__RETRY_TOPIC_SUFFIX` | `.retry` | retry 토픽 이름을 만드는 접미사 (`mode`가 `delayed`인 구독자만 사용, dead-letter 접미사와 달라야 함) |
-| `retry` | `SPAKKY_KAFKA__RETRY__*` | `max_attempts=1` | 모든 구독자의 바탕 재시도 정책 — [재시도](#재시도) 참조 |
-| `subscriber_retry` | `SPAKKY_KAFKA__SUBSCRIBER_RETRY` (JSON) | `{}` | 구독자 이름마다 덮는 재시도 — [구독자마다 다른 재시도](#구독자마다-다른-재시도) 참조 |
+| `retry` | `SPAKKY_KAFKA__RETRY__*` | `max_attempts=1` | 모든 구독자의 바탕 재시도 정책 — [재시도](#retry) 참조 |
+| `subscriber_retry` | `SPAKKY_KAFKA__SUBSCRIBER_RETRY` (JSON) | `{}` | 구독자 이름마다 덮는 재시도 — [구독자마다 다른 재시도](#per-subscriber-retry) 참조 |
 | `dead_letter_delivery_timeout` | `SPAKKY_KAFKA__DEAD_LETTER_DELIVERY_TIMEOUT` | `10.0` | retry·dead-letter 레코드 배달을 기다리는 최대 시간 (초) |
 | `redrive_timeout` | `SPAKKY_KAFKA__REDRIVE_TIMEOUT` | `10.0` | redrive가 dead letter 없이 브로커를 기다리는 최대 시간 (초) |
 | `consumer_overrides` | `SPAKKY_KAFKA__CONSUMER_OVERRIDES` (JSON) | `{}` | 모든 구독자·redrive consumer에 덧붙이는 librdkafka 설정 |
@@ -90,7 +93,7 @@ export SPAKKY_KAFKA__SUBSCRIBER_CONSUMER_OVERRIDES='{"report-builder": {"max.pol
 > 실행합니다.
 >
 > **Breaking change**: 토픽 생성 오류를 더 이상 무시하지 않습니다. 필요한 토픽이 없고
-> `CreateTopics` 권한도 없으면 consumer 시작이 실패합니다 — [구독자](#구독자-subscriber)의
+> `CreateTopics` 권한도 없으면 consumer 시작이 실패합니다 — [구독자](#subscriber)의
 > "토픽 생성 권한" 참조.
 
 ---
@@ -255,7 +258,7 @@ class ShippingHandler:
 `subscriber`를 생략한 핸들러는 이름 없는 구독자에 속하며, 종전과 같은 group id와
 dead-letter 토픽을 씁니다. 구독자 이름 규칙(허용 문자, 예약된 이름)과 한 메시지에서 핸들러
 결과가 섞였을 때의 판정 순서는 모든 브로커에 공통이며
-[Integration Event 전달 계약](events.md#integration-event-전달-계약)을 따릅니다.
+[Integration Event 전달 계약](events.md#integration-event)을 따릅니다.
 
 | 자원 | 이름 없는 구독자 | 구독자 `s` |
 |------|------------------|------------|
@@ -286,7 +289,7 @@ dead-letter 토픽을 씁니다. 구독자 이름 규칙(허용 문자, 예약�
   `<topic>[.<subscriber>]<retry_topic_suffix>`를 미리 만들어 두어야 합니다. 필요한 토픽이
   모두 있으면 생성을 요청하지 않습니다.
 
-## 재시도
+## 재시도 { #retry }
 
 `retry`(`spakky.event.retry.RetryPolicy`)가 구독자마다 독립적으로 적용됩니다.
 
@@ -327,7 +330,7 @@ dead-letter 토픽을 씁니다. 구독자 이름 규칙(허용 문자, 예약�
   retry 토픽이 비었는지 확인하십시오.
 
 
-### 구독자마다 다른 재시도
+### 구독자마다 다른 재시도 { #per-subscriber-retry }
 
 `retry`는 모든 구독자의 바탕입니다. 구독자마다 다른 재시도가 필요하면 코드에서
 `@EventHandler(retry=...)`로 선언하거나, 배포 설정의 `subscriber_retry`로 줍니다.
@@ -502,6 +505,69 @@ export SPAKKY_KAFKA__SASL_MECHANISM=PLAIN
 export SPAKKY_KAFKA__SASL_USERNAME=my-api-key
 export SPAKKY_KAFKA__SASL_PASSWORD=my-api-secret
 ```
+
+## TLS 인증서
+
+자체 CA와 TLS client 인증서를 쓰는 listener에는 파일 경로를 설정합니다.
+
+```bash
+export SPAKKY_KAFKA__SECURITY_PROTOCOL=SSL
+export SPAKKY_KAFKA__SSL_CA_LOCATION=/run/kafka-ca/ca.crt
+export SPAKKY_KAFKA__SSL_CERTIFICATE_LOCATION=/run/kafka-client/user.crt
+export SPAKKY_KAFKA__SSL_KEY_LOCATION=/run/kafka-client/user.key
+```
+
+- 인증서와 키는 함께 지정해야 합니다. 하나만 주면 설정 로딩이 `ValidationError`(`tls_client_pair`)로 실패합니다.
+- CA나 인증서 파일은 `security_protocol`이 `SSL` 또는 `SASL_SSL`일 때만 줄 수 있습니다. 그 밖의 값이면 `ValidationError`(`tls_protocol`)로 실패합니다.
+- confluent-kafka를 쓰는 admin client, 동기 producer, 동기·비동기 consumer에는 librdkafka의 `ssl.ca.location`, `ssl.certificate.location`, `ssl.key.location`으로 전달합니다. aiokafka를 쓰는 비동기 producer(이벤트 발행, retry·dead-letter 발행)에는 `ssl.create_default_context()`로 만든 `SSLContext`를 전달합니다.
+- `SSL` / `SASL_SSL`에서 CA 파일을 생략하면 시스템 신뢰 저장소를 씁니다.
+
+---
+
+## AuthContext 스냅샷 소비
+
+`spakky-auth` 보호 decorator가 붙은 Kafka event handler는 raw bearer token을 받지 않습니다. `KafkaPostProcessor`가 만든 wrapper는 메시지마다 `clear_context()`를 부른 뒤, 사용자 handler를 호출하기 전에 Kafka header의 signed `AuthContextSnapshot`을 `IAuthContextSnapshotVerifier`로 검증하고 `ApplicationContext`에 `AuthContext`를 seed합니다.
+
+- header는 `x-spakky-auth-context-snapshot`을 먼저 찾고, 없으면 `spakky.auth.context_snapshot`을 씁니다. 이름의 대소문자는 구분하지 않습니다.
+- snapshot이 없거나 잘못됐거나 만료됐으면(CHALLENGE), 또는 보호 요구사항이 거부하면(DENY) 그 handler를 호출하지 않고 건너뜁니다. 재시도하지 않으므로 같은 메시지가 반복 전달되지 않습니다.
+- verifier provider를 쓸 수 없으면 예외를 전파해 그 구독자의 poll 루프를 멈춥니다. offset을 커밋하지 않았으므로 재시작하면 그 메시지부터 다시 처리합니다.
+
+---
+
+## 일시적인 소비 유예
+
+아직 처리하면 안 되는 상태는 handler 실패와 구분해 `spakky.event.EventDeferredError`로 알립니다. 부작용을 만들기 전에(또는 트랜잭션이 rollback되도록) 예외를 내면 Kafka consumer는 그 파티션을 원래 offset으로 되감고 `retry_after`초 동안 멈춥니다. `retry_after`는 유한한 양수이고 기본값은 `1.0`입니다.
+
+```python
+from spakky.event import EventDeferredError
+
+if maintenance_pending:
+    raise EventDeferredError(retry_after=1.0)
+```
+
+- 유예는 재시도 횟수와 dead-letter 토픽을 쓰지 않고 offset을 커밋하지 않습니다.
+- 같은 구독자의 다른 handler는 그대로 실행되고, 유예가 끝나면 성공하지 못한 handler만 다시 실행됩니다.
+- 멈춘 파티션 밖의 다른 파티션은 계속 소비합니다. 파티션이 revoke되거나 lost되면 그 파티션의 대기 상태를 버립니다.
+- 애플리케이션 종료는 유예가 끝나기를 기다리지 않습니다. 다음 consumer가 커밋되지 않은 offset부터 다시 받으며, 그때는 이미 성공한 handler도 다시 실행되므로 handler가 멱등해야 합니다.
+- handler 안에서 이미 진행 중인 긴 작업을 중단시키지는 않습니다.
+
+---
+
+## 로컬 Mediator와 함께 쓰기
+
+- `spakky-kafka`는 Integration Event handler만 `KafkaEventConsumer` / `AsyncKafkaEventConsumer`에 등록합니다. Domain Event handler도 쓰려면 `spakky-mediator`를 따로 설치하고 로드합니다([이벤트 9.0 마이그레이션](events-migration.md)).
+- 플러그인은 동기·비동기 consumer를 함께 등록합니다. 한쪽에 등록된 handler가 없으면 그 consumer는 구독자 worker를 만들지 않으므로 토픽을 만들거나 구독하지 않습니다. 발행 전용, 동기 전용, 비동기 전용 애플리케이션도 같은 플러그인으로 기동합니다.
+
+---
+
+## Producer 수명주기
+
+- 동기·비동기 transport 모두 producer 하나를 재사용합니다. 비동기 transport는 `IAsyncService`라서 애플리케이션이 서비스를 시작할 때 `AIOKafkaProducer`를 열고 종료할 때 닫습니다. 동기 transport는 생성될 때 `Producer`를 만들고, 종료할 때 큐에 남은 레코드를 `flush()`합니다.
+- `send()`는 레코드를 producer에 넘기기만 하고, 배치 끝의 `flush()`가 전송을 확정합니다. `DirectEventBus`는 발행 1건마다, Outbox Relay는 배치 1개마다 `flush()`를 부릅니다.
+- 레코드 크기 초과(동기 `MSG_SIZE_TOO_LARGE`, 비동기 `MessageSizeTooLargeError`)만 `EventDeliveryRejectedError`로 바꿉니다. `BufferError`, 그 밖의 `KafkaException`, 연결·timeout 오류는 원래 예외 타입으로 올라갑니다. 한 `flush()`에 두 종류가 섞이면 원래 예외 타입이 우선합니다.
+- 비동기 `flush()`는 그 발행자가 넘긴 레코드만 확정합니다. 그래서 한 배치의 `send()`와 `flush()`는 같은 asyncio 태스크에서 불러야 합니다.
+- aiokafka producer는 생성된 event loop에 묶입니다. 다른 loop에서 발행하면 transport가 producer의 loop로 호출을 넘깁니다.
+- retry·dead-letter 레코드는 구독자별 worker가 자기 producer로 발행합니다.
 
 ---
 

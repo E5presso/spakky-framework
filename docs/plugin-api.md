@@ -146,7 +146,7 @@ class AgentAdapterRegistry:
 
 ### 코어 플러그인
 
-Core 플러그인은 자동 로드되지 않습니다. 구현체 플러그인의 `dependencies`로 선언되어, 구현체 플러그인 설치 시 함께 설치됩니다.
+Core 플러그인도 `spakky.plugins` entry point를 등록하므로, 설치되어 있으면 `load_plugins()`가 함께 로드합니다. `include`를 지정하면 core 플러그인도 include set에 넣은 것만 로드됩니다. 패키지는 구현체 플러그인의 `dependencies`로 선언되어, 구현체 플러그인 설치 시 함께 설치됩니다.
 
 | 플러그인        | 설명                           |
 | --------------- | ------------------------------ |
@@ -158,6 +158,9 @@ Core 플러그인은 자동 로드되지 않습니다. 구현체 플러그인의
 | `spakky-tracing` | 분산 트레이싱 추상화 (TraceContext, Propagator)    |
 | `spakky-outbox`  | Transactional Outbox 패턴                          |
 | `spakky-saga`    | 코리오그래피 사가 (`Fault`, `@on_fault`, 원인 사슬)       |
+| `spakky-agent`   | Agentic workflow 계약과 model/delegation port      |
+| `spakky-actuator` | Health, readiness, liveness, info actuator 계약   |
+| `spakky-cache`   | Backend-neutral application data cache 계약        |
 
 ### UI 플러그인
 
@@ -183,6 +186,11 @@ Core 플러그인은 자동 로드되지 않습니다. 구현체 플러그인의
 | `spakky-celery`        | Celery 태스크 디스패치 및 스케줄 등록 |
 | `spakky-logging`       | 구조화 로깅, @logged AOP Aspect       |
 | `spakky-opentelemetry` | OpenTelemetry SDK 브릿지              |
+| `spakky-redis`         | Redis cache backend                   |
+| `spakky-llm`           | OpenAI-compatible(vLLM dialect 포함), Anthropic, Google Agent model adapter |
+| `spakky-agui`          | AG-UI protocol adapter                |
+| `spakky-a2a`           | A2A AgentCard/server transport와 remote teammate delegation adapter |
+| `spakky-mcp`           | 외부 MCP server tool을 Agent run에 연결하는 MCP client adapter |
 
 ---
 
@@ -235,7 +243,8 @@ dependencies = [
 [project.entry-points."spakky.plugins"]
 spakky-myfeature = "spakky.plugins.myfeature.main:initialize"
 
-[tool.pyrefly]
+[tool.uv.build-backend]
+module-root = "src"
 module-name = "spakky.plugins.myfeature"
 ```
 
@@ -361,7 +370,7 @@ class MyFeatureBackgroundService(AbstractBackgroundService):
     def run(self) -> None:
         """메인 루프 (백그라운드 스레드)"""
         while not self._stop_event.is_set():
-            self.do_work()
+            ...  # 작업 수행
             self._stop_event.wait(timeout=1)
 
     def dispose(self) -> None:
@@ -393,6 +402,7 @@ def initialize(app: SpakkyApplication) -> None:
     if not _has_fastapi_pod(app):
         app.add(fastapi_app)
     app.add(FastAPIActuatorConfig)
+    app.add(ServerShutdownSignal)
     app.add(BindLifespanPostProcessor)
     app.add(AddBuiltInMiddlewaresPostProcessor)
     app.add(RegisterActuatorPostProcessor)
@@ -437,8 +447,8 @@ feature package를 의존성에 포함해야 합니다:
 [project]
 name = "spakky-rabbitmq"
 dependencies = [
-    "spakky-event",  # spakky-event에 의존
-    "aio-pika>=8.0.0",
+    "spakky-event>=14.1.0",  # spakky-event에 의존
+    "aio-pika>=9.6.2",
 ]
 ```
 
@@ -451,6 +461,8 @@ flowchart LR
   data --> event[spakky-event]
   spakky --> tracing[spakky-tracing]
   tracing --> event
+  spakky --> auth[spakky-auth]
+  auth --> event
 ```
 
 ---

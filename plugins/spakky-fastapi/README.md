@@ -1,7 +1,7 @@
 # Spakky FastAPI
 
 > [Spakky Framework](https://github.com/E5presso/spakky-framework)를 위한 FastAPI 통합 플러그인입니다.
-> 플러그인이 제공하거나 사용자가 등록한 FastAPI 앱에 `@ApiController` route, context middleware, lifespan binding, actuator endpoint를 연결합니다.
+> 플러그인이 제공하거나 사용자가 등록한 FastAPI 앱에 `@ApiController` route, built-in middleware, lifespan binding, actuator endpoint를 연결합니다.
 
 ## 설치
 
@@ -165,10 +165,11 @@ def test_get_user(application: SpakkyApplication) -> None:
 
 ## 분산 트레이싱
 
-`spakky-tracing`은 필수 의존성으로 자동 설치됩니다. `TracingMiddleware`가 자동으로 등록되어 모든 HTTP 요청에 대해 `TraceContext`를 전파합니다.
+`spakky-tracing`은 필수 의존성으로 자동 설치됩니다. 컨테이너에 `ITracePropagator` Pod가 있으면(`spakky-tracing` 플러그인 로드 시) `TracingMiddleware`가 자동으로 등록되어 모든 HTTP 요청에 대해 `TraceContext`를 전파합니다.
 
 - 수신 요청의 `traceparent` 헤더에서 `TraceContext`를 추출하여 자식 스팬을 생성합니다
 - 헤더가 없으면 새로운 루트 트레이스를 시작합니다
+- 응답 헤더에 `traceparent`를 주입합니다
 - 요청 완료 후 `TraceContext`를 자동으로 정리합니다
 
 ## Actuator endpoint
@@ -220,6 +221,7 @@ FastAPI wrapper가 Spakky request context를 clear한 뒤 credential 전달체�
 |-----------|-------------|
 | `ApiController` | prefix와 tag를 가진 REST API controller용 stereotype |
 | `get`, `post`, `put`, etc. | HTTP method용 route decorator |
+| `route` | `methods`를 직접 지정하는 route decorator |
 | `websocket` | WebSocket endpoint decorator |
 | `sse` | generator 메서드나 async iterator를 돌려주는 coroutine 메서드를 Server-Sent Events stream으로 등록하는 decorator |
 | `ServerShutdownSignal` | 서버가 종료를 시작하면 켜지는 신호. 켜지면 열린 `@sse` stream이 정상 종료로 끝남 |

@@ -63,7 +63,8 @@ class Assistant:
 ## 2. endpoint 마운트
 
 AG-UI 노출은 `@Agent` 위에 `@AGUICompatible` tag를 쌓아 선언합니다. plugin은
-`AgUiConfig`, `AgUiAgentRegistry`, FastAPI mount post-processor를 등록하고, post-processor가
+`AgUiConfig`, `AgUiAgentRegistry`, FastAPI mount post-processor를 등록하고(container에
+`IAgentRunnerFactory`가 없으면 `AgentRunnerFactory`도 등록합니다), post-processor가
 marked Agent와 FastAPI Pod를 발견해 SSE/HTTP streaming/WebSocket route를 자동으로 붙입니다.
 애플리케이션 코드는 `run_driver_factory`나 `add_agui_endpoint()`를 호출하지 않습니다.
 
@@ -109,6 +110,12 @@ class Researcher:
 AG-UI annotation에는 MCP 서버명을 굽지 않습니다. 서비스나 사용자가 run마다 붙일 외부 MCP
 server를 고르면 AG-UI `forwardedProps.mcp`가 core `RunAgentInput.metadata["mcp"]`로 변환되고,
 `spakky-mcp`가 그 run에만 toolset을 합류시킵니다.
+
+Inbound mapping은 `runId` → `state_id`, `threadId` → `conversation_id`, optional
+`parentRunId` → `parent_run_id`입니다. `instruction`은 가장 최근 user message에서 읽습니다.
+`forwardedProps.metadata`의 JSON object를 `RunAgentInput.metadata`로 먼저 복사한 뒤
+`forwardedProps.mcp`가 `metadata["mcp"]`를 설정하므로, 같은 key가 있으면 `forwardedProps.mcp`가
+우선합니다.
 
 모델을 고를 때는 operator가 `LlmConfig.models`에 등록한 opaque logical ref만
 전달합니다. AG-UI wire shape는 `forwardedProps.modelSelection.modelRef`이며 내부

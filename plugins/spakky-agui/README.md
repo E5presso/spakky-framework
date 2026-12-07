@@ -105,7 +105,8 @@ data: {"type":"CUSTOM","name":"myapp.turn_part","value":{"index":0,"text":"첫 �
 ## 사용법
 
 `@Agent` 위에 `@AGUICompatible`를 쌓고 FastAPI host를 Pod으로 등록합니다. plugin
-`initialize()`는 `AgUiConfig`, `AgUiAgentRegistry`, FastAPI mount post-processor를 등록하므로
+`initialize()`는 `AgUiConfig`, `AgUiAgentRegistry`, FastAPI mount post-processor를 등록하고,
+container에 `IAgentRunnerFactory`가 없으면 `AgentRunnerFactory`도 등록합니다. 그래서
 애플리케이션 코드는 `run_driver_factory`나 `add_agui_endpoint()`를 호출하지 않습니다.
 
 ```python

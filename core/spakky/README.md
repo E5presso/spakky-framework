@@ -126,7 +126,7 @@ first_phase = report.records[0]
 
 `StartupReport`는 각 startup phase 이름, 경과 시간(초), 처리 count, 성공/실패 상태, 선택적 diagnostic detail, 선택적 구조화 failure summary를 저장합니다. Failure summary는 원본 exception 객체를 보관하지 않고 exception type name, message, diagnostic detail만 유지합니다. 애플리케이션 startup pipeline은 실행 순서대로 phase를 기록합니다.
 `load_plugins`, `scan`, `registration`, `post_processor_registration`,
-`instantiation`, `post_processing`, and `service_start`.
+`instantiation`, `post_processing`, `service_start`.
 
 DI dependency 실패는 기존 exception type을 유지하면서 `Pod.dependencies`에서 얻은 구조화된 dependency diagnostics를 붙입니다. 실패한 Pod, 의존성 파라미터, 요청 타입, 의존성 경로를 함께 보여줍니다.
 
@@ -270,6 +270,7 @@ from spakky.core.aop.interfaces.aspect import IAspect
 from spakky.core.aop.pointcut import Before, After
 from spakky.core.common.annotation import FunctionAnnotation
 from spakky.core.pod.annotations.order import Order
+from spakky.core.pod.annotations.pod import Pod
 
 @dataclass
 class Traced(FunctionAnnotation): ...
@@ -329,7 +330,7 @@ context_id = context.get_context_id()
 context.set_context_value("user_id", 123)
 user_id = context.get_context_value("user_id")  # Returns 123
 
-# context 정리(system-managed key 제외)
+# context 정리(context ID도 지워지고, 다음 조회 때 새로 발급됨)
 context.clear_context()
 ```
 
@@ -389,7 +390,7 @@ class SchemaRegistry(ITagRegistryAware):
     def set_tag_registry(self, tag_registry: ITagRegistry) -> None:
         self._tag_registry = tag_registry
         # 등록된 tag 접근
-        for tag in tag_registry.list_tags(MyCustomTag.exists):
+        for tag in tag_registry.list_tags(lambda tag: isinstance(tag, MyCustomTag)):
             # tag 처리...
             pass
 ```
@@ -478,6 +479,7 @@ count와 skip reason이 기록됩니다.
 | `spakky.core.application` | 애플리케이션 컨텍스트와 생명주기 |
 | `spakky.core.stereotype` | 의미 기반 stereotype 어노테이션 |
 | `spakky.core.service` | 서비스 생명주기 인터페이스 |
+| `spakky.core.logging` | 로그 컨텍스트 바인딩 인터페이스(`ILogContextBinder`) |
 | `spakky.core.common` | 코어 유틸리티(annotation, types, metadata) |
 | `spakky.core.utils` | 유틸리티 함수 |
 

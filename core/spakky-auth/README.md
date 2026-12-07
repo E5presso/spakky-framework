@@ -106,7 +106,7 @@ missing, invalid, expired snapshot은 기본적으로 `CHALLENGE` decision이며
 spakky-auth = "spakky.auth.main:initialize"
 ```
 
-현재 `initialize()`는 `AuthCapabilityStartupValidationService`, `AuthorizationAspect`, `AsyncAuthorizationAspect`를 등록합니다. Provider plugin은 각자의 base entry point와 `spakky.contributions.spakky.auth` contribution entry point를 함께 제공하며, inbound/transport adapter는 이 core entry point를 수정하지 않고 같은 provider-neutral contract를 사용합니다.
+현재 `initialize()`는 `auth_snapshot_propagation_config`(`AuthSnapshotPropagationConfig` Pod), `AuthCapabilityStartupValidationService`, `AuthorizationAspect`, `AsyncAuthorizationAspect`를 등록합니다. Provider plugin은 각자의 base entry point와 `spakky.contributions.spakky.auth` contribution entry point를 함께 제공하며, inbound/transport adapter는 이 core entry point를 수정하지 않고 같은 provider-neutral contract를 사용합니다.
 
 ## 개발 검증
 

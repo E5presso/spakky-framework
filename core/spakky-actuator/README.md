@@ -65,6 +65,14 @@ health = service.evaluate_health()
 readiness = service.evaluate_readiness()
 ```
 
+## 설정
+
+`ActuatorConfig`는 `SPAKKY_ACTUATOR_` prefix의 환경변수를 읽습니다.
+
+| 환경변수 | 기본값 | 설명 |
+|----------|--------|------|
+| `SPAKKY_ACTUATOR_INCLUDE_DETAILS` | `true` | `false`이면 component result의 `details`를 비워서 반환 |
+
 ## Extension Points
 
 Component health를 제공하려면 `AbstractHealthProbe` 또는 `AbstractAsyncHealthProbe` Pod를 등록하세요.

@@ -49,9 +49,13 @@ export SPAKKY_CELERY__APP_NAME=myapp
 | `SPAKKY_CELERY__RESULT_BACKEND` | result backend URL, 미설정 시 result 저장 안 함 | 미설정 |
 | `SPAKKY_CELERY__TASK_SERIALIZER` | task message serializer | `json` |
 | `SPAKKY_CELERY__RESULT_SERIALIZER` | task result serializer | `json` |
-| `SPAKKY_CELERY__ACCEPT_CONTENT` | deserialize 허용 content 목록 | `json` |
+| `SPAKKY_CELERY__ACCEPT_CONTENT` | deserialize 허용 content 목록 | `["json"]` |
 | `SPAKKY_CELERY__TIMEZONE` | schedule timezone, IANA 이름 | `UTC` |
 | `SPAKKY_CELERY__ENABLE_UTC` | 내부 datetime UTC 처리 | `true` |
+
+`SPAKKY_CELERY__TIMEZONE`이 IANA timezone 이름이 아니면 설정을 읽을 때 `InvalidTimezoneError`가 발생합니다.
+
+커스텀 `Celery` 인스턴스를 써야 한다면 플러그인을 로드하기 전에 `Celery`를 반환하는 Pod를 먼저 등록하세요. 이미 `Celery` Pod가 있으면 플러그인은 `CeleryConfig`와 기본 `celery_app` Pod를 등록하지 않습니다.
 
 ---
 
@@ -116,6 +120,44 @@ Celery worker 내에서 같은 `@task` 메서드를 호출하면 `send_task()` �
 # → send_task() 호출 없이 실제 메서드 실행
 handler.send_welcome_email(to="user@example.com", name="John")
 ```
+
+---
+
+## 정기 실행 — Celery Beat
+
+`@schedule` 메서드는 Celery task로 등록되고, 같은 task 이름으로 `celery.conf.beat_schedule`에 추가됩니다.
+
+```python
+from datetime import time, timedelta
+
+from spakky.task import Crontab, TaskHandler, schedule
+
+
+@TaskHandler()
+class MaintenanceHandler:
+    @schedule(interval=timedelta(minutes=30))
+    def health_check(self) -> None:
+        ...
+
+    @schedule(at=time(3, 0))
+    def daily_cleanup(self) -> None:
+        ...
+
+    @schedule(crontab=Crontab(day=1, hour=9))
+    def monthly_report(self) -> None:
+        ...
+```
+
+| 데코레이터 | 동작 | Celery API |
+|------------|------|------------|
+| `@task` | 호출마다 broker로 dispatch | `send_task()` |
+| `@schedule` | Celery Beat에 등록 | `beat_schedule` |
+
+| `@schedule` 인자 | Celery schedule |
+|------------------|-----------------|
+| `interval` | `celery.schedules.schedule(run_every=interval)` |
+| `at` | `celery.schedules.crontab(hour=at.hour, minute=at.minute)` |
+| `crontab` | `celery.schedules.crontab(month_of_year, day_of_month, day_of_week, hour, minute)` |
 
 ---
 
@@ -193,6 +235,8 @@ class ReportTasks:
 - dispatch aspect는 Celery task header `spakky.auth.context_snapshot`에 signed `AuthContextSnapshot` envelope를 저장합니다.
 - worker endpoint는 `clear_context()` 후 Celery task context key를 설정하고, 보호된 task 실행 전에 snapshot을 검증해 `AuthContext`를 seed합니다.
 - snapshot missing / invalid / expired는 `CHALLENGE` task failure, requirement `DENY`는 task failure, verifier/provider unavailable `ERROR`는 Celery retryable task error로 처리됩니다.
+- worker에는 inbound 요청이 없으므로 `AuthDynamicRef.tenant(...)`로 선언한 tenant는 해석할 수 없고, checker를 부르지 않고 `DENY / DYNAMIC_REF_UNRESOLVED`로 실패합니다.
+- snapshot propagation이 켜져 있고 현재 `AuthContext`가 있는데 `IAuthContextSnapshotSigner`가 등록되지 않았으면 dispatch 시점에 `AuthSnapshotPropagationSignerUnavailableError`가 발생합니다.
 - raw bearer token은 task header로 전파하지 않습니다.
 
 ---
