@@ -19,6 +19,7 @@ use ruff_python_parser::parse_expression;
 use ruff_text_size::Ranged;
 use serde_json::{Value, json};
 
+use crate::places::{Finding, Lens, Place, Severity};
 use crate::symbols::{ClassSymbol, SymbolTable, dotted_name};
 
 const SCHEMA_VERSION: u32 = 4;
@@ -1463,5 +1464,305 @@ impl<'t, 'a> Analysis<'t, 'a> {
             });
         }
         found
+    }
+}
+
+/// What an editor shows at a file and line.
+impl EventFlow {
+    fn receivers(&self, event: &str) -> Vec<Place> {
+        let mut places: Vec<Place> = self
+            .nodes
+            .iter()
+            .filter(|node| node.kind == NodeKind::OnEvent && node.event.as_deref() == Some(event))
+            .map(|node| Place::parse(&node.source))
+            .collect();
+        places.sort();
+        places
+    }
+
+    fn emitted_at(&self, event: &str) -> Vec<Place> {
+        let places: BTreeSet<Place> = self
+            .nodes
+            .iter()
+            .flat_map(|node| &node.emissions)
+            .filter(|emission| emission.event == event)
+            .map(|emission| Place::parse(&emission.source))
+            .collect();
+        places.into_iter().collect()
+    }
+
+    fn plural(word: &str, count: usize) -> String {
+        if count == 1 {
+            word.to_owned()
+        } else {
+            format!("{word}s")
+        }
+    }
+
+    /// Return where the event at this line goes to or comes from.
+    ///
+    /// On a publish call: the handlers that receive the event. On a handler:
+    /// the publish calls that emit the event it receives.
+    pub fn targets(&self, path: &str, line: u32) -> BTreeSet<Place> {
+        let here = Place {
+            path: path.to_owned(),
+            line,
+        };
+        let mut found = BTreeSet::new();
+        for node in &self.nodes {
+            for emission in &node.emissions {
+                if Place::parse(&emission.source) == here {
+                    found.extend(self.receivers(&emission.event));
+                }
+            }
+            if let (true, Some(event)) = (Place::parse(&node.source) == here, &node.event) {
+                found.extend(self.emitted_at(event));
+            }
+        }
+        found
+    }
+
+    /// Return the lines of text to show above the handlers and publish calls of a file.
+    pub fn lenses(&self, path: &str) -> Vec<Lens> {
+        let mut unique: BTreeMap<(Place, String), Lens> = BTreeMap::new();
+        let mut add = |place: Place, title: String, targets: Vec<Place>| {
+            unique.insert(
+                (place.clone(), title.clone()),
+                Lens {
+                    place,
+                    title,
+                    targets,
+                },
+            );
+        };
+        for node in &self.nodes {
+            let place = Place::parse(&node.source);
+            if let (true, Some(event)) = (place.path == path, &node.event) {
+                let emitted_at = self.emitted_at(event);
+                let prefix = if node.kind == NodeKind::OnFault {
+                    "Fault of "
+                } else {
+                    ""
+                };
+                let title = format!(
+                    "{prefix}{event}: emitted at {} {}",
+                    emitted_at.len(),
+                    Self::plural("place", emitted_at.len())
+                );
+                add(place.clone(), title, emitted_at);
+            }
+            if place.path == path && node.kind == NodeKind::OnEvent {
+                let undoers: Vec<Place> = self
+                    .rollback(node)
+                    .iter()
+                    .flat_map(|(_, handlers)| handlers.iter().map(|h| Place::parse(&h.source)))
+                    .collect();
+                let title = format!(
+                    "if this fails: {} {} {} earlier steps",
+                    undoers.len(),
+                    Self::plural("handler", undoers.len()),
+                    if undoers.len() == 1 { "undoes" } else { "undo" }
+                );
+                add(place, title, undoers);
+            }
+            for emission in &node.emissions {
+                let at = Place::parse(&emission.source);
+                if at.path != path {
+                    continue;
+                }
+                let receivers = self.receivers(&emission.event);
+                let title = format!(
+                    "{}: received by {} {}",
+                    emission.event,
+                    receivers.len(),
+                    Self::plural("handler", receivers.len())
+                );
+                add(at, title, receivers);
+            }
+        }
+        unique.into_values().collect()
+    }
+
+    /// Return every problem of the flow, each on the line that causes it.
+    pub fn findings(&self) -> Vec<Finding> {
+        let mut found = Vec::new();
+        let finding = |place: Place, severity: Severity, message: String| Finding {
+            place,
+            severity,
+            message,
+            parameter: None,
+        };
+        for cycle in self.cycles() {
+            let mut names: Vec<&str> = cycle
+                .iter()
+                .map(|node| node.event.as_deref().unwrap_or_default())
+                .collect();
+            names.push(names[0]);
+            let cycle_text = names.join(" -> ");
+            for (position, node) in cycle.iter().enumerate() {
+                let following = cycle[(position + 1) % cycle.len()];
+                for emission in &node.emissions {
+                    if Some(emission.event.as_str()) != following.event.as_deref() {
+                        continue;
+                    }
+                    found.push(finding(
+                        Place::parse(&emission.source),
+                        Severity::Error,
+                        format!(
+                            "Event cycle: {cycle_text}. This call emits {}, which leads back to {}.",
+                            emission.event,
+                            node.event.as_deref().unwrap_or_default()
+                        ),
+                    ));
+                }
+            }
+        }
+        for issue in &self.issues {
+            match issue.kind {
+                "unresolved_emission" => found.push(finding(
+                    Place::parse(&issue.subject),
+                    Severity::Warning,
+                    "The event type of this publish call cannot be read from the code.".to_owned(),
+                )),
+                "no_subscriber" => {
+                    found.extend(self.emitted_at(&issue.subject).into_iter().map(|place| {
+                        finding(
+                            place,
+                            Severity::Information,
+                            format!("No handler in this workspace receives {}.", issue.subject),
+                        )
+                    }));
+                }
+                "no_fault_handler" => {
+                    found.extend(self.emitted_at(&issue.subject).into_iter().map(|place| {
+                        finding(
+                            place,
+                            Severity::Information,
+                            format!(
+                                "No @on_fault handler undoes {} when its receiver fails.",
+                                issue.subject
+                            ),
+                        )
+                    }));
+                }
+                _ => {}
+            }
+        }
+        found
+    }
+
+    /// Describe the flow around the handler or use case at this line.
+    ///
+    /// None when the line is not inside a method the flow starts from.
+    pub fn focus(&self, path: &str, line: u32) -> Option<Value> {
+        let index = self.node_at(path, line)?;
+        let node = &self.nodes[index];
+        let rollback: Vec<Value> = self
+            .rollback(node)
+            .iter()
+            .map(|(event, handlers)| {
+                let handlers: Vec<Value> = handlers.iter().map(|h| Self::describe(h)).collect();
+                json!({"event": event, "handlers": handlers})
+            })
+            .collect();
+        let cycles: Vec<String> = self
+            .cycles()
+            .iter()
+            .filter(|cycle| cycle.iter().any(|member| std::ptr::eq(*member, node)))
+            .map(|cycle| {
+                let mut names: Vec<&str> = cycle
+                    .iter()
+                    .map(|member| member.event.as_deref().unwrap_or_default())
+                    .collect();
+                names.push(names[0]);
+                names.join(" -> ")
+            })
+            .collect();
+        Some(json!({
+            "node": Self::describe(node),
+            "before": self.hops(index, false),
+            "after": self.hops(index, true),
+            "rollback": rollback,
+            "cycles": cycles,
+        }))
+    }
+
+    /// Find the starting method that emits at the line, or else the nearest one above it.
+    fn node_at(&self, path: &str, line: u32) -> Option<usize> {
+        let here = Place {
+            path: path.to_owned(),
+            line,
+        };
+        let emitting = self.nodes.iter().position(|node| {
+            node.emissions
+                .iter()
+                .any(|e| Place::parse(&e.source) == here)
+        });
+        if emitting.is_some() {
+            return emitting;
+        }
+        let mut nearest: Option<(u32, usize)> = None;
+        for (index, node) in self.nodes.iter().enumerate() {
+            let place = Place::parse(&node.source);
+            if place.path != path || place.line > line {
+                continue;
+            }
+            if nearest.is_none_or(|(best, _)| place.line > best) {
+                nearest = Some((place.line, index));
+            }
+        }
+        nearest.map(|(_, index)| index)
+    }
+
+    /// Walk the flow away from a node, one list of methods per step.
+    fn hops(&self, start: usize, forward: bool) -> Vec<Vec<Value>> {
+        let mut hops = Vec::new();
+        let mut seen = vec![start];
+        let mut current = vec![start];
+        while !current.is_empty() {
+            let mut following = Vec::new();
+            for (index, node) in self.nodes.iter().enumerate() {
+                if seen.contains(&index) || node.kind == NodeKind::OnFault {
+                    continue;
+                }
+                let linked = current.iter().any(|member| {
+                    let member = &self.nodes[*member];
+                    let (emitter, receiver) = if forward {
+                        (member, node)
+                    } else {
+                        (node, member)
+                    };
+                    receiver
+                        .event
+                        .as_deref()
+                        .is_some_and(|event| emitter.emits_event(event))
+                });
+                if linked {
+                    seen.push(index);
+                    following.push(index);
+                }
+            }
+            if !following.is_empty() {
+                hops.push(
+                    following
+                        .iter()
+                        .map(|index| Self::describe(&self.nodes[*index]))
+                        .collect(),
+                );
+            }
+            current = following;
+        }
+        hops
+    }
+
+    fn describe(node: &FlowNode) -> Value {
+        json!({
+            "kind": node.kind.name(),
+            "service": node.service,
+            "name": node.name,
+            "receives": node.event,
+            "emits": node.emits(),
+            "place": Place::parse(&node.source),
+        })
     }
 }

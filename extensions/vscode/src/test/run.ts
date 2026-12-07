@@ -7,7 +7,7 @@ import { runTests } from "@vscode/test-electron";
  *
  * SPAKKY_TEST_EDITOR: path of the editor executable (VS Code or a fork).
  * SPAKKY_TEST_WORKSPACE: folder of a Spakky project to open.
- * SPAKKY_LANGUAGE_SERVER: path of the spakky-language-server executable.
+ * SPAKKY_LANGUAGE_SERVER: path of the spakky-analyzer executable.
  */
 async function main(): Promise<void> {
   const workspace = process.env.SPAKKY_TEST_WORKSPACE;

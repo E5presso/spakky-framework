@@ -16,7 +16,7 @@
         "spakky.languageServer.command": {
           "type": "string",
           "default": "",
-          "description": "Path of the spakky-language-server executable. Empty: use .venv/bin/spakky-language-server of the workspace, then the one on PATH."
+          "description": "Path of the spakky-analyzer executable. Empty: use the one packaged with the extension, then the one on PATH."
         }
       }
     },
@@ -34,6 +34,7 @@
   },
   "scripts": {
     "compile": "tsc -p .",
+    "bundle": "cargo build --release --manifest-path ../spakky-analyzer/Cargo.toml && mkdir -p bin && cp ../spakky-analyzer/target/release/spakky-analyzer bin/",
     "test": "node ./out/test/run.js",
     "package": "vsce package --allow-missing-repository --skip-license"
   },

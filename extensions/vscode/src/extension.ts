@@ -3,7 +3,9 @@ import * as path from "path";
 import * as vscode from "vscode";
 import { LanguageClient, LanguageClientOptions, ServerOptions } from "vscode-languageclient/node";
 
-const SERVER_EXECUTABLE = "spakky-language-server";
+const SERVER_EXECUTABLE = "spakky-analyzer";
+const SERVER_ARGUMENTS = ["serve"];
+const BUNDLED_DIRECTORY = "bin";
 const SERVER_OVERRIDE_VARIABLE = "SPAKKY_LANGUAGE_SERVER";
 const PODS_REQUEST = "spakky/pods";
 const FOCUS_REQUEST = "spakky/eventflow/focus";
@@ -65,8 +67,8 @@ interface Focus {
 
 let client: LanguageClient | undefined;
 
-/** Finds the server: the test override, the setting, the workspace's .venv, then PATH. */
-function serverCommand(folder: vscode.WorkspaceFolder | undefined): string {
+/** Finds the server: the test override, the setting, the one packaged with the extension, then PATH. */
+function serverCommand(extensionPath: string): string {
   const override = process.env[SERVER_OVERRIDE_VARIABLE];
   if (override) {
     return override;
@@ -75,13 +77,10 @@ function serverCommand(folder: vscode.WorkspaceFolder | undefined): string {
   if (configured) {
     return configured;
   }
-  if (folder) {
-    const scripts = process.platform === "win32" ? "Scripts" : "bin";
-    const suffix = process.platform === "win32" ? ".exe" : "";
-    const local = path.join(folder.uri.fsPath, ".venv", scripts, SERVER_EXECUTABLE + suffix);
-    if (fs.existsSync(local)) {
-      return local;
-    }
+  const suffix = process.platform === "win32" ? ".exe" : "";
+  const bundled = path.join(extensionPath, BUNDLED_DIRECTORY, SERVER_EXECUTABLE + suffix);
+  if (fs.existsSync(bundled)) {
+    return bundled;
   }
   return SERVER_EXECUTABLE;
 }
@@ -345,7 +344,7 @@ function renderFocus(focus: Focus): string {
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   const folder = vscode.workspace.workspaceFolders?.[0];
-  const serverOptions: ServerOptions = { command: serverCommand(folder), args: [] };
+  const serverOptions: ServerOptions = { command: serverCommand(context.extensionPath), args: SERVER_ARGUMENTS };
   const clientOptions: LanguageClientOptions = {
     documentSelector: [{ scheme: "file", language: "python" }],
     workspaceFolder: folder,
@@ -404,7 +403,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     await client.start();
   } catch (error) {
     void vscode.window.showErrorMessage(
-      `Spakky: could not start "${serverOptions.command}". Install spakky-language-server in the workspace's .venv, or set spakky.languageServer.command. (${String(error)})`,
+      `Spakky: could not start "${serverOptions.command}". Set spakky.languageServer.command to the spakky-analyzer executable, or put it on PATH. (${String(error)})`,
     );
     return;
   }

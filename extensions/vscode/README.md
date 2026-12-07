@@ -1,6 +1,6 @@
 # Spakky for VS Code
 
-Spakky 프로젝트의 Pod 의존 관계와 이벤트 흐름을 에디터에서 보여줍니다. 분석은 `spakky-language-server`가 하고, 이 확장은 서버를 띄우고 결과를 화면에 붙입니다.
+Spakky 프로젝트의 Pod 의존 관계와 이벤트 흐름을 에디터에서 보여줍니다. 분석은 Rust로 쓴 `spakky-analyzer`가 하고, 이 확장은 `spakky-analyzer serve`를 띄우고 결과를 화면에 붙입니다. 사용자 프로젝트에 Python 패키지를 설치할 필요가 없습니다.
 
 ## 보이는 것
 
@@ -16,14 +16,15 @@ Spakky 프로젝트의 Pod 의존 관계와 이벤트 흐름을 에디터에서 
 ## 서버를 찾는 순서
 
 1. 설정 `spakky.languageServer.command`
-2. 워크스페이스의 `.venv/bin/spakky-language-server`
-3. `PATH`의 `spakky-language-server`
+2. 확장에 함께 들어 있는 `bin/spakky-analyzer`
+3. `PATH`의 `spakky-analyzer`
 
 ## 개발
 
 ```bash
 npm install
 npm run compile
+npm run bundle         # spakky-analyzer를 빌드해 bin/에 넣습니다 (Rust 필요)
 npm run package        # spakky-0.1.0.vsix
 ```
 
@@ -32,8 +33,10 @@ npm run package        # spakky-0.1.0.vsix
 ```bash
 SPAKKY_TEST_EDITOR="/Applications/Visual Studio Code.app/Contents/MacOS/Code" \
 SPAKKY_TEST_WORKSPACE=/path/to/a/spakky/project \
-SPAKKY_LANGUAGE_SERVER=/path/to/.venv/bin/spakky-language-server \
+SPAKKY_LANGUAGE_SERVER=/path/to/spakky-analyzer \
 npm test
 ```
+
+`bin/`의 실행 파일은 빌드한 컴퓨터의 OS와 CPU용입니다. 다른 플랫폼에는 그 플랫폼에서 `npm run bundle`을 한 `.vsix`가 필요합니다.
 
 VS Code 포크는 같은 `.vsix`를 설치합니다(Cursor: `cursor --install-extension spakky-0.1.0.vsix`).

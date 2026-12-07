@@ -1,6 +1,8 @@
 """Tests that drive the language server over LSP, as an editor does."""
 
 import asyncio
+import os
+import shlex
 import sys
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -19,6 +21,17 @@ from tests.library import FINES, PAYMENTS, line_of, write_library
 
 _START = "from spakky.language_server.server import main; main()"
 _TIMEOUT = 20
+_SERVER_VARIABLE = "SPAKKY_TEST_SERVER"
+"""Command line of another server to run these tests against, such as the Rust one."""
+
+
+def _server_command() -> list[str]:
+    """Return the command that starts the server under test.
+
+    The Python server of this package, unless `SPAKKY_TEST_SERVER` names another.
+    """
+    other = os.environ.get(_SERVER_VARIABLE)
+    return shlex.split(other) if other else [sys.executable, "-c", _START]
 
 
 class Editor:
@@ -55,7 +68,7 @@ async def editor(tmp_path: Path) -> AsyncIterator[Editor]:
     """Start the server on the library project and wait for its first analysis."""
     root = write_library(tmp_path).resolve()
     editor = Editor(root)
-    await editor.client.start_io(sys.executable, "-c", _START)
+    await editor.client.start_io(*_server_command())
     editor.capabilities = (
         await editor.client.initialize_async(
             types.InitializeParams(

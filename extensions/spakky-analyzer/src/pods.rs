@@ -1,6 +1,7 @@
 //! Stage 3: the pods of a project and which pod each constructor parameter receives.
 
 use std::collections::{BTreeSet, HashMap};
+use std::fmt::Write;
 
 use ruff_python_ast::{Decorator, Expr, Operator, Parameters, Stmt};
 use ruff_python_parser::parse_expression;
@@ -8,6 +9,7 @@ use ruff_text_size::Ranged;
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::places::{Finding, Insertion, Lens, Place, Severity};
 use crate::source::Module;
 use crate::symbols::{ClassSymbol, SymbolTable};
 
@@ -38,13 +40,30 @@ const SINGLE_ELEMENT_COLLECTIONS: [&str; 5] = ["list", "tuple", "set", "frozense
 const KEYED_COLLECTIONS: [&str; 2] = ["dict", "Mapping"];
 /// `self` or `cls`, the first parameter of a constructor.
 const RECEIVER: usize = 1;
+const PRIMARY_CLASS: &str = "Primary";
+const PRIMARY_IMPORT: &str = "from spakky.core.pod.annotations.primary import Primary\n";
+/// Markdown between the hovers of two parameters that share a line.
+const RULE: &str = "\n\n---\n\n";
+const PARAGRAPH: &str = "\n\n";
 
-/// A line of a file, relative to the analyzed root.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
-pub struct Place {
-    pub path: String,
-    /// 1-based line number.
-    pub line: u32,
+/// Why the container injects the pod it chose for a parameter.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChoiceReason {
+    /// No single pod is chosen; `DependencyState` says what happens instead.
+    NotChosen,
+    /// One pod provides the requested type.
+    OnlyCandidate,
+    /// Several pods provide the type and exactly one is marked `@Primary`.
+    Primary,
+    /// Several pods provide the type and one has the parameter's name.
+    Name,
+}
+
+/// What was decorated to declare a pod.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PodKind {
+    Class,
+    Function,
 }
 
 /// What the container would do with one constructor parameter.
@@ -72,6 +91,9 @@ pub struct Dependency {
     /// Name of the requested type as written, without `Annotated` or `| None`.
     pub type_name: String,
     pub place: Place,
+    /// Byte offsets within the line where the parameter starts and ends.
+    pub column: u32,
+    pub end_column: u32,
     /// Qualified name of the requested type; empty when it is not a name.
     requested: String,
     /// Indexes of the pods that provide the requested type.
@@ -79,6 +101,8 @@ pub struct Dependency {
     /// Indexes of the pods injected: one when resolved, all for a collection.
     pub chosen: Vec<usize>,
     pub state: DependencyState,
+    /// Rule that picked the pod in `chosen`; meaningful when the state is resolved.
+    pub reason: ChoiceReason,
 }
 
 /// One class or function registered as a pod.
@@ -87,6 +111,7 @@ pub struct PodInfo {
     /// Qualified name of the class or function.
     pub identifier: String,
     pub name: String,
+    pub kind: PodKind,
     /// Decorator that registered it, as written (`UseCase`, `use_case`, `Pod`).
     pub stereotype: String,
     pub service: String,
@@ -97,22 +122,9 @@ pub struct PodInfo {
     /// The pod's own type and every base type it can be injected as.
     pub provides: BTreeSet<String>,
     pub dependencies: Vec<Dependency>,
-}
-
-/// How serious a finding is.
-#[derive(Clone, Copy, Debug, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Severity {
-    Error,
-    Warning,
-}
-
-/// A problem on a line.
-#[derive(Clone, Debug, Serialize)]
-pub struct Finding {
-    pub place: Place,
-    pub severity: Severity,
-    pub message: String,
+    /// Edits that put `@Primary()` above the pod's first decorator, with the
+    /// import of `Primary` when the pod's file does not have it.
+    pub mark_primary: Vec<Insertion>,
 }
 
 struct Request {
@@ -194,6 +206,7 @@ impl PodGraph {
             .unwrap_or_default();
         let mut chosen = Vec::new();
         let mut state = dependency.state;
+        let mut reason = ChoiceReason::NotChosen;
         if state == DependencyState::Collection {
             chosen = candidates.clone();
         } else if candidates.is_empty() {
@@ -206,23 +219,29 @@ impl PodGraph {
             };
         } else if state != DependencyState::Qualified {
             state = DependencyState::Ambiguous;
-            if let Some(picked) = Self::pick(pods, &dependency.name, &candidates) {
+            if let Some((picked, rule)) = Self::pick(pods, &dependency.name, &candidates) {
                 chosen = vec![picked];
                 state = DependencyState::Resolved;
+                reason = rule;
             }
         }
         Dependency {
             candidates,
             chosen,
             state,
+            reason,
             ..dependency.clone()
         }
     }
 
     /// The only candidate, else the only `@Primary`, else the one named like the parameter.
-    fn pick(pods: &[PodInfo], parameter: &str, candidates: &[usize]) -> Option<usize> {
+    fn pick(
+        pods: &[PodInfo],
+        parameter: &str,
+        candidates: &[usize],
+    ) -> Option<(usize, ChoiceReason)> {
         if let [only] = candidates {
-            return Some(*only);
+            return Some((*only, ChoiceReason::OnlyCandidate));
         }
         let primary: Vec<usize> = candidates
             .iter()
@@ -230,14 +249,14 @@ impl PodGraph {
             .filter(|c| pods[*c].primary)
             .collect();
         if !primary.is_empty() {
-            return (primary.len() == 1).then(|| primary[0]);
+            return (primary.len() == 1).then(|| (primary[0], ChoiceReason::Primary));
         }
         let named: Vec<usize> = candidates
             .iter()
             .copied()
             .filter(|c| pods[*c].pod_name == parameter)
             .collect();
-        (named.len() == 1).then(|| named[0])
+        (named.len() == 1).then(|| (named[0], ChoiceReason::Name))
     }
 
     /// Return the parameters the pod is injected into, as (pod index, dependency index).
@@ -297,6 +316,7 @@ impl PodGraph {
                             dependency.type_name,
                             names.join(", ")
                         ),
+                        parameter: Some((pod.identifier.clone(), dependency.name.clone())),
                     });
                 }
                 if dependency.state == DependencyState::Missing {
@@ -307,6 +327,7 @@ impl PodGraph {
                             "No pod in this workspace provides {}.",
                             dependency.type_name
                         ),
+                        parameter: None,
                     });
                 }
             }
@@ -323,12 +344,285 @@ impl PodGraph {
                             place: dependency.place.clone(),
                             severity: Severity::Error,
                             message: message.clone(),
+                            parameter: None,
                         });
                     }
                 }
             }
         }
         found
+    }
+
+    /// Return where the pod at this position comes from or goes to.
+    ///
+    /// On a constructor parameter: the pods that can be injected into it. On
+    /// the line that declares a pod: the parameters it is injected into.
+    pub fn targets(&self, path: &str, line: u32, column: u32) -> BTreeSet<Place> {
+        let mut found = BTreeSet::new();
+        for (index, pod) in self.pods.iter().enumerate() {
+            let on_line: Vec<&Dependency> = pod
+                .dependencies
+                .iter()
+                .filter(|d| d.place.path == path && d.place.line == line)
+                .collect();
+            let mut under_cursor: Vec<&Dependency> = on_line
+                .iter()
+                .copied()
+                .filter(|d| d.column <= column && column <= d.end_column)
+                .collect();
+            if under_cursor.is_empty() {
+                under_cursor = on_line;
+            }
+            for dependency in under_cursor {
+                found.extend(
+                    dependency
+                        .candidates
+                        .iter()
+                        .map(|c| self.pods[*c].place.clone()),
+                );
+            }
+            if pod.place.path == path && pod.place.line == line {
+                found.extend(
+                    self.injections(index)
+                        .into_iter()
+                        .map(|(user, at)| self.pods[user].dependencies[at].place.clone()),
+                );
+            }
+        }
+        found
+    }
+
+    /// Return the lines of text to show above the pods and parameters of a file.
+    pub fn lenses(&self, path: &str) -> Vec<Lens> {
+        let mut found = Vec::new();
+        for (index, pod) in self.pods.iter().enumerate() {
+            if pod.place.path != path {
+                continue;
+            }
+            let injected: Vec<Place> = self
+                .injections(index)
+                .into_iter()
+                .map(|(user, at)| self.pods[user].dependencies[at].place.clone())
+                .collect();
+            found.push(Lens {
+                place: pod.place.clone(),
+                title: format!(
+                    "pod: injected into {} {}",
+                    injected.len(),
+                    if injected.len() == 1 {
+                        "place"
+                    } else {
+                        "places"
+                    }
+                ),
+                targets: injected,
+            });
+            for dependency in &pod.dependencies {
+                found.push(Lens {
+                    place: dependency.place.clone(),
+                    title: format!("{} ← {}", dependency.name, self.summary(dependency)),
+                    targets: dependency
+                        .candidates
+                        .iter()
+                        .map(|c| self.pods[*c].place.clone())
+                        .collect(),
+                });
+            }
+        }
+        found
+    }
+
+    fn summary(&self, dependency: &Dependency) -> String {
+        match dependency.state {
+            DependencyState::Resolved => {
+                let names: Vec<&str> = dependency
+                    .chosen
+                    .iter()
+                    .map(|c| self.pods[*c].name.as_str())
+                    .collect();
+                names.join(", ")
+            }
+            DependencyState::Collection => {
+                format!(
+                    "all {} pods of {}",
+                    dependency.chosen.len(),
+                    dependency.type_name
+                )
+            }
+            DependencyState::Qualified => {
+                format!(
+                    "one of {} pods, chosen by its Qualifier",
+                    dependency.candidates.len()
+                )
+            }
+            DependencyState::Ambiguous => {
+                format!("{} pods, none chosen", dependency.candidates.len())
+            }
+            DependencyState::Missing => "no pod".to_owned(),
+            DependencyState::External => {
+                format!("{}, provided outside this workspace", dependency.type_name)
+            }
+        }
+    }
+
+    /// Explain the pod or parameter at this position, as Markdown.
+    ///
+    /// On a constructor parameter: which pod is injected and why. On the line
+    /// that declares a pod: what it is and where it is injected. None when the
+    /// line holds neither.
+    pub fn hover(&self, path: &str, line: u32, column: u32) -> Option<String> {
+        let on_line: Vec<&Dependency> = self
+            .pods
+            .iter()
+            .flat_map(|pod| &pod.dependencies)
+            .filter(|d| d.place.path == path && d.place.line == line)
+            .collect();
+        let mut sections: Vec<String> = on_line
+            .iter()
+            .filter(|d| d.column <= column && column <= d.end_column)
+            .map(|d| self.explained(d))
+            .collect();
+        if sections.is_empty() {
+            sections = self
+                .pods
+                .iter()
+                .enumerate()
+                .filter(|(_, pod)| pod.place.path == path && pod.place.line == line)
+                .map(|(index, _)| self.described(index))
+                .collect();
+        }
+        if sections.is_empty() {
+            sections = on_line.iter().map(|d| self.explained(d)).collect();
+        }
+        (!sections.is_empty()).then(|| sections.join(RULE))
+    }
+
+    /// Say in Markdown which pod a parameter receives and which rule decided it.
+    fn explained(&self, dependency: &Dependency) -> String {
+        let requested = format!("`{}`", dependency.type_name);
+        let count = dependency.candidates.len();
+        let chosen: Vec<String> = dependency.chosen.iter().map(|c| self.located(*c)).collect();
+        let chosen = chosen.join(", ");
+        let verdict = match dependency.state {
+            DependencyState::Resolved => {
+                let rule = match dependency.reason {
+                    ChoiceReason::OnlyCandidate => {
+                        format!("it is the only pod that provides {requested}.")
+                    }
+                    ChoiceReason::Primary => format!(
+                        "it is the only `@Primary` among the {count} pods that provide {requested}."
+                    ),
+                    ChoiceReason::Name => format!(
+                        "its pod name equals the parameter name `{}`, among the {count} pods that provide {requested}.",
+                        dependency.name
+                    ),
+                    ChoiceReason::NotChosen => String::new(),
+                };
+                format!("Injects {chosen}: {rule}")
+            }
+            DependencyState::Collection => {
+                format!("Injects all {count} pods that provide {requested}, as a collection.")
+            }
+            DependencyState::Qualified => format!(
+                "Its `Qualifier` chooses one of the {count} pods that provide {requested} when the application starts."
+            ),
+            DependencyState::Ambiguous => format!(
+                "Ambiguous: {count} pods provide {requested} and the container cannot choose one. It takes the only `@Primary`, or else the pod whose name equals the parameter name."
+            ),
+            DependencyState::Missing => {
+                format!("Missing: no pod in this workspace provides {requested}.")
+            }
+            DependencyState::External => {
+                format!("{requested} is provided outside this workspace.")
+            }
+        };
+        let mut text = format!("**{}**: {requested}{PARAGRAPH}{verdict}", dependency.name);
+        if count > 1 {
+            text.push_str(PARAGRAPH);
+            text.push_str("Candidates:");
+            for candidate in &dependency.candidates {
+                // Writing to a String cannot fail.
+                let _ = write!(text, "\n- {}", self.located(*candidate));
+            }
+        }
+        text
+    }
+
+    /// Say in Markdown what a pod is and where it is injected.
+    fn described(&self, index: usize) -> String {
+        let pod = &self.pods[index];
+        let injections = self.injections(index);
+        let mut provided: Vec<&str> = pod
+            .provides
+            .iter()
+            .map(|name| name.rsplit('.').next().unwrap_or(name))
+            .collect();
+        provided.sort();
+        let provided: Vec<String> = provided.iter().map(|name| format!("`{name}`")).collect();
+        let mut text = format!(
+            "**{}**: `{}` pod{}{PARAGRAPH}Provides: {}{PARAGRAPH}Injected into {} {}{}",
+            pod.name,
+            pod.stereotype,
+            if pod.primary { ", primary" } else { "" },
+            provided.join(", "),
+            injections.len(),
+            if injections.len() == 1 {
+                "place"
+            } else {
+                "places"
+            },
+            if injections.is_empty() { "." } else { ":" },
+        );
+        for (user, at) in injections {
+            let dependency = &self.pods[user].dependencies[at];
+            // Writing to a String cannot fail.
+            let _ = write!(
+                text,
+                "\n- {}({}) — `{}:{}`",
+                self.pods[user].name, dependency.name, dependency.place.path, dependency.place.line
+            );
+        }
+        text
+    }
+
+    fn located(&self, index: usize) -> String {
+        let pod = &self.pods[index];
+        format!(
+            "**{}** (`{}:{}`{})",
+            pod.name,
+            pod.place.path,
+            pod.place.line,
+            if pod.primary { ", primary" } else { "" }
+        )
+    }
+
+    /// Return the pods whose name contains `query`, ignoring case; all of them for an empty query.
+    pub fn symbols(&self, query: &str) -> Vec<&PodInfo> {
+        let wanted = query.to_lowercase();
+        self.pods
+            .iter()
+            .filter(|pod| pod.name.to_lowercase().contains(&wanted))
+            .collect()
+    }
+
+    /// Return the pods that would settle an ambiguous parameter if marked `@Primary`.
+    ///
+    /// Empty when the parameter is not ambiguous, when a candidate is already
+    /// primary (a second `@Primary` would not help), and for candidates
+    /// declared as functions, which `Primary` does not accept.
+    pub fn primary_fixes(&self, identifier: &str, parameter: &str) -> Vec<&PodInfo> {
+        self.pods
+            .iter()
+            .filter(|pod| pod.identifier == identifier)
+            .flat_map(|pod| &pod.dependencies)
+            .filter(|dependency| {
+                dependency.name == parameter
+                    && dependency.state == DependencyState::Ambiguous
+                    && !dependency.candidates.iter().any(|c| self.pods[*c].primary)
+            })
+            .flat_map(|dependency| dependency.candidates.iter().map(|c| &self.pods[*c]))
+            .filter(|pod| pod.kind == PodKind::Class)
+            .collect()
     }
 
     /// Return every pod with what it needs and where it is used.
@@ -414,6 +708,7 @@ impl<'t, 'a> Declarations<'t, 'a> {
             pods.push(PodInfo {
                 identifier: symbol.qualname.clone(),
                 name: symbol.name.to_owned(),
+                kind: PodKind::Class,
                 stereotype: Self::written(module, decorator),
                 service: module.service.clone(),
                 place: Place {
@@ -424,6 +719,7 @@ impl<'t, 'a> Declarations<'t, 'a> {
                 pod_name: Self::pod_name(decorator),
                 provides: self.ancestry(&symbol.qualname),
                 dependencies,
+                mark_primary: Self::mark_primary(module, &symbol.node.decorator_list),
             });
         }
         for (index, module) in self.table.modules.iter().enumerate() {
@@ -444,6 +740,7 @@ impl<'t, 'a> Declarations<'t, 'a> {
                 pods.push(PodInfo {
                     identifier: format!("{}.{}", module.name, node.name.as_str()),
                     name: node.name.as_str().to_owned(),
+                    kind: PodKind::Function,
                     stereotype: Self::written(module, decorator),
                     service: module.service.clone(),
                     place: Place {
@@ -454,6 +751,7 @@ impl<'t, 'a> Declarations<'t, 'a> {
                     pod_name: Self::pod_name(decorator),
                     provides,
                     dependencies: self.parameters(index, &node.parameters, 0),
+                    mark_primary: Self::mark_primary(module, &node.decorator_list),
                 });
             }
         }
@@ -479,6 +777,51 @@ impl<'t, 'a> Declarations<'t, 'a> {
                 .any(|name| POD_DECORATORS.contains(&Self::key(name).as_str())),
             None => false,
         }
+    }
+
+    /// Build the edits that mark what `decorators` decorate as primary.
+    fn mark_primary(module: &Module, decorators: &[Decorator]) -> Vec<Insertion> {
+        let mut after_imports = 0;
+        let mut imported: Option<&str> = None;
+        for statement in &module.ast.body {
+            match statement {
+                Stmt::Import(_) => {}
+                Stmt::ImportFrom(node) => {
+                    let alias = node
+                        .names
+                        .iter()
+                        .find(|alias| alias.name.as_str() == PRIMARY_CLASS);
+                    if let (None, Some(alias)) = (imported, alias) {
+                        imported = Some(alias.asname.as_ref().unwrap_or(&alias.name).as_str());
+                    }
+                }
+                _ => continue,
+            }
+            after_imports = after_imports.max(module.line(statement.end()));
+        }
+        let mut edits = Vec::new();
+        if imported.is_none() {
+            edits.push(Insertion {
+                place: Place {
+                    path: module.path.clone(),
+                    line: after_imports + 1,
+                },
+                text: PRIMARY_IMPORT.to_owned(),
+            });
+        }
+        let first = decorators
+            .iter()
+            .map(|d| module.line(d.start()))
+            .min()
+            .unwrap_or(1);
+        edits.push(Insertion {
+            place: Place {
+                path: module.path.clone(),
+                line: first,
+            },
+            text: format!("@{}()\n", imported.unwrap_or(PRIMARY_CLASS)),
+        });
+        edits
     }
 
     fn is_primary(&self, module: usize, decorators: &[Decorator]) -> bool {
@@ -612,6 +955,8 @@ impl<'t, 'a> Declarations<'t, 'a> {
                         path: owner.path.clone(),
                         line: owner.line(parameter.start()),
                     },
+                    column: owner.column(parameter.start()),
+                    end_column: owner.column(parameter.end()),
                     requested: request.requested,
                     candidates: Vec::new(),
                     chosen: Vec::new(),
@@ -624,6 +969,7 @@ impl<'t, 'a> Declarations<'t, 'a> {
                     } else {
                         DependencyState::Resolved
                     },
+                    reason: ChoiceReason::NotChosen,
                 })
             })
             .collect()

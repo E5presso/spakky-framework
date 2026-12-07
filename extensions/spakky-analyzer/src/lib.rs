@@ -2,6 +2,8 @@
 //! parameter receives, and which handler receives and emits which event. Source files are parsed, never imported.
 
 pub mod events;
+pub mod places;
 pub mod pods;
+pub mod server;
 pub mod source;
 pub mod symbols;

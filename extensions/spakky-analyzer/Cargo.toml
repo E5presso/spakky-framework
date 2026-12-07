@@ -6,6 +6,7 @@ description = "Static analysis of a Spakky project: pod injection and event flow
 publish = false
 
 [dependencies]
+lsp-server = "0.10.0"
 rayon = "1.12.0"
 ruff_python_ast = "0.0.23"
 ruff_python_parser = "0.0.23"
