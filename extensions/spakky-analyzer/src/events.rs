@@ -21,6 +21,7 @@ use serde_json::{Value, json};
 
 use crate::places::{Finding, Lens, LensAction, Place, Related, Severity};
 use crate::symbols::{ClassSymbol, SymbolTable, dotted_name};
+use crate::text::Language;
 
 const SCHEMA_VERSION: u32 = 4;
 const PUBLISHER_TYPES: [&str; 4] = [
@@ -35,10 +36,6 @@ const HANDLER_DECORATORS: [&str; 2] = ["EventHandler", "event_handler"];
 const USE_CASE_DECORATORS: [&str; 2] = ["UseCase", "use_case"];
 const USE_CASE_METHOD: &str = "run";
 /// Title of the lens that opens the event flow around a handler or use case.
-const EVENT_FLOW_LENS: &str = "Show event flow";
-/// Words that tell an "emitted at" lens and a "received by" lens from the others.
-const EMITTED_LENS: &str = "emitted at ";
-const RECEIVED_LENS: &str = "received by ";
 const LENS_RANK_EMITTED: u8 = 0;
 const LENS_RANK_RECEIVED: u8 = 1;
 const LENS_RANK_UNDONE: u8 = 2;
@@ -913,6 +910,8 @@ pub struct EventFlow {
     pub events: Vec<EventInfo>,
     pub nodes: Vec<FlowNode>,
     pub issues: Vec<FlowIssue>,
+    /// Language of the lenses and diagnostics; English unless set.
+    pub language: Language,
 }
 
 impl EventFlow {
@@ -942,6 +941,7 @@ impl EventFlow {
             events,
             nodes,
             issues,
+            language: Language::default(),
         }
     }
 
@@ -1508,14 +1508,6 @@ impl EventFlow {
         places.into_iter().collect()
     }
 
-    fn plural(word: &str, count: usize) -> String {
-        if count == 1 {
-            word.to_owned()
-        } else {
-            format!("{word}s")
-        }
-    }
-
     /// Return where the event at this line goes to or comes from.
     ///
     /// On a publish call: the handlers that receive the event. On a handler:
@@ -1549,16 +1541,13 @@ impl EventFlow {
     pub fn lenses(&self, path: &str) -> Vec<Lens> {
         // Lenses of one line read in this order: where the event comes from, where it
         // goes, what is undone on failure, and last the link to the whole flow.
+        let language = self.language;
         let mut unique: BTreeMap<(Place, u8, String), Lens> = BTreeMap::new();
-        let mut add = |place: Place, title: String, targets: Vec<Place>, action: LensAction| {
-            let rank = if action == LensAction::ShowEventFlow {
-                LENS_RANK_FLOW
-            } else if title.contains(EMITTED_LENS) {
-                LENS_RANK_EMITTED
-            } else if title.contains(RECEIVED_LENS) {
-                LENS_RANK_RECEIVED
+        let mut add = |place: Place, rank: u8, title: String, targets: Vec<Place>| {
+            let action = if rank == LENS_RANK_FLOW {
+                LensAction::ShowEventFlow
             } else {
-                LENS_RANK_UNDONE
+                LensAction::ShowTargets
             };
             unique.insert(
                 (place.clone(), rank, title.clone()),
@@ -1581,23 +1570,15 @@ impl EventFlow {
             let receivers = self.receivers(&event.name);
             add(
                 place.clone(),
-                format!(
-                    "emitted at {} {}",
-                    emitted_at.len(),
-                    Self::plural("place", emitted_at.len())
-                ),
+                LENS_RANK_EMITTED,
+                language.emitted_at(emitted_at.len()),
                 emitted_at,
-                LensAction::ShowTargets,
             );
             add(
                 place,
-                format!(
-                    "received by {} {}",
-                    receivers.len(),
-                    Self::plural("handler", receivers.len())
-                ),
+                LENS_RANK_RECEIVED,
+                language.received_by(receivers.len()),
                 receivers,
-                LensAction::ShowTargets,
             );
         }
         for node in &self.nodes {
@@ -1605,9 +1586,9 @@ impl EventFlow {
             if place.path == path {
                 add(
                     place.clone(),
-                    EVENT_FLOW_LENS.to_owned(),
+                    LENS_RANK_FLOW,
+                    language.show_event_flow(),
                     Vec::new(),
-                    LensAction::ShowEventFlow,
                 );
             }
             if let (true, Some(event)) = (place.path == path, &node.event) {
@@ -1617,12 +1598,8 @@ impl EventFlow {
                 } else {
                     format!("{event}:")
                 };
-                let title = format!(
-                    "{subject} emitted at {} {}",
-                    emitted_at.len(),
-                    Self::plural("place", emitted_at.len())
-                );
-                add(place.clone(), title, emitted_at, LensAction::ShowTargets);
+                let title = format!("{subject} {}", language.emitted_at(emitted_at.len()));
+                add(place.clone(), LENS_RANK_EMITTED, title, emitted_at);
             }
             if place.path == path && node.kind == NodeKind::OnEvent {
                 let undoers: Vec<Place> = self
@@ -1630,13 +1607,8 @@ impl EventFlow {
                     .iter()
                     .flat_map(|(_, handlers)| handlers.iter().map(|h| Place::parse(&h.source)))
                     .collect();
-                let title = format!(
-                    "if this fails: {} {} {} earlier steps",
-                    undoers.len(),
-                    Self::plural("handler", undoers.len()),
-                    if undoers.len() == 1 { "undoes" } else { "undo" }
-                );
-                add(place, title, undoers, LensAction::ShowTargets);
+                let title = language.undone_by(undoers.len());
+                add(place, LENS_RANK_UNDONE, title, undoers);
             }
             for emission in &node.emissions {
                 let at = Place::parse(&emission.source);
@@ -1645,12 +1617,11 @@ impl EventFlow {
                 }
                 let receivers = self.receivers(&emission.event);
                 let title = format!(
-                    "{}: received by {} {}",
+                    "{}: {}",
                     emission.event,
-                    receivers.len(),
-                    Self::plural("handler", receivers.len())
+                    language.received_by(receivers.len())
                 );
-                add(at, title, receivers, LensAction::ShowTargets);
+                add(at, LENS_RANK_RECEIVED, title, receivers);
             }
         }
         unique.into_values().collect()
@@ -1682,12 +1653,12 @@ impl EventFlow {
                     }
                     let member = Related {
                         place: Place::parse(&emission.source),
-                        message: format!("{} emits {} here", node.name, emission.event),
+                        message: self.language.emits_here(&node.name, &emission.event),
                     };
-                    let message = format!(
-                        "Event cycle: {cycle_text}. This call emits {}, which leads back to {}.",
-                        emission.event,
-                        node.event.as_deref().unwrap_or_default()
+                    let message = self.language.event_cycle(
+                        &cycle_text,
+                        &emission.event,
+                        node.event.as_deref().unwrap_or_default(),
                     );
                     members.push((member, message));
                 }
@@ -1709,14 +1680,14 @@ impl EventFlow {
                 "unresolved_emission" => found.push(finding(
                     Place::parse(&issue.subject),
                     Severity::Warning,
-                    "The event type of this publish call cannot be read from the code.".to_owned(),
+                    self.language.unreadable_emission(),
                 )),
                 "no_subscriber" => {
                     found.extend(self.emitted_at(&issue.subject).into_iter().map(|place| {
                         finding(
                             place,
                             Severity::Information,
-                            format!("No handler in this workspace receives {}.", issue.subject),
+                            self.language.no_receiver(&issue.subject),
                         )
                     }));
                 }
@@ -1725,10 +1696,7 @@ impl EventFlow {
                         finding(
                             place,
                             Severity::Information,
-                            format!(
-                                "No @on_fault handler undoes {} when its receiver fails.",
-                                issue.subject
-                            ),
+                            self.language.no_fault_handler(&issue.subject),
                         )
                     }));
                 }

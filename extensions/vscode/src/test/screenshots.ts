@@ -13,6 +13,7 @@ import { runTests } from "@vscode/test-electron";
  * SPAKKY_LANGUAGE_SERVER: path of the spakky-analyzer executable. Unset: the one in `bin/`.
  * SPAKKY_SCREENSHOT_THEME: colour theme of the editor. Unset: "Default Dark Modern".
  * SPAKKY_SCREENSHOT_DIRECTORY: where the pictures go. Unset: `images/`.
+ * SPAKKY_LANGUAGE: language of the extension's own words, such as `ko`. Unset: the editor's display language.
  */
 const DEBUG_PORT = 9339;
 const POLL_MS = 200;
@@ -136,7 +137,7 @@ async function main(): Promise<void> {
       vscodeExecutablePath: process.env.SPAKKY_TEST_EDITOR,
       extensionDevelopmentPath: extension,
       extensionTestsPath: path.resolve(__dirname, "scenes"),
-      extensionTestsEnv: { SPAKKY_SCENES: scenes },
+      extensionTestsEnv: { SPAKKY_SCENES: scenes, SPAKKY_LANGUAGE: process.env.SPAKKY_LANGUAGE ?? "" },
       launchArgs: [
         path.join(extension, "src", "test", "workspace"),
         "--disable-workspace-trust",

@@ -80,8 +80,11 @@ export async function run(): Promise<void> {
   await vscode.commands.executeCommand("workbench.view.extension.spakky");
   await pause(SETTLE_MS);
   for (const service of spakky.podTree.getChildren()) {
-    for (const pod of service.children.filter((row) => EXPANDED_PODS.includes(String(row.label)))) {
-      await spakky.podView.reveal(pod, { expand: POD_DEPTH, select: false, focus: false });
+    for (const kind of service.children) {
+      await spakky.podView.reveal(kind, { expand: false, select: false, focus: false });
+      for (const pod of kind.children.filter((row) => EXPANDED_PODS.includes(String(row.label)))) {
+        await spakky.podView.reveal(pod, { expand: POD_DEPTH, select: false, focus: false });
+      }
     }
   }
   await shoot("feature-pods");

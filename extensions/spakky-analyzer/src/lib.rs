@@ -7,3 +7,4 @@ pub mod pods;
 pub mod server;
 pub mod source;
 pub mod symbols;
+pub mod text;

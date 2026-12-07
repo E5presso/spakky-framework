@@ -1,8 +1,8 @@
 {
   "name": "spakky",
   "displayName": "Spakky",
-  "description": "Pod injection and event flow of a Spakky (Python DI framework) project: CodeLens, navigation, diagnostics, pod tree and event-flow panel.",
-  "version": "0.1.2",
+  "description": "%description%",
+  "version": "0.2.0",
   "publisher": "spakky",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -65,7 +65,7 @@
           "type": "string",
           "default": "",
           "scope": "machine-overridable",
-          "markdownDescription": "Path of the `spakky-analyzer` executable. Leave empty to look in this order: the workspace folder's virtualenv (`.venv/bin/spakky-analyzer`, on Windows `.venv\\Scripts\\spakky-analyzer.exe`), the executable packaged with the extension, then `PATH`. The environment variable `SPAKKY_LANGUAGE_SERVER` overrides this setting."
+          "markdownDescription": "%setting.languageServer.command%"
         },
         "spakky.trace.server": {
           "type": "string",
@@ -76,40 +76,82 @@
           ],
           "default": "off",
           "scope": "window",
-          "markdownDescription": "Writes the messages exchanged with `spakky-analyzer` to the **Spakky** output channel."
+          "markdownDescription": "%setting.trace.server%"
+        },
+        "spakky.injections.display": {
+          "type": "string",
+          "enum": [
+            "inlayHint",
+            "codeLens",
+            "both",
+            "off"
+          ],
+          "enumDescriptions": [
+            "%setting.injections.display.inlayHint%",
+            "%setting.injections.display.codeLens%",
+            "%setting.injections.display.both%",
+            "%setting.injections.display.off%"
+          ],
+          "default": "inlayHint",
+          "scope": "window",
+          "markdownDescription": "%setting.injections.display%"
         }
       }
     },
     "commands": [
       {
         "command": "spakky.showEventFlow",
-        "title": "Show Event Flow Here",
+        "title": "%command.showEventFlow%",
         "category": "Spakky",
         "icon": "$(type-hierarchy-sub)"
       },
       {
         "command": "spakky.refreshPods",
-        "title": "Refresh Pods",
+        "title": "%command.refreshPods%",
         "category": "Spakky",
         "icon": "$(refresh)"
       },
       {
         "command": "spakky.restartServer",
-        "title": "Restart Server",
+        "title": "%command.restartServer%",
         "category": "Spakky",
         "icon": "$(debug-restart)"
       },
       {
         "command": "spakky.showOutput",
-        "title": "Show Output",
+        "title": "%command.showOutput%",
         "category": "Spakky",
         "icon": "$(output)"
       },
       {
         "command": "spakky.showInjections",
-        "title": "Show Injections",
+        "title": "%command.showInjections%",
         "category": "Spakky",
         "icon": "$(references)"
+      },
+      {
+        "command": "spakky.findPod",
+        "title": "%command.findPod%",
+        "category": "Spakky",
+        "icon": "$(search)"
+      },
+      {
+        "command": "spakky.showTestPods",
+        "title": "%command.showTestPods%",
+        "category": "Spakky",
+        "icon": "$(beaker)"
+      },
+      {
+        "command": "spakky.hideTestPods",
+        "title": "%command.hideTestPods%",
+        "category": "Spakky",
+        "icon": "$(beaker-stop)"
+      },
+      {
+        "command": "spakky.openWalkthrough",
+        "title": "%command.openWalkthrough%",
+        "category": "Spakky",
+        "icon": "$(book)"
       }
     ],
     "viewsContainers": {
@@ -125,7 +167,7 @@
       "spakky": [
         {
           "id": "spakky.pods",
-          "name": "Pods",
+          "name": "%view.pods%",
           "icon": "images/activity.svg",
           "contextualTitle": "Spakky"
         }
@@ -134,7 +176,7 @@
     "viewsWelcome": [
       {
         "view": "spakky.pods",
-        "contents": "No pods in this workspace.\nA pod is a class or function marked with @Pod or a stereotype such as @UseCase. If the server is not running, the [Spakky output](command:spakky.showOutput) has the reason; [restart the server](command:spakky.restartServer) after fixing it."
+        "contents": "%view.pods.welcome%"
       }
     ],
     "menus": {
@@ -146,23 +188,51 @@
         {
           "command": "spakky.showInjections",
           "when": "false"
+        },
+        {
+          "command": "spakky.showTestPods",
+          "when": "!spakky.testPodsShown"
+        },
+        {
+          "command": "spakky.hideTestPods",
+          "when": "spakky.testPodsShown"
         }
       ],
       "view/title": [
         {
-          "command": "spakky.refreshPods",
+          "command": "spakky.findPod",
           "when": "view == spakky.pods",
           "group": "navigation@1"
         },
         {
+          "command": "spakky.showTestPods",
+          "when": "view == spakky.pods && !spakky.testPodsShown",
+          "group": "navigation@2"
+        },
+        {
+          "command": "spakky.hideTestPods",
+          "when": "view == spakky.pods && spakky.testPodsShown",
+          "group": "navigation@2"
+        },
+        {
+          "command": "spakky.refreshPods",
+          "when": "view == spakky.pods",
+          "group": "navigation@3"
+        },
+        {
+          "command": "spakky.openWalkthrough",
+          "when": "view == spakky.pods",
+          "group": "1_help@1"
+        },
+        {
           "command": "spakky.restartServer",
           "when": "view == spakky.pods",
-          "group": "1_server@1"
+          "group": "2_server@1"
         },
         {
           "command": "spakky.showOutput",
           "when": "view == spakky.pods",
-          "group": "1_server@2"
+          "group": "2_server@2"
         }
       ],
       "view/item/context": [
@@ -179,11 +249,77 @@
           "group": "navigation@9"
         }
       ]
-    }
+    },
+    "walkthroughs": [
+      {
+        "id": "spakky.gettingStarted",
+        "title": "%walkthrough.title%",
+        "description": "%walkthrough.description%",
+        "steps": [
+          {
+            "id": "spakky.install",
+            "title": "%walkthrough.install.title%",
+            "description": "%walkthrough.install.description%",
+            "media": {
+              "markdown": "walkthrough/install.md"
+            },
+            "completionEvents": [
+              "onCommand:spakky.restartServer"
+            ]
+          },
+          {
+            "id": "spakky.injection",
+            "title": "%walkthrough.injection.title%",
+            "description": "%walkthrough.injection.description%",
+            "media": {
+              "markdown": "walkthrough/injection.md"
+            },
+            "completionEvents": [
+              "onSettingChanged:spakky.injections.display",
+              "onCommand:workbench.action.openSettings"
+            ]
+          },
+          {
+            "id": "spakky.pods",
+            "title": "%walkthrough.pods.title%",
+            "description": "%walkthrough.pods.description%",
+            "media": {
+              "markdown": "walkthrough/pods.md"
+            },
+            "completionEvents": [
+              "onCommand:spakky.findPod",
+              "onView:spakky.pods"
+            ]
+          },
+          {
+            "id": "spakky.eventFlow",
+            "title": "%walkthrough.eventFlow.title%",
+            "description": "%walkthrough.eventFlow.description%",
+            "media": {
+              "markdown": "walkthrough/event-flow.md"
+            },
+            "completionEvents": [
+              "onCommand:spakky.showEventFlow"
+            ]
+          },
+          {
+            "id": "spakky.problems",
+            "title": "%walkthrough.problems.title%",
+            "description": "%walkthrough.problems.description%",
+            "media": {
+              "markdown": "walkthrough/problems.md"
+            },
+            "completionEvents": [
+              "onCommand:workbench.actions.view.problems"
+            ]
+          }
+        ]
+      }
+    ]
   },
   "scripts": {
     "compile": "tsc -p . && esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --target=node18",
-    "test:unit": "node --test out/test/server.test.js",
+    "test:unit": "node --test out/test/server.test.js out/test/podGroups.test.js out/test/text.test.js",
     "bundle": "cargo build --release --locked --manifest-path ../spakky-analyzer/Cargo.toml && mkdir -p bin && cp ../spakky-analyzer/target/release/spakky-analyzer bin/",
     "test": "node ./out/test/run.js",
     "screenshots": "node ./out/test/screenshots.js",

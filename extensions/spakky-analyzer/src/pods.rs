@@ -9,9 +9,10 @@ use ruff_text_size::Ranged;
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::places::{Finding, Insertion, Lens, LensAction, Place, Related, Severity};
+use crate::places::{Finding, Hint, Insertion, Lens, LensAction, Place, Related, Severity};
 use crate::source::Module;
 use crate::symbols::{ClassSymbol, SymbolTable};
+use crate::text::Language;
 
 /// Decorators that register a pod, lower-cased with underscores removed.
 const POD_DECORATORS: [&str; 13] = [
@@ -93,6 +94,8 @@ pub struct Dependency {
     /// Byte offsets within the line where the parameter starts and ends.
     pub column: u32,
     pub end_column: u32,
+    /// Line and UTF-16 column where the parameter ends, where an editor writes its hint.
+    pub end: (u32, u32),
     /// Qualified name of the requested type; empty when it is not a name.
     requested: String,
     /// Indexes of the pods that provide the requested type.
@@ -137,6 +140,8 @@ struct Request {
 /// The pods of a workspace and the injections between them, ordered by path and line.
 pub struct PodGraph {
     pub pods: Vec<PodInfo>,
+    /// Language of the lenses, hints, hovers and diagnostics; English unless set.
+    pub language: Language,
 }
 
 impl PodGraph {
@@ -197,7 +202,10 @@ impl PodGraph {
                 pod
             })
             .collect();
-        Self { pods }
+        Self {
+            pods,
+            language: Language::default(),
+        }
     }
 
     /// Choose among the pods that provide the requested type, as the container does.
@@ -328,18 +336,17 @@ impl PodGraph {
                     found.push(Finding {
                         place: dependency.place.clone(),
                         severity: Severity::Error,
-                        message: format!(
-                            "{} pods provide {} ({}). Mark one with @Primary, or select one with a Qualifier.",
+                        message: self.language.ambiguous_injection(
                             dependency.candidates.len(),
-                            dependency.type_name,
-                            names.join(", ")
+                            &dependency.type_name,
+                            &names.join(", "),
                         ),
                         related: dependency
                             .candidates
                             .iter()
                             .map(|candidate| Related {
                                 place: self.pods[*candidate].place.clone(),
-                                message: format!("Candidate: {}", self.pods[*candidate].name),
+                                message: self.language.candidate(&self.pods[*candidate].name),
                             })
                             .collect(),
                         parameter: Some((pod.identifier.clone(), dependency.name.clone())),
@@ -349,10 +356,7 @@ impl PodGraph {
                     found.push(Finding {
                         place: dependency.place.clone(),
                         severity: Severity::Warning,
-                        message: format!(
-                            "No pod in this workspace provides {}.",
-                            dependency.type_name
-                        ),
+                        message: self.language.missing_pod(&dependency.type_name),
                         related: Vec::new(),
                         parameter: None,
                     });
@@ -365,7 +369,7 @@ impl PodGraph {
             }
             let mut names: Vec<&str> = cycle.iter().map(|p| self.pods[*p].name.as_str()).collect();
             names.push(self.pods[cycle[0]].name.as_str());
-            let message = format!("Pod dependency cycle: {}.", names.join(" -> "));
+            let message = self.language.pod_cycle(&names.join(" -> "));
             let mut members = Vec::new();
             for (position, pod) in cycle.iter().enumerate() {
                 let following = cycle[(position + 1) % cycle.len()];
@@ -373,10 +377,9 @@ impl PodGraph {
                     if dependency.chosen.contains(&following) {
                         members.push(Related {
                             place: dependency.place.clone(),
-                            message: format!(
-                                "{} is injected into {} here",
-                                self.pods[following].name, self.pods[*pod].name
-                            ),
+                            message: self
+                                .language
+                                .injected_here(&self.pods[following].name, &self.pods[*pod].name),
                         });
                     }
                 }
@@ -437,8 +440,9 @@ impl PodGraph {
         found
     }
 
-    /// Return the lines of text to show above the pods and parameters of a file.
-    pub fn lenses(&self, path: &str) -> Vec<Lens> {
+    /// Return the lines of text to show above the pods of a file, and above
+    /// their constructor parameters when `parameters` is true.
+    pub fn lenses(&self, path: &str, parameters: bool) -> Vec<Lens> {
         let mut found = Vec::new();
         for (index, pod) in self.pods.iter().enumerate() {
             if pod.place.path != path {
@@ -453,20 +457,12 @@ impl PodGraph {
             if !injected.is_empty() {
                 found.push(Lens {
                     place: pod.place.clone(),
-                    title: format!(
-                        "pod: injected into {} {}",
-                        injected.len(),
-                        if injected.len() == 1 {
-                            "place"
-                        } else {
-                            "places"
-                        }
-                    ),
+                    title: self.language.injected_into(injected.len()),
                     targets: injected,
                     action: LensAction::ShowTargets,
                 });
             }
-            for dependency in &pod.dependencies {
+            for dependency in pod.dependencies.iter().filter(|_| parameters) {
                 found.push(Lens {
                     place: dependency.place.clone(),
                     title: format!("{} ← {}", dependency.name, self.summary(dependency)),
@@ -482,6 +478,38 @@ impl PodGraph {
         found
     }
 
+    /// Return what to write after each constructor parameter of a file: the pod it receives.
+    ///
+    /// A parameter whose type comes from outside the workspace gets none; its pod is not here.
+    /// A constructor a pod inherits is written in its base class's file, so its hints
+    /// belong to that file, once, however many pods inherit it.
+    pub fn hints(&self, path: &str) -> Vec<Hint> {
+        let mut found: Vec<Hint> = Vec::new();
+        for dependency in self.pods.iter().flat_map(|pod| &pod.dependencies) {
+            if dependency.place.path != path || dependency.state == DependencyState::External {
+                continue;
+            }
+            let single = match dependency.chosen.as_slice() {
+                [chosen] if dependency.state == DependencyState::Resolved => Some(*chosen),
+                _ => None,
+            };
+            let hint = Hint {
+                place: Place {
+                    path: dependency.place.path.clone(),
+                    line: dependency.end.0,
+                },
+                column: dependency.end.1,
+                label: format!("← {}", self.summary(dependency)),
+                target: single.map(|chosen| self.pods[chosen].place.clone()),
+                tooltip: self.explained(dependency),
+            };
+            if !found.contains(&hint) {
+                found.push(hint);
+            }
+        }
+        found
+    }
+
     fn summary(&self, dependency: &Dependency) -> String {
         match dependency.state {
             DependencyState::Resolved => {
@@ -492,26 +520,15 @@ impl PodGraph {
                     .collect();
                 names.join(", ")
             }
-            DependencyState::Collection => {
-                format!(
-                    "all {} pods of {}",
-                    dependency.chosen.len(),
-                    dependency.type_name
-                )
-            }
-            DependencyState::Qualified => {
-                format!(
-                    "one of {} pods, chosen by its Qualifier",
-                    dependency.candidates.len()
-                )
-            }
-            DependencyState::Ambiguous => {
-                format!("{} pods, none chosen", dependency.candidates.len())
-            }
-            DependencyState::Missing => "no pod".to_owned(),
-            DependencyState::External => {
-                format!("{}, provided outside this workspace", dependency.type_name)
-            }
+            DependencyState::Collection => self
+                .language
+                .all_pods_of(dependency.chosen.len(), &dependency.type_name),
+            DependencyState::Qualified => self
+                .language
+                .chosen_by_qualifier(dependency.candidates.len()),
+            DependencyState::Ambiguous => self.language.none_chosen(dependency.candidates.len()),
+            DependencyState::Missing => self.language.no_pod(),
+            DependencyState::External => self.language.provided_outside(&dependency.type_name),
         }
     }
 
@@ -553,43 +570,26 @@ impl PodGraph {
         let count = dependency.candidates.len();
         let chosen: Vec<String> = dependency.chosen.iter().map(|c| self.located(*c)).collect();
         let chosen = chosen.join(", ");
+        let language = self.language;
         let verdict = match dependency.state {
-            DependencyState::Resolved => {
-                let rule = match dependency.reason {
-                    ChoiceReason::OnlyCandidate => {
-                        format!("it is the only pod that provides {requested}.")
-                    }
-                    ChoiceReason::Primary => format!(
-                        "it is the only `@Primary` among the {count} pods that provide {requested}."
-                    ),
-                    ChoiceReason::Name => format!(
-                        "its pod name equals the parameter name `{}`, among the {count} pods that provide {requested}.",
-                        dependency.name
-                    ),
-                    ChoiceReason::NotChosen => String::new(),
-                };
-                format!("Injects {chosen}: {rule}")
-            }
-            DependencyState::Collection => {
-                format!("Injects all {count} pods that provide {requested}, as a collection.")
-            }
-            DependencyState::Qualified => format!(
-                "Its `Qualifier` chooses one of the {count} pods that provide {requested} when the application starts."
-            ),
-            DependencyState::Ambiguous => format!(
-                "Ambiguous: {count} pods provide {requested} and the container cannot choose one. It takes the only `@Primary`, or else the pod whose name equals the parameter name."
-            ),
-            DependencyState::Missing => {
-                format!("Missing: no pod in this workspace provides {requested}.")
-            }
-            DependencyState::External => {
-                format!("{requested} is provided outside this workspace.")
-            }
+            DependencyState::Resolved => match dependency.reason {
+                ChoiceReason::OnlyCandidate => language.injects_only_candidate(&chosen, &requested),
+                ChoiceReason::Primary => language.injects_primary(&chosen, &requested, count),
+                ChoiceReason::Name => {
+                    language.injects_by_name(&chosen, &requested, count, &dependency.name)
+                }
+                ChoiceReason::NotChosen => language.injects(&chosen),
+            },
+            DependencyState::Collection => language.injects_collection(&requested, count),
+            DependencyState::Qualified => language.qualifier_chooses(&requested, count),
+            DependencyState::Ambiguous => language.ambiguous_explained(&requested, count),
+            DependencyState::Missing => language.missing_explained(&requested),
+            DependencyState::External => language.external_explained(&requested),
         };
         let mut text = format!("**{}**: {requested}{PARAGRAPH}{verdict}", dependency.name);
         if count > 1 {
             text.push_str(PARAGRAPH);
-            text.push_str("Candidates:");
+            text.push_str(self.language.candidates());
             for candidate in &dependency.candidates {
                 // Writing to a String cannot fail.
                 let _ = write!(text, "\n- {}", self.located(*candidate));
@@ -609,20 +609,13 @@ impl PodGraph {
             .collect();
         provided.sort();
         let provided: Vec<String> = provided.iter().map(|name| format!("`{name}`")).collect();
-        let mut text = format!(
-            "**{}**: `{}` pod{}{PARAGRAPH}Provides: {}{PARAGRAPH}Injected into {} {}{}",
-            pod.name,
-            pod.stereotype,
-            if pod.primary { ", primary" } else { "" },
-            provided.join(", "),
-            injections.len(),
-            if injections.len() == 1 {
-                "place"
-            } else {
-                "places"
-            },
-            if injections.is_empty() { "." } else { ":" },
-        );
+        let mut text = [
+            self.language
+                .pod_heading(&pod.name, &pod.stereotype, pod.primary),
+            self.language.provides(&provided.join(", ")),
+            self.language.injected_into_places(injections.len()),
+        ]
+        .join(PARAGRAPH);
         for (user, at) in injections {
             let dependency = &self.pods[user].dependencies[at];
             // Writing to a String cannot fail.
@@ -726,6 +719,7 @@ impl PodGraph {
                     "stereotype": pod.stereotype,
                     "service": pod.service,
                     "primary": pod.primary,
+                    "test": pod.place.is_test_code(),
                     "place": pod.place,
                     "dependencies": dependencies,
                     "injectedInto": injected,
@@ -1007,6 +1001,10 @@ impl<'t, 'a> Declarations<'t, 'a> {
                     },
                     column: owner.column(parameter.start()),
                     end_column: owner.column(parameter.end()),
+                    end: (
+                        owner.line(parameter.end()),
+                        owner.utf16_column(parameter.end()),
+                    ),
                     requested: request.requested,
                     candidates: Vec::new(),
                     chosen: Vec::new(),

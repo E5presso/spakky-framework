@@ -27,14 +27,27 @@ spakky-analyzer serve
 | 요청 | 답 |
 |------|----|
 | `textDocument/implementation`, `textDocument/references` | 생성자 인자에서 주입될 Pod, Pod 선언에서 주입되는 곳, 발행 줄에서 받는 핸들러, 핸들러에서 발행 줄 |
+| `textDocument/inlayHint` | 생성자 인자 끝에 `← <주입될 Pod>`. Pod 하나가 주입되면 label에 그 선언의 `location`이 붙고, `tooltip`은 hover와 같은 설명입니다. 타입이 워크스페이스 밖에 있는 인자에는 내지 않습니다. Pod가 물려받은 생성자의 힌트는 그 생성자가 적힌 파일에 한 번만 냅니다. 열은 UTF-16 단위입니다. |
 | `textDocument/codeLens` | Pod, 생성자 인자, 발행 줄, 핸들러, 이벤트 클래스 위의 한 줄. 갈 곳이 있는 lens의 명령은 `spakky.showLocations(uri, line, locations)`, 핸들러와 유스케이스의 `Show event flow`는 `spakky.showEventFlow(uri, line)`(줄은 0부터)입니다. 갈 곳이 없는 lens는 `command`가 빈 문자열이라 글자만 보입니다. |
 | `textDocument/hover` | 주입될 Pod와 그 Pod를 고른 규칙, Pod가 주입되는 곳. 위치는 그 줄로 가는 `file://` 링크입니다. |
 | `workspace/symbol` | 이름에 검색어가 든 Pod |
 | `textDocument/codeAction` | 모호한 주입 진단에 후보마다 "`@Primary` 표시" |
 | `textDocument/publishDiagnostics` | 모호한 주입, 제공하는 Pod가 없는 인자, Pod 순환, 이벤트 순환, 읽을 수 없는 발행. 모호한 주입에는 후보 Pod가, 순환에는 다른 구성원이 `relatedInformation`으로 붙습니다. |
-| `spakky/pods` | `{root, pods}` |
+| `spakky/pods` | `{root, pods}`. Pod마다 `service`와 `test`(테스트나 예제의 Pod인지)가 있습니다. |
 | `spakky/eventflow/focus` `{uri, line}` | 그 줄의 핸들러 앞뒤 흐름과 실패 시 되돌리는 순서 |
 | `spakky/analyzed` (서버가 보내는 알림) | 분석이 끝날 때마다 `{"current": true}`. 파싱되지 않는 파일 때문에 분석을 건너뛰면 `{"current": false}`이고, 그동안의 답은 직전 분석 결과입니다. |
+
+`initialize`에서 읽는 것은 다음과 같습니다.
+
+| 값 | 뜻 |
+|----|----|
+| `locale` | `ko`, `ko-KR`이면 lens, 힌트, hover, 진단, Quick Fix 제목을 한국어로 냅니다. 그 밖에는 영어입니다. |
+| `initializationOptions.language` | `en`이나 `ko`. 있으면 `locale` 대신 씁니다. |
+| `initializationOptions.parameterHints` | `false`면 인레이 힌트를 내지 않습니다. 기본 `true`. |
+| `initializationOptions.parameterLenses` | `false`면 생성자 인자 위의 lens(`loans ← SqlLoanStore`)를 내지 않습니다. 기본 `true`. |
+| `capabilities.workspace.codeLens.refreshSupport`, `capabilities.workspace.inlayHint.refreshSupport` | `true`면 저장 뒤에 `workspace/codeLens/refresh`, `workspace/inlayHint/refresh`를 보냅니다. |
+
+서비스는 그 파일에서 위로 올라가며 처음 만나는 `pyproject.toml`이 있는 폴더의 경로입니다(`apps/billing`). 분석하는 루트의 `pyproject.toml`은 세지 않습니다. 그런 폴더가 없으면 루트 바로 아래 폴더이고, 루트에 있는 파일은 `(shared)`입니다.
 
 실패 시 되돌리는 순서는 런타임을 따릅니다. 핸들러가 이벤트 `E`를 처리하지 못하면 `E.fault`가 발행되고, `@on_fault(E)` 핸들러가 끝난 뒤에 `E`를 일으킨 이벤트의 fault가 발행됩니다. `@on_fault(E)` 핸들러가 없으면 그 앞 이벤트의 fault는 발행되지 않으므로, 순서는 `@on_fault` 핸들러가 없는 첫 이벤트에서 끝납니다. 그 이벤트의 발행 줄에는 "No @on_fault handler undoes E when its receiver fails." 진단이 붙습니다.
 
@@ -58,11 +71,12 @@ spakky-analyzer events <root>
 
 | 파일 | 하는 일 |
 |------|---------|
-| `src/source.rs` | `*.py`를 찾아 병렬로 파싱합니다. 숨김 디렉터리와 `venv`, `node_modules`, `__pycache__`, `build`, `dist`는 건너뜁니다. |
+| `src/source.rs` | `*.py`를 찾아 병렬로 파싱하고, 파일마다 서비스를 정합니다. 숨김 디렉터리와 `venv`, `node_modules`, `__pycache__`, `build`, `dist`는 건너뜁니다. |
 | `src/symbols.rs` | 클래스, 함수, import를 모으고 이름을 해석합니다. `__init__` 재수출을 따라갑니다. |
 | `src/pods.rs` | Pod 선언과 생성자 파라미터를 읽고, 컨테이너가 고를 Pod를 정합니다. |
 | `src/events.rs` | 표현식의 타입을 추론하고, 핸들러와 유스케이스에서 호출을 따라가 발행되는 이벤트를 모읍니다. |
-| `src/places.rs` | 에디터에 알려 주는 것의 모양입니다: 줄, 진단, lens, 삽입할 텍스트. |
+| `src/places.rs` | 에디터에 알려 주는 것의 모양입니다: 줄, 진단, lens, 인레이 힌트, 삽입할 텍스트. |
+| `src/text.rs` | 에디터에 보이는 문구입니다. 영어와 한국어가 한 함수에 나란히 있습니다. |
 | `src/server.rs` | LSP 서버입니다. 요청을 받아 위 분석 결과로 답합니다. |
 
 ## 검증
@@ -75,9 +89,9 @@ cargo test --locked
 
 | 파일 | 테스트 수 | 확인하는 것 |
 |------|-----------|-------------|
-| `tests/pods.rs` | 21 | Pod 선택 규칙, 주입 상태, 순환, 진단, 이동 대상, lens, hover, 심볼 검색, `@Primary` 삽입 |
+| `tests/pods.rs` | 28 | Pod 선택 규칙, 주입 상태, 순환, 진단, 이동 대상, lens, 인레이 힌트, hover, 심볼 검색, `@Primary` 삽입, 테스트 Pod, 서비스 판정 |
 | `tests/events.rs` | 7 | 이벤트 흐름의 이동 대상, lens, 진단, 포커스, `@on_fault` 핸들러가 없는 이벤트에서 끝나는 되돌리기 순서 |
-| `tests/server.rs` | 17 | LSP 요청과 응답. 서버를 같은 프로세스에서 `Connection::memory()`로 띄웁니다. |
+| `tests/server.rs` | 23 | LSP 요청과 응답, 초기화 옵션, 한국어 문구. 서버를 같은 프로세스에서 `Connection::memory()`로 띄웁니다. |
 | `tests/shop.rs` | 2 | 주문 예제의 Pod 트리와 이벤트 흐름 JSON |
 
 테스트가 분석하는 예제 프로젝트는 `tests/library/`에 있습니다.

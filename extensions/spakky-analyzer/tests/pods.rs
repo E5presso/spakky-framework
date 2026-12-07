@@ -221,7 +221,7 @@ fn targets_with_two_parameters_on_a_line_expect_the_one_under_the_cursor() {
 #[test]
 fn lenses_expect_injection_count_and_chosen_pod() {
     let graph = Project::write().pods();
-    let lenses = graph.lenses(LENDING_FILE);
+    let lenses = graph.lenses(LENDING_FILE, true);
     let titles: Vec<(u32, &str)> = lenses
         .iter()
         .map(|lens| (lens.place.line, lens.title.as_str()))
@@ -260,7 +260,7 @@ fn lenses_expect_injection_count_and_chosen_pod() {
     ] {
         assert!(titles.contains(&expected), "missing {expected:?}");
     }
-    assert!(graph.lenses("contracts.py").is_empty());
+    assert!(graph.lenses("contracts.py", true).is_empty());
 }
 
 #[test]
@@ -751,4 +751,194 @@ fn is_test_code_expect_tests_examples_and_test_files_only() {
     ] {
         assert!(!place(path).is_test_code(), "{path} is application code");
     }
+}
+
+#[test]
+fn lenses_without_parameters_expect_only_pod_lenses() {
+    let graph = Project::write().pods();
+
+    let lenses = graph.lenses(LENDING_FILE, false);
+
+    assert!(!lenses.is_empty());
+    for lens in &lenses {
+        assert!(lens.title.starts_with("pod: "), "unexpected {}", lens.title);
+    }
+}
+
+#[test]
+fn hints_expect_injected_pod_after_each_parameter_of_the_workspace() {
+    let graph = Project::write().pods();
+
+    let hints = graph.hints(LENDING_FILE);
+
+    let on = |text: &str| {
+        let line = line_of(text);
+        hints
+            .iter()
+            .find(|hint| hint.place.line == line)
+            .unwrap_or_else(|| panic!("no hint on {text}"))
+    };
+    let loans = on("        loans: ILoanRepository,");
+    assert_eq!(loans.label, "← CachedLoanRepository");
+    assert_eq!(loans.column, "        loans: ILoanRepository".len() as u32);
+    assert_eq!(
+        loans.target.as_ref().map(|target| target.line),
+        Some(line_of("class CachedLoanRepository"))
+    );
+    assert!(loans.tooltip.contains("Injects"));
+    let notifier = on("notifier: INotifier,");
+    assert_eq!(notifier.label, "← 2 pods, none chosen");
+    assert_eq!(notifier.target, None);
+    assert_eq!(on("clock: IClock,").label, "← no pod");
+    assert_eq!(
+        on("notifiers: list[INotifier],").label,
+        "← all 2 pods of INotifier"
+    );
+    // The event bus comes from a package outside the workspace: nothing here to point at.
+    let bus = line_of("        bus: IAsyncEventBus,");
+    assert!(hints.iter().all(|hint| hint.place.line != bus));
+    assert!(graph.hints("contracts.py").is_empty());
+}
+
+const KOREAN_PARAMETER: &str = "\
+from spakky.core.pod.annotations.pod import Pod
+
+
+@Pod()
+class 시계:
+    pass
+
+
+@Pod()
+class 보고서:
+    def __init__(self, 시계: 시계) -> None:
+        self.시계 = 시계
+";
+
+#[test]
+fn hints_on_non_ascii_parameter_expect_utf16_column() {
+    let root = std::env::temp_dir().join(format!("spakky-analyzer-utf16-{}", std::process::id()));
+    std::fs::create_dir_all(&root).expect("create the project directory");
+    std::fs::write(root.join("reports.py"), KOREAN_PARAMETER).expect("write the project file");
+    let modules = spakky_analyzer::source::load(&root, None).expect("load the project");
+    let graph = PodGraph::analyze(&spakky_analyzer::symbols::SymbolTable::new(&modules));
+    std::fs::remove_dir_all(&root).expect("remove the project");
+
+    let hints = graph.hints("reports.py");
+
+    assert_eq!(hints.len(), 1);
+    assert_eq!(hints[0].label, "← 시계");
+    assert_eq!(
+        hints[0].column,
+        "    def __init__(self, 시계: 시계".encode_utf16().count() as u32
+    );
+}
+
+const SERVICE_POD: &str = "\
+from spakky.core.pod.annotations.pod import Pod
+
+
+@Pod()
+class Ledger:
+    pass
+";
+
+#[test]
+fn service_expect_nearest_directory_with_pyproject_else_first_directory() {
+    let root =
+        std::env::temp_dir().join(format!("spakky-analyzer-services-{}", std::process::id()));
+    for (directory, project) in [
+        ("apps/billing/src/billing", Some("apps/billing")),
+        ("apps/billing/tests", None),
+        ("apps/audit/src/audit", Some("apps/audit")),
+        ("scripts/tools", None),
+    ] {
+        std::fs::create_dir_all(root.join(directory)).expect("create a project directory");
+        std::fs::write(root.join(directory).join("ledger.py"), SERVICE_POD)
+            .expect("write a project file");
+        if let Some(project) = project {
+            std::fs::write(root.join(project).join("pyproject.toml"), "[project]\n")
+                .expect("write a pyproject.toml");
+        }
+    }
+    // The workspace's own pyproject.toml names no service.
+    std::fs::write(root.join("pyproject.toml"), "[project]\n").expect("write a pyproject.toml");
+    std::fs::write(root.join("ledger.py"), SERVICE_POD).expect("write a project file");
+    let modules = spakky_analyzer::source::load(&root, None).expect("load the project");
+    let graph = PodGraph::analyze(&spakky_analyzer::symbols::SymbolTable::new(&modules));
+    std::fs::remove_dir_all(&root).expect("remove the project");
+
+    let services: Vec<(&str, &str)> = graph
+        .pods
+        .iter()
+        .map(|pod| (pod.place.path.as_str(), pod.service.as_str()))
+        .collect();
+
+    assert_eq!(
+        services,
+        [
+            ("apps/audit/src/audit/ledger.py", "apps/audit"),
+            ("apps/billing/src/billing/ledger.py", "apps/billing"),
+            ("apps/billing/tests/ledger.py", "apps/billing"),
+            ("ledger.py", "(shared)"),
+            ("scripts/tools/ledger.py", "scripts"),
+        ]
+    );
+    let tree = graph.tree();
+    let tests: Vec<bool> = tree
+        .as_array()
+        .expect("a list of pods")
+        .iter()
+        .map(|pod| pod["test"].as_bool().expect("a test flag"))
+        .collect();
+    assert_eq!(tests, [false, false, true, false, false]);
+}
+
+const INHERITED_BASE: &str = "\
+from spakky.core.pod.annotations.pod import Pod
+
+
+@Pod()
+class Clock:
+    pass
+
+
+class Report:
+    def __init__(self, clock: Clock) -> None:
+        self.clock = clock
+";
+
+const INHERITED_PODS: &str = "\
+from spakky.core.pod.annotations.pod import Pod
+
+from base import Report
+
+
+@Pod()
+class DailyReport(Report):
+    pass
+
+
+@Pod()
+class WeeklyReport(Report):
+    pass
+";
+
+#[test]
+fn hints_on_inherited_constructor_expect_one_hint_in_the_base_file() {
+    let root =
+        std::env::temp_dir().join(format!("spakky-analyzer-inherited-{}", std::process::id()));
+    std::fs::create_dir_all(&root).expect("create the project directory");
+    std::fs::write(root.join("base.py"), INHERITED_BASE).expect("write the base file");
+    std::fs::write(root.join("reports.py"), INHERITED_PODS).expect("write the pods file");
+    let modules = spakky_analyzer::source::load(&root, None).expect("load the project");
+    let graph = PodGraph::analyze(&spakky_analyzer::symbols::SymbolTable::new(&modules));
+    std::fs::remove_dir_all(&root).expect("remove the project");
+
+    let in_base = graph.hints("base.py");
+
+    assert_eq!(in_base.len(), 1);
+    assert_eq!(in_base[0].label, "← Clock");
+    assert_eq!(in_base[0].place.line, 10);
+    assert!(graph.hints("reports.py").is_empty());
 }

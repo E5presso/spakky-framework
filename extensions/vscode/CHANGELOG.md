@@ -2,6 +2,18 @@
 
 Spakky VS Code 확장과 `spakky-analyzer`의 변경 내역입니다. 두 도구는 같은 버전으로 함께 릴리스하고, 프레임워크 패키지의 버전과는 따로 올립니다.
 
+## 0.2.0
+
+- 생성자 인자 뒤에 주입될 Pod를 인레이 힌트로 적습니다(`clock: IClock ← SystemClock`). `editor.codeLens`를 꺼 둔 에디터에서도 보입니다. 이름을 `Ctrl`/`Cmd`-클릭하면 그 Pod로 갑니다. 설정 `spakky.injections.display`(`inlayHint`, `codeLens`, `both`, `off`)로 적는 곳을 바꿉니다. 기본값이 `inlayHint`라서 인자 윗줄의 CodeLens는 기본으로 나오지 않습니다.
+- `editor.codeLens`가 꺼져 있으면 한 번 알리고, Python 파일에서만 켜는 버튼을 줍니다.
+- **Pods** 뷰를 서비스, 종류(Use Cases, Repositories 등), 이름순으로 정리합니다. 서비스는 가장 가까운 `pyproject.toml`이 있는 폴더입니다(`apps/billing`). 전에는 워크스페이스 바로 아래 폴더라서 `apps` 하나에 모든 Pod가 한 줄로 나왔습니다.
+- **Pods** 뷰가 테스트와 예제의 Pod를 숨깁니다. 뷰 제목의 플라스크 버튼으로 켭니다. 주입 문제가 있는 서비스, 종류, Pod에는 문제 수가 붙습니다.
+- 명령 `Spakky: Find Pod...`가 Pod를 이름, 종류, 서비스로 찾습니다.
+- 상태 표시줄에 Pod 수와 Spakky 오류·경고 수를 보여줍니다. 누르면 Pods 뷰가 열립니다.
+- 명령 `Spakky: Get Started`가 다섯 단계의 시작하기 화면을 엽니다.
+- VS Code의 표시 언어가 한국어면 CodeLens, 인레이 힌트, hover, 진단, Pods 뷰, Event Flow 패널, 명령 이름, 설정 설명이 한국어로 나옵니다.
+- `spakky-analyzer pods`의 Pod마다 `test`가 붙고, `service`가 가장 가까운 `pyproject.toml` 폴더의 경로로 바뀝니다. `spakky-analyzer events`의 `service`도 같습니다.
+
 ## 0.1.2
 
 - 테스트와 예제 폴더(`tests/`, `test/`, `examples/`, `test_*.py`, `*_test.py`, `conftest.py`)의 Pod를 애플리케이션 코드의 주입 후보에서 뺍니다. 테스트용 가짜 Pod 때문에 "N pods provide ..." 오류가 나던 문제를 고칩니다.

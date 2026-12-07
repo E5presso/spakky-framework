@@ -76,16 +76,27 @@ class ReminderHandler:
 
 | 보는 곳 | 보이는 것 |
 |---------|-----------|
-| `LendBookUseCase.__init__` 위의 CodeLens | `loans ← SqlLoanStore`. 누르면 `SqlLoanStore` 선언으로 갑니다. |
+| `loans: ILoanStore` 뒤의 인레이 힌트 | `← SqlLoanStore`. `Ctrl`/`Cmd`-클릭하면 `SqlLoanStore` 선언으로 갑니다. |
 | `loans` 인자 hover | 주입될 Pod, 그 Pod를 고른 이유, 선언 위치 링크 |
 | `SqlLoanStore` 위의 CodeLens | `pod: injected into 1 place` |
 | `await self._bus.send(BookLent())` 위의 CodeLens | `BookLent: received by 1 handler` |
 | `schedule` 위의 CodeLens | `BookLent: emitted at 1 place`, `if this fails: 0 handlers undo earlier steps`, `Show event flow` |
 | Problems 패널 | 고를 수 없는 주입, 제공하는 Pod가 없는 인자, Pod 순환, 이벤트 순환. 순환의 다른 구성원과 후보 Pod가 관련 정보로 붙습니다. |
-| 활동 표시줄 **Spakky** → **Pods** | 서비스별 Pod 목록. 펼치면 **Dependencies**와 **Injected into** |
+| 활동 표시줄 **Spakky** → **Pods** | 서비스, 그 아래 종류(Use Cases, Repositories 등), 그 아래 이름순 Pod. 펼치면 **Dependencies**와 **Injected into** |
+| 명령 `Spakky: Find Pod...` | Pod를 이름, 종류, 서비스로 찾아 선언을 엽니다. |
+| 상태 표시줄 왼쪽 | Pod 수와 Spakky 오류·경고 수(`3 pods ⚠ 1`). 누르면 Pods 뷰가 열립니다. |
+| 명령 `Spakky: Get Started` | 다섯 단계의 시작하기 화면 |
 | 명령 `Spakky: Show Event Flow Here` | 커서가 있는 핸들러의 앞 단계, 뒤 단계, 실패하면 실행되는 `@on_fault` 핸들러를 보여주는 **Event Flow** 패널 |
 
 **Go to Implementations**와 **Find All References**는 인자에서 Pod로, 발행 줄에서 받는 핸들러로, 그 반대로 이동합니다. 제공하는 Pod가 둘 이상이라 고를 수 없는 주입에는 후보 하나에 `@Primary()`를 붙이는 Quick Fix가 있습니다.
+
+에디터 표시에 관한 것은 다음과 같습니다.
+
+- 인레이 힌트는 VS Code 설정 `editor.inlayHints.enabled`가, CodeLens는 `editor.codeLens`가 켜져 있어야 보입니다. `editor.codeLens`가 꺼져 있으면 확장이 한 번 알립니다.
+- 설정 `spakky.injections.display`는 주입될 Pod를 적는 곳을 정합니다: `inlayHint`(기본, 인자 뒤), `codeLens`(인자 윗줄에 `loans ← SqlLoanStore`), `both`, `off`.
+- 서비스는 그 파일에서 위로 올라가며 처음 만나는 `pyproject.toml`이 있는 폴더입니다(예: `apps/lending`). 워크스페이스 루트의 `pyproject.toml`은 세지 않습니다. 그런 폴더가 없으면 워크스페이스 바로 아래 폴더이고, 루트에 있는 파일은 `(shared)`입니다.
+- Pods 뷰는 테스트와 예제의 Pod를 숨깁니다. 뷰 제목의 플라스크 버튼으로 켭니다.
+- VS Code의 표시 언어가 한국어면 CodeLens, 인레이 힌트, hover, 진단, Pods 뷰, Event Flow 패널, 명령 이름이 한국어로 나옵니다(`pod: 1곳에 주입`, `BookLent: 핸들러 1개가 받음`). 그 밖의 표시 언어에서는 영어입니다. 이 문서의 표는 영어 문구로 적었습니다.
 
 분석은 에디터가 연결될 때와 파일을 저장할 때 워크스페이스 전체를 다시 합니다. 파싱되지 않는 파일이 있으면 직전 결과를 유지합니다.
 
@@ -105,10 +116,11 @@ spakky-analyzer events .
 
 | 명령 | 출력(JSON)의 키 |
 |------|----------------|
-| `pods <root>` | `pods`(Pod마다 `stereotype`, `service`, `primary`, `dependencies`(인자와 주입 상태), `injectedInto`), `findings`(진단) |
+| `pods <root>` | `pods`(Pod마다 `stereotype`, `service`, `primary`, `test`(테스트나 예제의 Pod인지), `dependencies`(인자와 주입 상태), `injectedInto`), `findings`(진단) |
 | `events <root>` | `schema_version`, `events`, `nodes`(핸들러와 유스케이스가 발행하는 이벤트), `issues`, `cycles`, `rollbacks` |
 
 - `--timings`를 붙이면 단계별 시간을 stderr에 씁니다.
+- 두 명령의 진단 문구는 영어입니다.
 - 두 명령은 순환이나 진단이 있어도 종료 코드 0으로 끝납니다. CI에서 막으려면 JSON의 `findings`나 `cycles`를 검사합니다.
 - 테스트와 예제의 Pod(`tests/`, `test/`, `examples/` 폴더, `test_*.py`, `*_test.py`, `conftest.py`)는 애플리케이션 코드의 주입 후보로 세지 않습니다. 그 파일들 안에서는 모호한 주입, 없는 Pod, Pod 순환 진단도 내지 않습니다. 테스트는 필요한 Pod만 골라 자기 컨테이너에 넣기 때문입니다.
 - 숨김 디렉터리와 `venv`, `node_modules`, `__pycache__`, `build`, `dist`는 읽지 않습니다.
