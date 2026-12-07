@@ -244,4 +244,6 @@ spakky-eventflow analyze src/ --strict              # 읽을 수 없는 발행�
 
 - **되돌리는 순서**: `@on_event` 핸들러마다, 그 핸들러가 실패하면 무엇이 어떤 순서로 되돌려지는지 계산합니다. 핸들러가 받은 이벤트 `E`의 `Fault[E]`가 먼저이고, `E`를 낸 핸들러가 받은 이벤트의 `Fault`가 그다음이며, 흐름을 시작한 이벤트까지 올라갑니다. 텍스트 출력의 `== if a handler fails ==`, JSON의 `rollbacks`, HTML 그래프의 빨간 실선 화살표에 나옵니다. `@on_fault` 핸들러가 없는 이벤트는 `not undone`으로 표시합니다.
 
+- **흐름 나누기**: HTML 그래프는 선으로 이어진 노드끼리 한 흐름으로 묶고, 흐름마다 띠 하나에 그립니다. 띠의 제목은 그 흐름을 시작하는 `@UseCase`의 이름입니다(예: `flow 2 of 4: DeleteDocumentUseCase.run`).
+
 점검 결과로 "받는 핸들러가 없는 이벤트", "`@on_fault`가 없는 이벤트"도 함께 보고합니다. `@on_fault`는 아직 구현되지 않았고, 분석기는 그 이름의 데코레이터를 읽기만 합니다.

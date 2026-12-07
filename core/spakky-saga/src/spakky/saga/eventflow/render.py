@@ -114,7 +114,8 @@ def render_html(model: EventFlowModel) -> str:
     services = sorted({node.service for node in model.nodes})
     replacements = {
         "__EVENT_FLOW_COUNT__": (
-            f"{len(services)} services, {len(model.events)} events, "
+            f"{len(graph.bands)} flows, {len(services)} services, "
+            f"{len(model.events)} events, "
             f"{len(model.nodes)} handlers and use cases"
         ),
         "__EVENT_FLOW_LEGEND__": "".join(

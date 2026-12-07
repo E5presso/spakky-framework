@@ -159,3 +159,31 @@ def test_render_html_expect_undo_arrows_and_unhandled_event_marked(
     )
     assert 'class="node event integration notundone" data-id="event:RoomHeld"' in html
     assert "<dt>if this fails</dt>" in html
+
+
+def test_render_html_with_two_separate_flows_expect_one_band_each(
+    tmp_path: Path,
+) -> None:
+    """서로 이어지지 않은 흐름은 그래프에서 각자의 띠에 그려진다."""
+    (tmp_path / "ping.py").write_text(
+        """
+from spakky.domain.models.event import AbstractIntegrationEvent
+from spakky.event.stereotype.event_handler import EventHandler, on_event
+
+
+class Pinged(AbstractIntegrationEvent): ...
+
+
+@EventHandler()
+class PingHandler:
+    @on_event(Pinged)
+    async def record(self, event: Pinged) -> None: ...
+""",
+        encoding="utf-8",
+    )
+
+    html = render_html(analyze(_trip(tmp_path)))
+
+    assert "2 flows, " in html
+    assert ">flow 1 of 2: Pinged</text>" in html
+    assert ">flow 2 of 2: " in html

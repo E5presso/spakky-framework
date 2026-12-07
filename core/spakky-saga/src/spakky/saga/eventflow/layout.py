@@ -15,6 +15,9 @@ _EVENT_RADIUS = 20
 _METHOD_RADIUS = 6
 _UNDO_BEND = 40
 _UNDO_DROP = 34
+_BAND_TITLE = 30
+_BAND_BASELINE = 14
+_BAND_GAP = 36
 
 
 @dataclass(slots=True)
@@ -46,11 +49,20 @@ class Edge:
 
 
 @dataclass(slots=True)
+class Band:
+    """The strip of the drawing that holds one flow."""
+
+    title: str
+    y: int
+
+
+@dataclass(slots=True)
 class Graph:
     """Boxes and edges with their positions."""
 
     boxes: list[Box] = field(default_factory=list[Box])
     edges: list[Edge] = field(default_factory=list[Edge])
+    bands: list[Band] = field(default_factory=list[Band])
     width: int = 0
     height: int = 0
 
@@ -85,6 +97,11 @@ class Graph:
                     f'<text class="faultlabel" {link} text-anchor="middle" '
                     f'x="{(x1 + x2) // 2}" y="{(y1 + y2) // 2 - 5}">Fault</text>'
                 )
+        for number, band in enumerate(self.bands, start=1):
+            parts.append(
+                f'<text class="band" x="{_PADDING}" y="{band.y + _BAND_BASELINE}">'
+                f"flow {number} of {len(self.bands)}: {escape(band.title)}</text>"
+            )
         for box in self.boxes:
             parts.append(self._box(box, services))
         parts.append("</svg>")
@@ -195,21 +212,66 @@ def layout(model: EventFlowModel) -> Graph:
                     for end in undoers[earlier]
                 ]
 
-    columns: dict[int, list[Box]] = {}
+    # Boxes joined by any line belong to one flow; each flow gets its own band.
+    flow_of = {box.identifier: index for index, box in enumerate(graph.boxes)}
+    for _ in graph.boxes:
+        merged = False
+        for edge in graph.edges:
+            low = min(flow_of[edge.start.identifier], flow_of[edge.end.identifier])
+            for end in (edge.start, edge.end):
+                if flow_of[end.identifier] != low:
+                    flow_of[end.identifier] = low
+                    merged = True
+        if not merged:
+            break
+    flows: dict[int, list[Box]] = {}
     for box in graph.boxes:
-        columns.setdefault(box.layer, []).append(box)
-    for layer, boxes in columns.items():
-        boxes.sort(
-            key=lambda b: (
-                b.node is not None and b.node.kind is FlowNodeKind.ON_FAULT,
-                b.label,
+        flows.setdefault(flow_of[box.identifier], []).append(box)
+
+    top = _PADDING
+    deepest = 0
+    for members in sorted(flows.values(), key=_flow_title):
+        graph.bands.append(Band(_flow_title(members), top))
+        top += _BAND_TITLE
+        columns: dict[int, list[Box]] = {}
+        for box in members:
+            columns.setdefault(box.layer, []).append(box)
+        rows: dict[str, int] = {}
+        for layer in sorted(columns):
+            boxes = columns[layer]
+            boxes.sort(
+                key=lambda b: (
+                    b.node is not None and b.node.kind is FlowNodeKind.ON_FAULT,
+                    min(
+                        (
+                            rows[e.start.identifier]
+                            for e in graph.edges
+                            if e.end is b and e.start.identifier in rows
+                        ),
+                        default=0,
+                    ),
+                    b.label,
+                )
             )
-        )
-        for row, box in enumerate(boxes):
-            box.x = _PADDING + layer * _COLUMN
-            box.y = _PADDING + row * _ROW
-    graph.width = _PADDING * 2 + len(columns) * _COLUMN
-    graph.height = (
-        _PADDING * 2 + max((len(b) for b in columns.values()), default=0) * _ROW
-    )
+            for row, box in enumerate(boxes):
+                rows[box.identifier] = row
+                box.x = _PADDING + layer * _COLUMN
+                box.y = top + row * _ROW
+        top += max(len(boxes) for boxes in columns.values()) * _ROW + _BAND_GAP
+        deepest = max(deepest, max(columns))
+    graph.width = _PADDING * 2 + (deepest + 1) * _COLUMN
+    graph.height = top + _PADDING
     return graph
+
+
+def _flow_title(members: list[Box]) -> str:
+    """Name a flow after the use cases that start it, or its first events."""
+    entries = sorted(
+        box.label
+        for box in members
+        if box.node is not None and box.node.kind is FlowNodeKind.ENTRY
+    )
+    first = min(box.layer for box in members)
+    return ", ".join(
+        entries or sorted(box.label for box in members if box.layer == first)
+    )
