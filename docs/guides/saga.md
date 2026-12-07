@@ -280,7 +280,7 @@ class DocumentHandler:
         )
 ```
 
-같은 Fault가 두 번 전달될 수 있으므로 `@idempotent`를 붙입니다. `@idempotent`는 `@transactional`과 함께 쓰고, 처리 기록 저장소(`spakky-sqlalchemy[event]`의 `spakky_event_inbox` 테이블)가 필요합니다. 자세한 규칙은 [이벤트 시스템](events.md#멱등-소비)의 멱등 소비 절에 있습니다.
+같은 Fault가 두 번 전달될 수 있으므로 `@idempotent`를 붙입니다. `@idempotent`는 `@transactional`과 함께 쓰고, 처리 기록 저장소(`spakky-sqlalchemy[event]`의 `spakky_event_inbox` 테이블)가 필요합니다. 자세한 규칙은 [이벤트 시스템](events.md#idempotent-consumption)의 멱등 소비 절에 있습니다.
 
 ### Fault에서 읽을 수 있는 값
 
