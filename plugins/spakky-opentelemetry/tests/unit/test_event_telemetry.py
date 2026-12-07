@@ -74,7 +74,34 @@ def test_publish_record_expect_root_producer_span_with_record_identifiers(
         "messaging.operation.type": "send",
         "messaging.operation.name": "publish",
         "spakky.event.name": "DocumentRegistered",
+        "spakky.event.outbox": False,
     }
+
+
+def test_outbox_publish_record_expect_outbox_attribute_true(
+    pipeline: tuple[TracerProvider, InMemorySpanExporter],
+) -> None:
+    """outbox에 저장한 발행 기록은 `spakky.event.outbox`가 참인 PRODUCER 스팬이 된다."""
+    provider, exporter = pipeline
+    telemetry = OpenTelemetryEventTelemetry(provider.get_tracer("test-event"))
+
+    telemetry.record(
+        EventSpanRecord(
+            kind=EventSpanKind.PUBLISH,
+            event_name="DocumentRegistered",
+            trace_id=TRACE_ID,
+            span_id=PUBLISH_SPAN_ID,
+            parent_span_id=None,
+            trace_flags=1,
+            started_at_ns=1_000,
+            ended_at_ns=2_000,
+            outbox=True,
+        )
+    )
+
+    [span] = exporter.get_finished_spans()
+    assert span.kind is SpanKind.PRODUCER
+    assert (span.attributes or {})["spakky.event.outbox"] is True
 
 
 def test_failed_process_record_expect_consumer_child_span_with_error(

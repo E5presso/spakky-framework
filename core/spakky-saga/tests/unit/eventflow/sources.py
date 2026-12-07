@@ -2,8 +2,13 @@
 
 from pathlib import Path
 
-CONTRACTS = """
-from spakky.domain.models.event import AbstractIntegrationEvent
+FILES = {
+    "contracts/__init__.py": """
+from .events import OrderPaid, OrderShipped
+from .events import ReceiptSent as Receipt
+""",
+    "contracts/events.py": """
+from spakky.domain.models.event import AbstractEvent, AbstractIntegrationEvent
 
 
 class OrderPaid(AbstractIntegrationEvent): ...
@@ -13,24 +18,29 @@ class OrderShipped(AbstractIntegrationEvent): ...
 
 
 class ReceiptSent(AbstractIntegrationEvent): ...
-"""
 
-ORDER = """
-from abc import ABC, abstractmethod
+
+class Heartbeat(AbstractEvent): ...
+""",
+    "order/__init__.py": "",
+    "order/domain.py": """
 from typing import Self
 
+from spakky.data.persistency.repository import IAsyncGenericRepository
 from spakky.domain.models.event import AbstractDomainEvent
-from spakky.event.event_publisher import IAsyncEventBus
 
-from shop.contracts import OrderPaid
+import shop.contracts as contracts
 
 
 class OrderPlaced(AbstractDomainEvent): ...
 
 
+class OrderCancelled(OrderPlaced): ...
+
+
 class BaseOrder:
     def cancel(self) -> None:
-        self.status = "cancelled"
+        self.add_event(OrderCancelled())
 
 
 class Order(BaseOrder):
@@ -41,37 +51,64 @@ class Order(BaseOrder):
         return order
 
     def pay(self) -> None:
-        self.add_event(self.paid())
+        self.add_event(self.paid)
 
-    def paid(self) -> "OrderPaid | None":
-        return OrderPaid()
+    @property
+    def paid(self) -> "contracts.OrderPaid | None":
+        return contracts.OrderPaid()
+
+    def cancel(self) -> None:
+        super().cancel()
 
 
-class IOrderRepository(ABC):
-    @abstractmethod
-    async def get(self, order_id: int) -> Order: ...
+class IOrderRepository(IAsyncGenericRepository[Order, int]): ...
+
+
+class Box[ItemT]:
+    def __init__(self, item: ItemT) -> None:
+        self.item = item
+
+    def open(self) -> ItemT:
+        return self.item
+""",
+    "order/service.py": """
+from spakky.core.stereotype.usecase import use_case
+from spakky.event.stereotype.event_handler import EventHandler, on_event as subscribe
+
+from .domain import Box, IOrderRepository, Order, OrderCancelled, OrderPlaced
+from ..saga import on_fault
+
+
+def place_order() -> Order:
+    return Order.place()
 
 
 @use_case
 class PlaceOrderUseCase:
-    def __init__(self, orders: IOrderRepository) -> None:
-        self._orders = orders
-
     async def run(self, command: object) -> None:
-        Order.place()
+        place_order()
 
 
 @use_case
 class PayOrderUseCase:
-    def __init__(self, *, orders: IOrderRepository, bus: IAsyncEventBus) -> None:
+    def __init__(self, *, orders: IOrderRepository) -> None:
         self._orders = orders
-        self._bus = bus
         self._retries = 3
 
     async def run(self, order_id: int) -> None:
         order = await self._orders.get(order_id)
         order.pay()
-        order.cancel()
+
+
+@use_case
+class CancelOrdersUseCase:
+    def __init__(self, orders: IOrderRepository) -> None:
+        self._orders = orders
+
+    async def run(self, box: Box[Order]) -> None:
+        for order in await self._orders.range([1, 2]):
+            order.cancel()
+        box.open().cancel()
 
 
 @use_case
@@ -82,32 +119,42 @@ class IdleUseCase:
 
 @EventHandler()
 class OrderHandler:
-    def __init__(self, pay: PayOrderUseCase) -> None:
+    def __init__(self, pay: PayOrderUseCase, cancel: CancelOrdersUseCase) -> None:
         self._pay = pay
+        self._cancel = cancel
 
-    @on_event(OrderPlaced)
+    @subscribe(OrderPlaced)
     async def pay(self, event: OrderPlaced) -> None:
         await self._pay.run(1)
-        self.pay_again(event)
+        self.again(event)
 
-    def pay_again(self, event: OrderPlaced) -> None:
-        self.pay_again(event)
+    def again(self, event: OrderPlaced) -> None:
+        self.again(event)
 
     @on_fault(OrderPlaced)
     async def cancel(self, fault: object) -> None:
+        await self._cancel.run(Box(Order()))
+
+    @on_event
+    def ignored(self) -> None:
         return None
 
-    @staticmethod
-    def helper() -> None:
+    @subscribe(make_event())
+    def unreadable(self) -> None:
         return None
-"""
-
-SHIPPING = """
+""",
+    "saga.py": """
+def on_fault(event_type):
+    return lambda method: method
+""",
+    "shipping/service.py": """
 from abc import ABC, abstractmethod
 
-from spakky.event.event_publisher import IAsyncEventBus
+from spakky.event.event_publisher import IAsyncEventBus, IAsyncEventPublisher
+from spakky.event.stereotype.event_handler import event_handler, on_event
 
-from shop.contracts import OrderPaid, OrderShipped, ReceiptSent
+from shop.contracts import OrderPaid, OrderShipped, Receipt
+from shop.contracts.events import Heartbeat
 
 
 class ICarrier(ABC):
@@ -122,16 +169,21 @@ class LocalCarrier(ICarrier):
 
 
 class Mailer:
+    bus: IAsyncEventBus
+
     def send(self, body: str) -> None:
         return None
 
 
 @event_handler
 class ShippingHandler:
-    def __init__(self, carrier: ICarrier, bus: IAsyncEventBus, mailer: Mailer) -> None:
+    def __init__(
+        self, carrier: ICarrier, publisher: IAsyncEventPublisher, mailer: Mailer
+    ) -> None:
         self._carrier = carrier
-        self._bus = bus
+        self._publisher = publisher
         self._mailer = mailer
+        self._bus: IAsyncEventBus = mailer.bus
 
     @on_event(OrderPaid)
     async def ship(self, event: OrderPaid) -> None:
@@ -141,22 +193,19 @@ class ShippingHandler:
 
     @on_event(OrderShipped)
     async def receipt(self, event: OrderShipped) -> None:
-        event_type = ReceiptSent if event else OrderShipped
-        await self._bus.send(event_type())
+        event_type: type[Receipt] | type[Heartbeat] = Receipt if event else Heartbeat
+        await self._mailer.bus.send(event_type())
+        await self._publisher.publish(load_event())
         await self._bus.send()
-
-    @on_event
-    def ignored(self) -> None:
-        return None
-"""
+""",
+}
 
 
 def write_shop(root: Path) -> Path:
-    """Write a three-file project under `root/shop` and return that directory."""
+    """Write the sample project under `root/shop` and return that directory."""
     shop = root / "shop"
-    (shop / "order").mkdir(parents=True)
-    (shop / "shipping").mkdir()
-    (shop / "contracts.py").write_text(CONTRACTS, encoding="utf-8")
-    (shop / "order" / "service.py").write_text(ORDER, encoding="utf-8")
-    (shop / "shipping" / "service.py").write_text(SHIPPING, encoding="utf-8")
+    for name, content in FILES.items():
+        target = shop / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
     return shop

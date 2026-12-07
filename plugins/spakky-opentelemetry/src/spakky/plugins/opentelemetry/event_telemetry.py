@@ -134,6 +134,8 @@ class OpenTelemetryEventTelemetry(IEventTelemetry):
             "messaging.operation.name": span.kind.value,
             "spakky.event.name": span.event_name,
         }
+        if publishing:
+            attributes["spakky.event.outbox"] = span.outbox
         if span.subscriber is not None:
             attributes["messaging.consumer.group.name"] = span.subscriber
             attributes["spakky.event.subscriber"] = span.subscriber

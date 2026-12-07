@@ -24,26 +24,19 @@ def test_render_text_expect_tree_fault_and_issue_sections(tmp_path: Path) -> Non
 
     assert "order  PlaceOrderUseCase.run -> OrderPlaced" in text
     assert "Fault[OrderPlaced] -> order  OrderHandler.cancel" in text
-    assert "publish call with an unreadable event type: shipping/service.py:41" in text
+    assert "publish call with an unreadable event type: shipping/service.py:49" in text
 
 
 def test_render_text_roots_expect_nested_receivers(tmp_path: Path) -> None:
     """시작 이벤트 아래에 받는 핸들러와 그다음 이벤트의 핸들러가 들여쓰기로 이어지는지 검증한다."""
-    shop = write_shop(tmp_path)
-    (shop / "order" / "service.py").write_text(
-        (shop / "order" / "service.py")
-        .read_text()
-        .replace("Order.place()", "return None"),
-        encoding="utf-8",
-    )
+    lines = render_text(analyze(write_shop(tmp_path))).splitlines()
 
-    lines = render_text(analyze(shop)).splitlines()
-
-    assert lines[1:5] == [
+    assert lines[1:6] == [
+        "order  PlaceOrderUseCase.run -> OrderPlaced",
         "OrderPlaced",
         "  └─ order  OrderHandler.pay -> OrderPaid",
         "    └─ shipping  ShippingHandler.ship -> OrderShipped",
-        "      └─ shipping  ShippingHandler.receipt",
+        "      └─ shipping  ShippingHandler.receipt -> Heartbeat, ReceiptSent",
     ]
 
 

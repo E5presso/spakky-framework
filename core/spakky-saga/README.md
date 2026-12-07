@@ -225,10 +225,21 @@ spakky-eventflow analyze src/ -f html -o flow.html  # 브라우저에서 여는 
 spakky-eventflow analyze src/ --strict              # 읽을 수 없는 발행이 있으면 exit 1
 ```
 
+분석은 Encore의 애플리케이션 모델처럼 단계로 나뉩니다. 각 단계는 `spakky.saga.eventflow`의 모듈 하나입니다.
+
+| 단계 | 모듈 | 하는 일 |
+|------|------|---------|
+| 1 | `source` | 디렉터리의 `*.py`를 `ast`로 파싱합니다. import하지 않습니다. |
+| 2 | `symbols` | 클래스, 함수, import를 모으고 이름을 풉니다. 상대 import, `import a.b as c`, `__init__`의 재수출, 별칭을 따라갑니다. |
+| 3 | `inference` | 식의 타입을 타입 표기와 대입에서 읽습니다. 제네릭 인자, `A \| B`, 조건식, `type[X]`, `for` 반복, 프로퍼티, `__init__`의 `self.x = ...`를 다룹니다. |
+| 4 | `callgraph` | 시작 메서드에서 호출을 따라갑니다. 인터페이스 타입은 분석 대상 안의 구현 클래스로, `super()`는 부모 클래스로 잇습니다. |
+| 5 | `analyzer`, `rules` | Spakky의 규칙(어떤 데코레이터가 핸들러인지, 어떤 호출이 발행인지)을 적용해 모델을 만듭니다. |
+
 - **시작점**: `@EventHandler` 클래스의 `@on_event`, `@on_fault` 메서드와, 핸들러가 내지 않는 이벤트를 내는 `@UseCase`의 `run`.
-- **따라가는 방법**: 생성자에 주입된 의존성의 타입, 지역 변수, 클래스 메서드, 반환 타입 표기. 인터페이스는 분석 대상 안의 구현 클래스로 잇습니다.
-- **발행으로 세는 호출**: 애그리거트의 `add_event(...)`, `IEventBus`·`IAsyncEventBus`의 `send(...)`, `IEventPublisher`·`IAsyncEventPublisher`의 `publish(...)`. 인자가 코드에 직접 적힌 이벤트 클래스여야 합니다.
-- **읽을 수 없는 발행**: 이벤트 타입을 실행 중에 고르는 호출은 추측하지 않고 `파일:줄`로 보고합니다.
+- **발행으로 세는 호출**: `add_event(...)`, `send(...)`, `publish(...)`의 인자 타입이 이벤트 클래스인 호출. `event_type = A if flag else B`처럼 후보가 여럿이면 모두 기록합니다.
+- **읽을 수 없는 발행**: 인자의 타입을 코드에서 읽을 수 없는데 받는 쪽이 `IEventBus`·`IAsyncEventBus`·`IEventPublisher`·`IAsyncEventPublisher`이거나 호출이 `add_event`이면, 추측하지 않고 `파일:줄`로 보고합니다.
+- **프레임워크 제네릭 포트**: `IAsyncGenericRepository[Order, UUID].get()`이 `Order`를 돌려준다는 것은 `rules`에 적어 둔 표에서 읽습니다. 프레임워크 소스는 분석 대상 밖에 있기 때문입니다.
+- **이벤트 종류**: 이벤트마다 도메인(프로세스 안)인지 통합(이벤트 버스로 나감)인지 기록합니다. 통합 이벤트가 브로커로 바로 가는지 outbox를 거치는지는 설치된 패키지가 정하므로 코드에서는 구분하지 않고, 런타임 스팬의 `spakky.event.outbox` 속성으로 구분합니다.
 - **서비스 이름**: 분석 디렉터리 바로 아래의 디렉터리 이름입니다. 저장소 하나가 서비스 하나면 `--service 이름`을 줍니다.
 
 점검 결과로 "받는 핸들러가 없는 이벤트", "`@on_fault`가 없는 이벤트"도 함께 보고합니다. `@on_fault`는 아직 구현되지 않았고, 분석기는 그 이름의 데코레이터를 읽기만 합니다.

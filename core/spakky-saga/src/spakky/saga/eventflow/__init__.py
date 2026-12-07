@@ -2,7 +2,10 @@
 
 from spakky.saga.eventflow.analyzer import analyze
 from spakky.saga.eventflow.model import (
+    Emission,
     EventFlowModel,
+    EventInfo,
+    EventKind,
     FlowIssue,
     FlowIssueKind,
     FlowNode,
@@ -16,7 +19,10 @@ from spakky.saga.eventflow.render import (
 )
 
 __all__ = [
+    "Emission",
     "EventFlowModel",
+    "EventInfo",
+    "EventKind",
     "FlowIssue",
     "FlowIssueKind",
     "FlowNode",

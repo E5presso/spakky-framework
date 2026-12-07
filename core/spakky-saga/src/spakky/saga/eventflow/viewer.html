@@ -39,6 +39,9 @@
   svg .service { fill: var(--muted); font-size: 11px; }
   .node rect { stroke: var(--line); stroke-width: 1; cursor: pointer; }
   .node.event rect { fill: var(--event-bg); stroke: var(--edge); }
+  .node.event.integration rect { stroke: var(--accent); stroke-width: 1.6; }
+  .node.event.domain rect { stroke-dasharray: 4 3; }
+  aside dd { white-space: pre-line; }
   .node.selected rect { stroke: var(--accent); stroke-width: 2; }
   .edge { fill: none; stroke: var(--edge); stroke-width: 1.4; }
   .edge.fault { stroke: var(--fault); stroke-dasharray: 5 4; }
@@ -79,7 +82,8 @@ const graph = [];           // every drawn node
 const edges = [];           // {from, to, fault}
 function eventNode(name) {
   if (!events.has(name)) {
-    const node = {id: "e:" + name, type: "event", label: name, layer: 0};
+    const info = (model.events || []).find(e => e.name === name) || {name, kind: "unknown", service: null, source: null};
+    const node = {id: "e:" + name, type: "event", label: name, info, layer: 0};
     events.set(name, node); graph.push(node);
   }
   return events.get(name);
@@ -136,7 +140,9 @@ for (const node of graph) {
     el("text", {class: "service", x: 10, y: 15}, g, node.data.service);
     el("text", {x: 10, y: 31}, g, node.label);
   } else {
-    el("text", {x: W / 2, y: H / 2 + 4, "text-anchor": "middle"}, g, node.label);
+    g.classList.add(node.info.kind);
+    el("text", {class: "service", x: W / 2, y: 15, "text-anchor": "middle"}, g, node.info.kind + " event");
+    el("text", {x: W / 2, y: 31, "text-anchor": "middle"}, g, node.label);
   }
   node.el = g;
   g.addEventListener("click", () => select(node));
@@ -159,12 +165,12 @@ function select(node) {
   detail.replaceChildren();
   const dl = document.createElement("dl");
   const rows = node.type === "event"
-    ? [["event", node.label],
+    ? [["event", node.label], ["kind", node.info.kind], ["declared in", node.info.service ? node.info.service + "  " + node.info.source : "outside the analyzed code"],
        ["emitted by", edges.filter(e => e.to === node).map(e => e.from.data.service + " " + e.from.label).join(", ") || "not in analyzed code"],
        ["received by", edges.filter(e => e.from === node && !e.fault).map(e => e.to.data.service + " " + e.to.label).join(", ") || "none"],
        ["on fault", edges.filter(e => e.from === node && e.fault).map(e => e.to.data.service + " " + e.to.label).join(", ") || "none"]]
     : [["service", node.data.service], ["method", node.data.name], ["kind", node.data.kind],
-       ["receives", node.data.event || "none (use case)"], ["emits", node.data.emits.join(", ") || "none"], ["source", node.data.source]];
+       ["receives", node.data.event || "none (use case)"], ["emits", node.data.emissions.map(e => e.event + " via " + e.via + " at " + e.source).join("\n") || "none"], ["source", node.data.source]];
   for (const [k, v] of rows) {
     const dt = document.createElement("dt"), dd = document.createElement("dd");
     dt.textContent = k;

@@ -54,6 +54,9 @@ class EventSpanRecord:
     result: EventDeliveryResult | None = None
     """None for a publish, and for a handler whose delivery never settled."""
 
+    outbox: bool = False
+    """True for a publish that stored the event in an outbox instead of sending it."""
+
 
 class IEventTelemetry(ABC):
     """Optional outbound port receiving finished event operations."""
@@ -83,6 +86,7 @@ class EventSpanScope:
     ended_at_ns: int = 0
     error_type: str | None = None
     error_message: str | None = None
+    outbox: bool = False
 
     @classmethod
     def open(
@@ -93,6 +97,7 @@ class EventSpanScope:
         subscriber: SubscriberName | None = None,
         handler: HandlerName | None = None,
         attempt: int | None = None,
+        outbox: bool = False,
     ) -> "EventSpanScope":
         """Start an operation as a child of the ambient trace, or as a new root."""
         previous = TraceContext.get()
@@ -107,6 +112,7 @@ class EventSpanScope:
             context=context,
             previous=previous,
             started_at_ns=time_ns(),
+            outbox=outbox,
         )
 
     def fail(self, error: Exception) -> None:
@@ -139,6 +145,7 @@ class EventSpanScope:
             error_type=self.error_type,
             error_message=self.error_message,
             result=result,
+            outbox=self.outbox,
         )
 
 
@@ -154,6 +161,9 @@ class EventSpans:
     event_name: str
     subscriber: SubscriberName | None = None
     attempt: int | None = None
+    outbox: bool = False
+    """Whether the publishes of this group store the event in an outbox."""
+
     closed: list[EventSpanScope] = field(default_factory=list[EventSpanScope])
     current: EventSpanScope | None = None
 
@@ -167,6 +177,7 @@ class EventSpans:
             subscriber=self.subscriber,
             handler=handler,
             attempt=self.attempt,
+            outbox=self.outbox,
         )
 
     def fail(self, error: Exception) -> None:

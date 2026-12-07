@@ -1,8 +1,20 @@
 """Result of the static event-flow analysis."""
 
+from dataclasses import dataclass
 from enum import StrEnum
 
-from spakky.core.common.mutability import immutable
+SCHEMA_VERSION = 2
+
+
+class EventKind(StrEnum):
+    """How an event travels."""
+
+    DOMAIN = "domain"
+    """Stays in the process that raised it."""
+    INTEGRATION = "integration"
+    """Leaves through the event bus: a broker directly, or the outbox first."""
+    UNKNOWN = "unknown"
+    """Derives from `AbstractEvent` only, or is declared outside the analyzed code."""
 
 
 class FlowNodeKind(StrEnum):
@@ -27,7 +39,43 @@ class FlowIssueKind(StrEnum):
     """An event with a receiver but no `@on_fault` handler for its failure."""
 
 
-@immutable
+@dataclass(frozen=True, slots=True, kw_only=True)
+class EventInfo:
+    """An event class the flow mentions."""
+
+    name: str
+    kind: EventKind
+    service: str | None
+    """Service that declares the class; None when it is declared outside the analyzed code."""
+    source: str | None
+    """`path:line` of the class."""
+
+    def to_dict(self) -> dict[str, object]:
+        """Return the JSON form of this event."""
+        return {
+            "name": self.name,
+            "kind": self.kind.value,
+            "service": self.service,
+            "source": self.source,
+        }
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Emission:
+    """One call that puts an event on its way."""
+
+    event: str
+    via: str
+    """Method the event was handed to: `add_event`, `send`, or `publish`."""
+    source: str
+    """`path:line` of the call."""
+
+    def to_dict(self) -> dict[str, object]:
+        """Return the JSON form of this emission."""
+        return {"event": self.event, "via": self.via, "source": self.source}
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class FlowNode:
     """One starting method and the events its code can emit."""
 
@@ -37,9 +85,14 @@ class FlowNode:
     """`Class.method` of the handler or use case."""
     event: str | None
     """Event the method receives; None for an entry use case."""
-    emits: tuple[str, ...]
+    emissions: tuple[Emission, ...]
     source: str
     """`path:line` of the method, relative to the analyzed root."""
+
+    @property
+    def emits(self) -> tuple[str, ...]:
+        """Names of the emitted events, sorted, each once."""
+        return tuple(sorted({emission.event for emission in self.emissions}))
 
     def to_dict(self) -> dict[str, object]:
         """Return the JSON form of this node."""
@@ -49,11 +102,12 @@ class FlowNode:
             "name": self.name,
             "event": self.event,
             "emits": list(self.emits),
+            "emissions": [emission.to_dict() for emission in self.emissions],
             "source": self.source,
         }
 
 
-@immutable
+@dataclass(frozen=True, slots=True, kw_only=True)
 class FlowIssue:
     """One finding of the analysis."""
 
@@ -66,16 +120,19 @@ class FlowIssue:
         return {"kind": self.kind.value, "subject": self.subject}
 
 
-@immutable
+@dataclass(frozen=True, slots=True, kw_only=True)
 class EventFlowModel:
     """Event flow of the analyzed services."""
 
+    events: tuple[EventInfo, ...]
     nodes: tuple[FlowNode, ...]
     issues: tuple[FlowIssue, ...]
 
     def to_dict(self) -> dict[str, object]:
         """Return the JSON form of this model."""
         return {
+            "schema_version": SCHEMA_VERSION,
+            "events": [event.to_dict() for event in self.events],
             "nodes": [node.to_dict() for node in self.nodes],
             "issues": [issue.to_dict() for issue in self.issues],
         }
