@@ -211,3 +211,24 @@ uv run pytest
 ## 라이선스
 
 MIT License
+
+## 이벤트 흐름 정적 분석 (시제품)
+
+`spakky-eventflow`는 서비스 코드를 실행하지 않고 읽어서, 어느 핸들러가 어느 이벤트를 받고 어느 이벤트를 내는지 찾습니다.
+
+```bash
+pip install "spakky-saga[cli]"
+spakky-eventflow analyze src/                       # 텍스트 트리
+spakky-eventflow analyze src/ -f mermaid            # Mermaid flowchart
+spakky-eventflow analyze src/ -f json -o flow.json  # 다른 도구에 넘길 JSON
+spakky-eventflow analyze src/ -f html -o flow.html  # 브라우저에서 여는 그래프
+spakky-eventflow analyze src/ --strict              # 읽을 수 없는 발행이 있으면 exit 1
+```
+
+- **시작점**: `@EventHandler` 클래스의 `@on_event`, `@on_fault` 메서드와, 핸들러가 내지 않는 이벤트를 내는 `@UseCase`의 `run`.
+- **따라가는 방법**: 생성자에 주입된 의존성의 타입, 지역 변수, 클래스 메서드, 반환 타입 표기. 인터페이스는 분석 대상 안의 구현 클래스로 잇습니다.
+- **발행으로 세는 호출**: 애그리거트의 `add_event(...)`, `IEventBus`·`IAsyncEventBus`의 `send(...)`, `IEventPublisher`·`IAsyncEventPublisher`의 `publish(...)`. 인자가 코드에 직접 적힌 이벤트 클래스여야 합니다.
+- **읽을 수 없는 발행**: 이벤트 타입을 실행 중에 고르는 호출은 추측하지 않고 `파일:줄`로 보고합니다.
+- **서비스 이름**: 분석 디렉터리 바로 아래의 디렉터리 이름입니다. 저장소 하나가 서비스 하나면 `--service 이름`을 줍니다.
+
+점검 결과로 "받는 핸들러가 없는 이벤트", "`@on_fault`가 없는 이벤트"도 함께 보고합니다. `@on_fault`는 아직 구현되지 않았고, 분석기는 그 이름의 데코레이터를 읽기만 합니다.

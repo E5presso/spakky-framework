@@ -8,6 +8,12 @@ license = { text = "MIT" }
 authors = [{ name = "Spakky", email = "sejong418@icloud.com" }]
 dependencies = ["spakky>=13.3.0", "spakky-domain>=13.3.0", "spakky-auth>=13.3.0"]
 
+[project.optional-dependencies]
+cli = ["typer>=0.24.1"]
+
+[project.scripts]
+spakky-eventflow = "spakky.saga.eventflow.cli:main"
+
 [project.entry-points."spakky.plugins"]
 spakky-saga = "spakky.saga.main:initialize"
 

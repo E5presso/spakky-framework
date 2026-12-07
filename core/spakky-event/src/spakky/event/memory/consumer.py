@@ -15,6 +15,8 @@ from spakky.core.service.background import (
     AbstractBackgroundService,
 )
 from spakky.domain.models.event import AbstractEvent, AbstractIntegrationEvent
+from spakky.tracing.context import TraceContext
+from spakky.tracing.propagator import ITracePropagator
 
 from spakky.event.delivery import (
     AsyncEventSubscriptions,
@@ -47,6 +49,7 @@ from spakky.event.memory.broker import (
 from spakky.event.memory.config import InMemoryEventConfig
 from spakky.event.redrive import IAsyncEventRedriver, IEventRedriver, RedriveResult
 from spakky.event.subscription import HandlerName, SubscriberName
+from spakky.event.telemetry import IEventTelemetry
 
 
 class InMemorySettlement:
@@ -169,6 +172,35 @@ class InMemorySettlement:
                 )
 
 
+class InMemoryTracing:
+    """Makes the trace a message was published in the ambient trace of its delivery."""
+
+    @staticmethod
+    def enter(
+        propagator: ITracePropagator | None, message: InMemoryMessage
+    ) -> TraceContext | None:
+        """Activate the publisher's trace and return the one that was active.
+
+        Without a propagator, or without trace headers on the message, the
+        ambient trace is left as it is.
+        """
+        previous = TraceContext.get()
+        if propagator is None:
+            return previous
+        parent = propagator.extract(dict(message.headers))
+        if parent is not None:
+            TraceContext.set(parent)
+        return previous
+
+    @staticmethod
+    def leave(previous: TraceContext | None) -> None:
+        """Restore the trace that was active before `enter`."""
+        if previous is None:
+            TraceContext.clear()
+        else:
+            TraceContext.set(previous)
+
+
 @Pod()
 class InMemoryEventConsumer(
     IIntegrationEventConsumer, IEventRedriver, AbstractBackgroundService
@@ -177,15 +209,23 @@ class InMemoryEventConsumer(
 
     _broker: InMemoryEventBroker
     _config: InMemoryEventConfig
+    _propagator: ITracePropagator | None
+    _telemetry: IEventTelemetry | None
     _subscriptions: EventSubscriptions
     _adapters: dict[type[AbstractEvent], TypeAdapter[AbstractEvent]]
 
     def __init__(
-        self, broker: InMemoryEventBroker, config: InMemoryEventConfig
+        self,
+        broker: InMemoryEventBroker,
+        config: InMemoryEventConfig,
+        propagator: ITracePropagator | None = None,
+        telemetry: IEventTelemetry | None = None,
     ) -> None:
         super().__init__()
         self._broker = broker
         self._config = config
+        self._propagator = propagator
+        self._telemetry = telemetry
         self._subscriptions = EventSubscriptions(config.retry)
         self._adapters = {}
         broker.attach(self.drain)
@@ -325,7 +365,11 @@ class InMemoryEventConsumer(
                 [handler.name for handler in delivery.handlers],
                 error,
             )
-        return delivery.deliver(event, message.state)
+        previous = InMemoryTracing.enter(self._propagator, message)
+        try:
+            return delivery.deliver(event, message.state, telemetry=self._telemetry)
+        finally:
+            InMemoryTracing.leave(previous)
 
 
 @Pod()
@@ -336,15 +380,23 @@ class AsyncInMemoryEventConsumer(
 
     _broker: InMemoryEventBroker
     _config: InMemoryEventConfig
+    _propagator: ITracePropagator | None
+    _telemetry: IEventTelemetry | None
     _subscriptions: AsyncEventSubscriptions
     _adapters: dict[type[AbstractEvent], TypeAdapter[AbstractEvent]]
 
     def __init__(
-        self, broker: InMemoryEventBroker, config: InMemoryEventConfig
+        self,
+        broker: InMemoryEventBroker,
+        config: InMemoryEventConfig,
+        propagator: ITracePropagator | None = None,
+        telemetry: IEventTelemetry | None = None,
     ) -> None:
         super().__init__()
         self._broker = broker
         self._config = config
+        self._propagator = propagator
+        self._telemetry = telemetry
         self._subscriptions = AsyncEventSubscriptions(config.retry)
         self._adapters = {}
         broker.attach_async(self.drain_async)
@@ -491,4 +543,10 @@ class AsyncInMemoryEventConsumer(
                 [handler.name for handler in delivery.handlers],
                 error,
             )
-        return await delivery.deliver(event, message.state)
+        previous = InMemoryTracing.enter(self._propagator, message)
+        try:
+            return await delivery.deliver(
+                event, message.state, telemetry=self._telemetry
+            )
+        finally:
+            InMemoryTracing.leave(previous)

@@ -55,6 +55,12 @@ from spakky.event.event_consumer import (
 # aliases keep ``from spakky.event.delivery import RetryMode`` working.
 from spakky.event.retry import RetryMode as RetryMode
 from spakky.event.retry import RetryPolicy as RetryPolicy
+from spakky.event.telemetry import (
+    EventDeliveryResult,
+    EventSpanKind,
+    EventSpans,
+    IEventTelemetry,
+)
 from spakky.event.subscription import (
     ConflictingSubscriberRetryPolicyError,
     DuplicateEventHandlerNameError,
@@ -255,6 +261,23 @@ type DeliveryOutcome = (
 """What one delivery attempt settled; adapters map it onto broker mechanics."""
 
 
+class DeliveryResults:
+    """Names a delivery outcome for telemetry."""
+
+    @staticmethod
+    def of(outcome: DeliveryOutcome) -> EventDeliveryResult:
+        """Return the telemetry name of what a delivery attempt settled to."""
+        match outcome:
+            case DeliveryCompleted():
+                return EventDeliveryResult.COMPLETED
+            case DeliveryRetry():
+                return EventDeliveryResult.RETRY
+            case DeliveryDeferred():
+                return EventDeliveryResult.DEFERRED
+            case DeliveryDeadLettered():  # pragma: no branch - exhaustive outcome union
+                return EventDeliveryResult.DEAD_LETTERED
+
+
 class EventDeliveryContext(BaseModel):
     """Identity of the handler call a consumer is making right now.
 
@@ -420,6 +443,7 @@ class SubscriptionDelivery:
             [RegisteredEventHandler[EventHandlerCallback[Any]], AbstractEvent], None
         ]
         | None = None,
+        telemetry: IEventTelemetry | None = None,
     ) -> DeliveryOutcome:
         """Run every pending handler once and settle the attempt.
 
@@ -428,6 +452,8 @@ class SubscriptionDelivery:
             state: Retry state of the message; None means a first delivery.
             invoker: Adapter hook that calls a handler with adapter-specific
                 arguments; None calls `handler.callback(event)`.
+            telemetry: Sink receiving one record per handler call; None records
+                nothing and leaves the ambient trace untouched.
 
         Returns:
             What the adapter must do with the message.
@@ -454,43 +480,58 @@ class SubscriptionDelivery:
         ):
             # 이름이 바뀌거나 사라진 처리기를 완료로 치면 메시지가 실행 없이 버려진다.
             attempt.record_failure(missing, EventHandlerNotRegisteredError())
-        for handler in self.handlers:
-            if current.pending is not None and handler.name not in current.pending:
-                continue
-            token = EventDeliveryContext(
-                subscriber=SubscriberNames.key(self.subscriber),
-                handler=handler.name,
-                event_id=event.event_id,
-                attempt=current.attempt,
-            ).activate()
-            try:
-                if invoker is None:
-                    handler.callback(event)
-                else:
-                    invoker(handler, event)
-            except EventDeferredError as error:
-                attempt.record_deferral(handler.name, error)
-            except (
-                AuthVerificationProviderUnavailableError,
-                AuthRequirementProviderUnavailableError,
-            ):
-                # 인증 기반이 내려간 것은 이 메시지에 대한 판정이 아니다.
-                raise
-            except (AuthContextNotFoundError, AuthRequirementDeniedError) as error:
-                # 인가 거부는 같은 메시지를 다시 보내도 바뀌지 않는 판정이다.
-                logger.warning(
-                    f"Auth boundary refused {event.event_name} for handler "
-                    f"{handler.name}, skipping it: {error}"
-                )
-            except Exception as error:
-                logger.warning(
-                    f"Handler {handler.name} failed for {event.event_name} "
-                    f"(attempt {current.attempt}): {error}"
-                )
-                attempt.record_failure(handler.name, error)
-            finally:
-                EventDeliveryContext.deactivate(token)
-        return attempt.settle()
+        spans = EventSpans(
+            telemetry, event.event_name, self.subscriber, current.attempt
+        )
+        result: EventDeliveryResult | None = None
+        try:
+            for handler in self.handlers:
+                if current.pending is not None and handler.name not in current.pending:
+                    continue
+                token = EventDeliveryContext(
+                    subscriber=SubscriberNames.key(self.subscriber),
+                    handler=handler.name,
+                    event_id=event.event_id,
+                    attempt=current.attempt,
+                ).activate()
+                spans.open(EventSpanKind.PROCESS, handler.name)
+                try:
+                    if invoker is None:
+                        handler.callback(event)
+                    else:
+                        invoker(handler, event)
+                except EventDeferredError as error:
+                    spans.fail(error)
+                    attempt.record_deferral(handler.name, error)
+                except (
+                    AuthVerificationProviderUnavailableError,
+                    AuthRequirementProviderUnavailableError,
+                ) as error:
+                    # 인증 기반이 내려간 것은 이 메시지에 대한 판정이 아니다.
+                    spans.fail(error)
+                    raise
+                except (AuthContextNotFoundError, AuthRequirementDeniedError) as error:
+                    # 인가 거부는 같은 메시지를 다시 보내도 바뀌지 않는 판정이다.
+                    spans.fail(error)
+                    logger.warning(
+                        f"Auth boundary refused {event.event_name} for handler "
+                        f"{handler.name}, skipping it: {error}"
+                    )
+                except Exception as error:
+                    spans.fail(error)
+                    logger.warning(
+                        f"Handler {handler.name} failed for {event.event_name} "
+                        f"(attempt {current.attempt}): {error}"
+                    )
+                    attempt.record_failure(handler.name, error)
+                finally:
+                    spans.close()
+                    EventDeliveryContext.deactivate(token)
+            outcome = attempt.settle()
+            result = DeliveryResults.of(outcome)
+            return outcome
+        finally:
+            spans.emit(result)
 
 
 class AsyncSubscriptionDelivery:
@@ -533,6 +574,7 @@ class AsyncSubscriptionDelivery:
             Awaitable[None],
         ]
         | None = None,
+        telemetry: IEventTelemetry | None = None,
     ) -> DeliveryOutcome:
         """Run every pending handler once and settle the attempt.
 
@@ -541,6 +583,8 @@ class AsyncSubscriptionDelivery:
             state: Retry state of the message; None means a first delivery.
             invoker: Adapter hook that calls a handler with adapter-specific
                 arguments; None awaits `handler.callback(event)`.
+            telemetry: Sink receiving one record per handler call; None records
+                nothing and leaves the ambient trace untouched.
 
         Returns:
             What the adapter must do with the message.
@@ -567,43 +611,58 @@ class AsyncSubscriptionDelivery:
         ):
             # 이름이 바뀌거나 사라진 처리기를 완료로 치면 메시지가 실행 없이 버려진다.
             attempt.record_failure(missing, EventHandlerNotRegisteredError())
-        for handler in self.handlers:
-            if current.pending is not None and handler.name not in current.pending:
-                continue
-            token = EventDeliveryContext(
-                subscriber=SubscriberNames.key(self.subscriber),
-                handler=handler.name,
-                event_id=event.event_id,
-                attempt=current.attempt,
-            ).activate()
-            try:
-                if invoker is None:
-                    await handler.callback(event)
-                else:
-                    await invoker(handler, event)
-            except EventDeferredError as error:
-                attempt.record_deferral(handler.name, error)
-            except (
-                AuthVerificationProviderUnavailableError,
-                AuthRequirementProviderUnavailableError,
-            ):
-                # 인증 기반이 내려간 것은 이 메시지에 대한 판정이 아니다.
-                raise
-            except (AuthContextNotFoundError, AuthRequirementDeniedError) as error:
-                # 인가 거부는 같은 메시지를 다시 보내도 바뀌지 않는 판정이다.
-                logger.warning(
-                    f"Auth boundary refused {event.event_name} for handler "
-                    f"{handler.name}, skipping it: {error}"
-                )
-            except Exception as error:
-                logger.warning(
-                    f"Handler {handler.name} failed for {event.event_name} "
-                    f"(attempt {current.attempt}): {error}"
-                )
-                attempt.record_failure(handler.name, error)
-            finally:
-                EventDeliveryContext.deactivate(token)
-        return attempt.settle()
+        spans = EventSpans(
+            telemetry, event.event_name, self.subscriber, current.attempt
+        )
+        result: EventDeliveryResult | None = None
+        try:
+            for handler in self.handlers:
+                if current.pending is not None and handler.name not in current.pending:
+                    continue
+                token = EventDeliveryContext(
+                    subscriber=SubscriberNames.key(self.subscriber),
+                    handler=handler.name,
+                    event_id=event.event_id,
+                    attempt=current.attempt,
+                ).activate()
+                spans.open(EventSpanKind.PROCESS, handler.name)
+                try:
+                    if invoker is None:
+                        await handler.callback(event)
+                    else:
+                        await invoker(handler, event)
+                except EventDeferredError as error:
+                    spans.fail(error)
+                    attempt.record_deferral(handler.name, error)
+                except (
+                    AuthVerificationProviderUnavailableError,
+                    AuthRequirementProviderUnavailableError,
+                ) as error:
+                    # 인증 기반이 내려간 것은 이 메시지에 대한 판정이 아니다.
+                    spans.fail(error)
+                    raise
+                except (AuthContextNotFoundError, AuthRequirementDeniedError) as error:
+                    # 인가 거부는 같은 메시지를 다시 보내도 바뀌지 않는 판정이다.
+                    spans.fail(error)
+                    logger.warning(
+                        f"Auth boundary refused {event.event_name} for handler "
+                        f"{handler.name}, skipping it: {error}"
+                    )
+                except Exception as error:
+                    spans.fail(error)
+                    logger.warning(
+                        f"Handler {handler.name} failed for {event.event_name} "
+                        f"(attempt {current.attempt}): {error}"
+                    )
+                    attempt.record_failure(handler.name, error)
+                finally:
+                    spans.close()
+                    EventDeliveryContext.deactivate(token)
+            outcome = attempt.settle()
+            result = DeliveryResults.of(outcome)
+            return outcome
+        finally:
+            spans.emit(result)
 
 
 class EventSubscriptions:

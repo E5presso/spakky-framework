@@ -4412,6 +4412,7 @@ dependencies = [
     { name = "pydantic-settings" },
     { name = "spakky" },
     { name = "spakky-agent" },
+    { name = "spakky-event" },
     { name = "spakky-tracing" },
 ]
 
@@ -4438,6 +4439,7 @@ requires-dist = [
     { name = "pydantic-settings", specifier = ">=2.13.1" },
     { name = "spakky", editable = "core/spakky" },
     { name = "spakky-agent", editable = "core/spakky-agent" },
+    { name = "spakky-event", editable = "core/spakky-event" },
     { name = "spakky-logging", marker = "extra == 'logging'", editable = "plugins/spakky-logging" },
     { name = "spakky-tracing", editable = "core/spakky-tracing" },
 ]
@@ -4575,12 +4577,19 @@ dependencies = [
     { name = "spakky-domain" },
 ]
 
+[package.optional-dependencies]
+cli = [
+    { name = "typer" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "spakky", editable = "core/spakky" },
     { name = "spakky-auth", editable = "core/spakky-auth" },
     { name = "spakky-domain", editable = "core/spakky-domain" },
+    { name = "typer", marker = "extra == 'cli'", specifier = ">=0.24.1" },
 ]
+provides-extras = ["cli"]
 
 [[package]]
 name = "spakky-sqlalchemy"

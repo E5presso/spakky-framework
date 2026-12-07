@@ -15,6 +15,7 @@ from spakky.event.event_publisher import (
     IEventBus,
     IEventTransport,
 )
+from spakky.event.telemetry import EventSpanKind, EventSpans, IEventTelemetry
 
 
 @Pod()
@@ -24,6 +25,7 @@ class DirectEventBus(IEventBus):
     _transport: IEventTransport | None
     _propagator: ITracePropagator
     _auth_snapshot_headers: AuthContextSnapshotHeaderInjector
+    _telemetry: IEventTelemetry | None
     _adapters: dict[type, TypeAdapter[AbstractIntegrationEvent]]
 
     def __init__(
@@ -31,6 +33,7 @@ class DirectEventBus(IEventBus):
         transport: IEventTransport | None,
         propagator: ITracePropagator,
         auth_snapshot_headers: AuthContextSnapshotHeaderInjector | None = None,
+        telemetry: IEventTelemetry | None = None,
     ) -> None:
         """Initialize with the given transport and trace propagator."""
         self._transport = transport
@@ -38,6 +41,7 @@ class DirectEventBus(IEventBus):
         self._auth_snapshot_headers = (
             auth_snapshot_headers or AuthContextSnapshotHeaderInjector()
         )
+        self._telemetry = telemetry
         self._adapters = {}
 
     @override
@@ -53,16 +57,25 @@ class DirectEventBus(IEventBus):
         if event_type not in self._adapters:
             self._adapters[event_type] = TypeAdapter(event_type)
         adapter = self._adapters[event_type]
-        headers: dict[str, str] = {}
-        self._propagator.inject(headers)
-        self._auth_snapshot_headers.inject(headers)
-        self._transport.send(
-            event.event_name,
-            adapter.dump_json(event),
-            headers,
-            event.partition_key,
-        )
-        self._transport.flush()
+        spans = EventSpans(self._telemetry, event.event_name)
+        spans.open(EventSpanKind.PUBLISH)
+        try:
+            headers: dict[str, str] = {}
+            self._propagator.inject(headers)
+            self._auth_snapshot_headers.inject(headers)
+            self._transport.send(
+                event.event_name,
+                adapter.dump_json(event),
+                headers,
+                event.partition_key,
+            )
+            self._transport.flush()
+        except Exception as error:
+            spans.fail(error)
+            raise
+        finally:
+            spans.close()
+            spans.emit()
 
 
 @Pod()
@@ -72,6 +85,7 @@ class AsyncDirectEventBus(IAsyncEventBus):
     _transport: IAsyncEventTransport | None
     _propagator: ITracePropagator
     _auth_snapshot_headers: AuthContextSnapshotHeaderInjector
+    _telemetry: IEventTelemetry | None
     _adapters: dict[type, TypeAdapter[AbstractIntegrationEvent]]
 
     def __init__(
@@ -79,6 +93,7 @@ class AsyncDirectEventBus(IAsyncEventBus):
         transport: IAsyncEventTransport | None,
         propagator: ITracePropagator,
         auth_snapshot_headers: AuthContextSnapshotHeaderInjector | None = None,
+        telemetry: IEventTelemetry | None = None,
     ) -> None:
         """Initialize with the given async transport and trace propagator."""
         self._transport = transport
@@ -86,6 +101,7 @@ class AsyncDirectEventBus(IAsyncEventBus):
         self._auth_snapshot_headers = (
             auth_snapshot_headers or AuthContextSnapshotHeaderInjector()
         )
+        self._telemetry = telemetry
         self._adapters = {}
 
     @override
@@ -101,13 +117,22 @@ class AsyncDirectEventBus(IAsyncEventBus):
         if event_type not in self._adapters:
             self._adapters[event_type] = TypeAdapter(event_type)
         adapter = self._adapters[event_type]
-        headers: dict[str, str] = {}
-        self._propagator.inject(headers)
-        self._auth_snapshot_headers.inject(headers)
-        await self._transport.send(
-            event.event_name,
-            adapter.dump_json(event),
-            headers,
-            event.partition_key,
-        )
-        await self._transport.flush()
+        spans = EventSpans(self._telemetry, event.event_name)
+        spans.open(EventSpanKind.PUBLISH)
+        try:
+            headers: dict[str, str] = {}
+            self._propagator.inject(headers)
+            self._auth_snapshot_headers.inject(headers)
+            await self._transport.send(
+                event.event_name,
+                adapter.dump_json(event),
+                headers,
+                event.partition_key,
+            )
+            await self._transport.flush()
+        except Exception as error:
+            spans.fail(error)
+            raise
+        finally:
+            spans.close()
+            spans.emit()
