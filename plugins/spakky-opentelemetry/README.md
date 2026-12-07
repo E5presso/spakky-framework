@@ -139,6 +139,8 @@ uv run pytest
 | `spakky.event.delivery.result` | `completed`, `retry`, `deferred`, `dead_lettered` |
 | `error.type` | 실패한 발행·처리의 예외 클래스 이름 |
 
+처리 스팬은 메모리 소비자, `spakky-kafka`, `spakky-rabbitmq`의 소비자가 남깁니다. 발행 스팬은 `DirectEventBus`와 `OutboxEventBus`가 남깁니다.
+
 `TracerProvider`를 직접 만들면 `PresetSpanIdGenerator`를 `id_generator`로 넘겨야 발행 스팬과 처리 스팬이 이어집니다.
 
 ## 라이선스

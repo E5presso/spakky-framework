@@ -210,6 +210,34 @@ uv add "spakky-opentelemetry[logging]"
 
 ---
 
+## 이벤트 스팬
+
+`OpenTelemetryEventTelemetry`는 `spakky-event`의 `IEventTelemetry` 구현체입니다. 플러그인을 로드하면 등록되고, `OTelSetupPostProcessor`가 `TracerProvider`에 `PresetSpanIdGenerator`를 넣어 스팬이 이벤트 헤더에 실린 span id를 그대로 갖게 합니다.
+
+| 기록 | 스팬 이름 | 종류 |
+|------|----------|------|
+| 발행 | `publish <이벤트 이름>` | `PRODUCER` |
+| 처리 | `process <이벤트 이름>` | `CONSUMER` |
+
+| 속성 | 값 |
+|------|-----|
+| `messaging.system` | `spakky` |
+| `messaging.destination.name` | 이벤트 이름 |
+| `messaging.operation.type` | `send` 또는 `process` |
+| `messaging.operation.name` | `publish` 또는 `process` |
+| `messaging.consumer.group.name` | subscriber (처리 스팬) |
+| `spakky.event.name` | 이벤트 이름 |
+| `spakky.event.outbox` | 발행 스팬에만 붙습니다. outbox에 저장한 발행이면 `true` |
+| `spakky.event.subscriber`, `spakky.event.handler`, `spakky.event.attempt` | 처리 스팬의 subscriber, 핸들러 이름, 시도 횟수 |
+| `spakky.event.delivery.result` | `completed`, `retry`, `deferred`, `dead_lettered` |
+| `error.type` | 실패한 발행·처리의 예외 클래스 이름 |
+
+처리 스팬은 메모리 소비자, `spakky-kafka`, `spakky-rabbitmq`의 소비자가 남깁니다. 발행 스팬은 `DirectEventBus`와 `OutboxEventBus`가 남깁니다.
+
+`TracerProvider`를 직접 만들면 `PresetSpanIdGenerator`를 `id_generator`로 넘겨야 발행 스팬과 처리 스팬이 이어집니다.
+
+---
+
 ## OTLP Exporter 설정 예제
 
 ### Jaeger (OTLP gRPC)

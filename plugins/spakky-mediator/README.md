@@ -57,6 +57,10 @@ The plugin registers `EventMediator`, `AsyncEventMediator` and `EventHandlerRegi
 
 The role-specific consumer contracts are defined in `spakky.event.event_consumer`: `IDomainEventConsumer` and `IAsyncDomainEventConsumer` for local handlers, and `IIntegrationEventConsumer` and `IAsyncIntegrationEventConsumer` for broker handlers. The generic consumer interfaces remain available for existing application ports; applications with both provider categories should request a specific role.
 
+`register` accepts a keyword-only `handler_name`; the post-processor passes the declared handler name, and a handler registered without one is reported as `<EventType>#<position>`.
+
+When a plugin registers `IDeliveryListener` / `IAsyncDeliveryListener` (for example `spakky-saga`), `dispatch` tells it whether every handler completed or which ones failed. With `spakky-saga` loaded, a failed domain event handler therefore produces `Fault[Event]`, delivered in-process to `@on_fault` handlers. A listener exception leaves `dispatch`. `EventDeferredError` is re-raised without notifying the listener.
+
 An application declaring a handler without the matching synchronous/asynchronous provider fails startup with `EventHandlerProviderUnavailableError`. Publishing a domain event without a dispatcher raises `DomainEventDispatcherUnavailableError`; it never silently drops the event.
 
 ## Migration

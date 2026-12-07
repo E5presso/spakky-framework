@@ -312,6 +312,18 @@ async def retry_billing(redriver: IAsyncEventRedriver) -> None:
 성공한 메시지는 dead-letter 목적지에서 빠지고, 다시 실패한 메시지는 그대로 남습니다.
 실패로 기록된 처리기가 이름이 바뀌었거나 없어져 더 이상 등록돼 있지 않으면, 그 메시지는 성공으로 처리되지 않고 dead-letter에 남습니다(`EventHandlerNotRegisteredError`).
 
+### 전달 훅
+
+플러그인은 `spakky.event.delivery`의 인터페이스를 구현한 Pod를 등록해서 전달에 끼어듭니다. 소비자와 mediator는 `EventDeliveryInstruments`로 이 구현체들을 선택 주입받고, 구현체가 없으면 이전과 같이 동작합니다.
+
+| 인터페이스 | 불리는 때 | 예 |
+|-----------|----------|----|
+| `IEventContextCarrier.inject(headers)` | 버스가 통합 이벤트를 보낼 때 | `spakky-saga`가 원인 이벤트 목록을 헤더에 싣습니다 |
+| `IEventContextCarrier.scope(event, headers)` | 소비자가 한 메시지의 핸들러를 부르는 동안 | 받은 헤더를 그 핸들러가 내는 이벤트로 이어 줍니다 |
+| `IDeliveryListener.settled(event, outcome)` (비동기는 `IAsyncDeliveryListener`) | 전달 시도가 `completed`, `retry`, `deferred`, `dead_lettered` 중 하나로 끝난 직후 | `spakky-saga`가 `dead_lettered`에서 `Fault`를 발행합니다 |
+
+listener가 예외를 내면 그 메시지는 처리되지 않은 것으로 남아 다시 전달됩니다. 구현 예와 헤더 형식은 [사가 심화](saga-advanced.md)에 있습니다.
+
 ### 멱등 소비
 
 브로커는 적어도 한 번 전달하므로 같은 이벤트가 다시 올 수 있습니다. `@Idempotent()`는 `(구독자, 처리기, event_id)`를 기록해 두고, 이미 처리한 이벤트의 처리기 본문을 건너뜁니다.

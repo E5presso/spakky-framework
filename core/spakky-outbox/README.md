@@ -164,6 +164,10 @@ uv run pytest
 - 릴레이는 저장된 헤더를 그대로 transport에 넘깁니다. 그래서 소비자의 처리 스팬은 발행 스팬의 자식이 되고, 두 스팬 사이의 간격에 outbox에 머문 시간이 들어갑니다.
 - 릴레이가 브로커로 보낸 시점은 따로 기록하지 않습니다.
 
+## 다른 플러그인이 싣는 헤더
+
+`spakky.event.delivery.IEventContextCarrier` 구현체가 컨테이너에 있으면 두 버스가 `inject`를 불러 그 헤더를 outbox 행에 함께 저장합니다. `spakky-saga`는 이 경로로 원인 이벤트 목록(`x-spakky-saga-causes`)을 싣습니다. `spakky-saga`가 내는 `Fault`는 outbox에 저장되지 않고 `DirectEventBus`로 바로 브로커에 나갑니다.
+
 ## 라이선스
 
 MIT License
