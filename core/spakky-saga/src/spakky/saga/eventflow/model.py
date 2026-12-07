@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from enum import StrEnum
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 class EventKind(StrEnum):
@@ -121,6 +121,26 @@ class FlowIssue:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class RollbackStep:
+    """One step back along the chain of events that led to a failure."""
+
+    event: str
+    """Event whose fault is published at this step."""
+    handlers: tuple[FlowNode, ...]
+    """`@on_fault` handlers that undo the work behind `event`; empty when nothing undoes it."""
+
+    def to_dict(self) -> dict[str, object]:
+        """Return the JSON form of this step."""
+        return {
+            "event": self.event,
+            "handlers": [
+                {"service": handler.service, "name": handler.name}
+                for handler in self.handlers
+            ],
+        }
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class EventFlowModel:
     """Event flow of the analyzed services."""
 
@@ -135,7 +155,51 @@ class EventFlowModel:
             "events": [event.to_dict() for event in self.events],
             "nodes": [node.to_dict() for node in self.nodes],
             "issues": [issue.to_dict() for issue in self.issues],
+            "rollbacks": [
+                {
+                    "service": node.service,
+                    "name": node.name,
+                    "event": node.event,
+                    "steps": [step.to_dict() for step in self.rollback(node)],
+                }
+                for node in self.nodes
+                if node.kind is FlowNodeKind.ON_EVENT
+            ],
         }
+
+    def rollback(self, failing: FlowNode) -> tuple[RollbackStep, ...]:
+        """Return what is undone, in order, when `failing` cannot handle its event.
+
+        The fault of the event it received comes first. That event was emitted
+        by a handler of an earlier event, whose fault comes next, and so on back
+        to the event that started the flow.
+        """
+        steps: list[RollbackStep] = []
+        pending = [failing.event] if failing.event is not None else []
+        seen: set[str] = set()
+        while pending:
+            event = pending.pop(0)
+            if event in seen:
+                continue
+            seen.add(event)
+            steps.append(
+                RollbackStep(
+                    event=event,
+                    handlers=tuple(
+                        node
+                        for node in self.nodes
+                        if node.kind is FlowNodeKind.ON_FAULT and node.event == event
+                    ),
+                )
+            )
+            pending += [
+                node.event
+                for node in self.nodes
+                if node.kind is FlowNodeKind.ON_EVENT
+                and event in node.emits
+                and node.event is not None
+            ]
+        return tuple(steps)
 
     def receivers(self, event: str) -> tuple[FlowNode, ...]:
         """Return the `@on_event` handlers of `event`."""

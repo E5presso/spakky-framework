@@ -13,6 +13,7 @@ from spakky.saga.eventflow.model import (
 )
 
 _PALETTE_SIZE = 8
+_NOT_UNDONE = "(no @on_fault handler: not undone)"
 _VIEWER_TEMPLATE = "viewer.html"
 _ISSUE_LABELS = {
     FlowIssueKind.UNRESOLVED_EMISSION: "publish call with an unreadable event type",
@@ -54,10 +55,26 @@ def render_text(model: EventFlowModel) -> str:
         if node.kind is FlowNodeKind.ON_FAULT:
             lines.append(f"Fault[{node.event}] -> {node.service}  {node.name}")
     lines.append("")
+    lines.append("== if a handler fails ==")
+    for node in model.nodes:
+        if node.kind is not FlowNodeKind.ON_EVENT:
+            continue
+        lines.append(f"{node.service}  {node.name} fails on {node.event}")
+        lines += [f"  {line}" for line in _rollback_lines(model, node)]
+    lines.append("")
     lines.append("== issues ==")
     for issue in model.issues:
         lines.append(f"{_ISSUE_LABELS[issue.kind]}: {issue.subject}")
     return "\n".join(lines)
+
+
+def _rollback_lines(model: EventFlowModel, node: FlowNode) -> list[str]:
+    """Return the numbered undo steps of a failing handler."""
+    return [
+        f"{number}. Fault[{step.event}] -> "
+        + (", ".join(f"{h.service}  {h.name}" for h in step.handlers) or _NOT_UNDONE)
+        for number, step in enumerate(model.rollback(node), start=1)
+    ]
 
 
 def _mermaid_id(node: FlowNode) -> str:
@@ -124,6 +141,7 @@ def _rows(rows: list[tuple[str, str]]) -> str:
 
 
 def _detail(model: EventFlowModel, box: Box) -> str:
+    rollback = "[]"
     if box.node is not None:
         node = box.node
         title = f"{node.service}  {node.name}"
@@ -139,6 +157,17 @@ def _detail(model: EventFlowModel, box: Box) -> str:
             ),
             ("source", node.source),
         ]
+        if node.kind is FlowNodeKind.ON_EVENT:
+            rows.insert(3, ("if this fails", "\n".join(_rollback_lines(model, node))))
+            rollback = json.dumps(
+                [
+                    [
+                        f"event:{step.event}",
+                        [f"{h.kind.value}:{h.service}:{h.name}" for h in step.handlers],
+                    ]
+                    for step in model.rollback(node)
+                ]
+            )
     else:
         event = next(e for e in model.events if e.name == box.label)
         title = box.label
@@ -173,6 +202,7 @@ def _detail(model: EventFlowModel, box: Box) -> str:
             ),
         ]
     return (
-        f'<div class="detail" data-id="{escape(box.identifier)}">'
+        f'<div class="detail" data-id="{escape(box.identifier)}" '
+        f'data-rollback="{escape(rollback)}">'
         f"<h3>{escape(title)}</h3><dl>{_rows(rows)}</dl></div>"
     )

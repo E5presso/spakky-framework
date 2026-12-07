@@ -1,0 +1,161 @@
+"""Tests for the undo order the analyzer derives for a failing handler."""
+
+import json
+from pathlib import Path
+
+from spakky.saga.eventflow import (
+    FlowNode,
+    analyze,
+    render_html,
+    render_json,
+    render_text,
+)
+
+_TRIP = """
+from spakky.domain.models.event import AbstractIntegrationEvent
+from spakky.event.event_publisher import IAsyncEventBus
+from spakky.event.stereotype.event_handler import EventHandler, on_event
+
+
+def on_fault(event_type):
+    return lambda method: method
+
+
+class TripRequested(AbstractIntegrationEvent): ...
+
+
+class SeatHeld(AbstractIntegrationEvent): ...
+
+
+class RoomHeld(AbstractIntegrationEvent): ...
+
+
+class TripConfirmed(AbstractIntegrationEvent): ...
+
+
+@EventHandler()
+class TripHandler:
+    def __init__(self, bus: IAsyncEventBus) -> None:
+        self.bus = bus
+
+    @on_event(TripRequested)
+    async def hold_seat(self, event: TripRequested) -> None:
+        await self.bus.send(SeatHeld())
+
+    @on_event(SeatHeld)
+    async def hold_room(self, event: SeatHeld) -> None:
+        await self.bus.send(RoomHeld())
+
+    @on_event(RoomHeld)
+    async def confirm(self, event: RoomHeld) -> None:
+        await self.bus.send(TripConfirmed())
+
+    @on_event(TripConfirmed)
+    async def send_ticket(self, event: TripConfirmed) -> None: ...
+
+    @on_event(TripConfirmed)
+    async def again(self, event: TripConfirmed) -> None:
+        await self.bus.send(TripRequested())
+
+    @on_fault(TripRequested)
+    async def cancel_trip(self, fault) -> None: ...
+
+    @on_fault(SeatHeld)
+    async def release_seat(self, fault) -> None: ...
+
+    @on_fault(SeatHeld)
+    async def refund_seat(self, fault) -> None: ...
+
+    @on_fault(TripConfirmed)
+    async def withdraw(self, fault) -> None: ...
+"""
+
+
+def _trip(root: Path) -> Path:
+    (root / "trip.py").write_text(_TRIP, encoding="utf-8")
+    return root
+
+
+def _node(nodes: tuple[FlowNode, ...], name: str) -> FlowNode:
+    return next(node for node in nodes if node.name == name)
+
+
+def test_rollback_expect_faults_from_failed_event_back_to_start(
+    tmp_path: Path,
+) -> None:
+    """실패한 handler가 받은 event부터 흐름의 처음까지 차례로 되돌린다."""
+    model = analyze(_trip(tmp_path))
+
+    steps = model.rollback(_node(model.nodes, "TripHandler.confirm"))
+
+    assert [
+        (step.event, [handler.name for handler in step.handlers]) for step in steps
+    ] == [
+        ("RoomHeld", []),
+        ("SeatHeld", ["TripHandler.refund_seat", "TripHandler.release_seat"]),
+        ("TripRequested", ["TripHandler.cancel_trip"]),
+        ("TripConfirmed", ["TripHandler.withdraw"]),
+    ]
+
+
+def test_rollback_of_use_case_expect_no_steps(tmp_path: Path) -> None:
+    """event를 받지 않는 노드는 되돌릴 것이 없다."""
+    model = analyze(_trip(tmp_path))
+    fault_handler = _node(model.nodes, "TripHandler.cancel_trip")
+
+    assert (
+        model.rollback(
+            FlowNode(
+                kind=fault_handler.kind,
+                service=fault_handler.service,
+                name=fault_handler.name,
+                event=None,
+                emissions=(),
+                source=fault_handler.source,
+            )
+        )
+        == ()
+    )
+
+
+def test_render_text_expect_numbered_undo_steps(tmp_path: Path) -> None:
+    """텍스트 출력에 실패 지점마다 되돌리는 순서가 번호로 나온다."""
+    lines = render_text(analyze(_trip(tmp_path))).splitlines()
+
+    start = lines.index("(shared)  TripHandler.hold_room fails on SeatHeld")
+    assert lines[start + 1 : start + 3] == [
+        "  1. Fault[SeatHeld] -> (shared)  TripHandler.refund_seat, "
+        "(shared)  TripHandler.release_seat",
+        "  2. Fault[TripRequested] -> (shared)  TripHandler.cancel_trip",
+    ]
+    assert "  1. Fault[RoomHeld] -> (no @on_fault handler: not undone)" in lines
+
+
+def test_render_json_expect_rollbacks_per_on_event_handler(tmp_path: Path) -> None:
+    """JSON 출력에 @on_event handler마다 되돌리는 순서가 들어간다."""
+    payload = json.loads(render_json(analyze(_trip(tmp_path))))
+
+    rollback = next(
+        item for item in payload["rollbacks"] if item["name"] == "TripHandler.hold_seat"
+    )
+    assert payload["schema_version"] == 3
+    assert len(payload["rollbacks"]) == 5
+    assert rollback["steps"][0] == {
+        "event": "TripRequested",
+        "handlers": [{"service": "(shared)", "name": "TripHandler.cancel_trip"}],
+    }
+
+
+def test_render_html_expect_undo_arrows_and_unhandled_event_marked(
+    tmp_path: Path,
+) -> None:
+    """그래프에 되돌리는 방향의 화살표와 되돌리지 않는 event 표시가 있다."""
+    html = render_html(analyze(_trip(tmp_path)))
+
+    assert html.count('class="edge undo"') == 5
+    assert (
+        'data-from="on_fault:(shared):TripHandler.release_seat" '
+        'data-to="on_fault:(shared):TripHandler.cancel_trip"' in html
+    )
+    assert 'class="node event integration notundone" data-id="event:RoomHeld"' in html
+    assert "<dt>if this fails</dt>" in html

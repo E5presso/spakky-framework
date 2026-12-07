@@ -10,6 +10,7 @@ from spakky.saga.eventflow.model import (
     FlowIssueKind,
     FlowNode,
     FlowNodeKind,
+    RollbackStep,
 )
 from spakky.saga.eventflow.render import (
     render_html,
@@ -27,6 +28,7 @@ __all__ = [
     "FlowIssueKind",
     "FlowNode",
     "FlowNodeKind",
+    "RollbackStep",
     "analyze",
     "render_html",
     "render_json",

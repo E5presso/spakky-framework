@@ -13,6 +13,8 @@ _PADDING = 28
 _PALETTE_SIZE = 8
 _EVENT_RADIUS = 20
 _METHOD_RADIUS = 6
+_UNDO_BEND = 40
+_UNDO_DROP = 34
 
 
 @dataclass(slots=True)
@@ -25,6 +27,8 @@ class Box:
     """The method this box stands for; None for an event."""
     kind: str
     """CSS class of an event box: its event kind."""
+    not_undone: bool = False
+    """True for an event on a rollback path that no `@on_fault` handler undoes."""
     layer: int = 0
     x: int = 0
     y: int = 0
@@ -37,6 +41,8 @@ class Edge:
     start: Box
     end: Box
     fault: bool
+    undo: bool = False
+    """True for a line from one `@on_fault` handler to the one that runs after it."""
 
 
 @dataclass(slots=True)
@@ -54,7 +60,15 @@ class Graph:
             f'<svg xmlns="http://www.w3.org/2000/svg" width="{self.width}" '
             f'height="{self.height}" viewBox="0 0 {self.width} {self.height}">'
         ]
+        parts.append(
+            '<defs><marker id="undo" viewBox="0 0 10 10" refX="9" refY="5" '
+            'markerWidth="7" markerHeight="7" orient="auto-start-reverse">'
+            '<path class="undohead" d="M0,0 L10,5 L0,10 z"/></marker></defs>'
+        )
         for edge in self.edges:
+            if edge.undo:
+                parts.append(self._undo(edge))
+                continue
             x1, y1 = edge.start.x + _WIDTH, edge.start.y + _HEIGHT // 2
             x2, y2 = edge.end.x, edge.end.y + _HEIGHT // 2
             bend = (x2 - x1) // 2
@@ -76,9 +90,22 @@ class Graph:
         parts.append("</svg>")
         return "".join(parts)
 
+    def _undo(self, edge: Edge) -> str:
+        """Draw the line that runs backward from one undo handler to the next."""
+        x1, y1 = edge.start.x, edge.start.y + _HEIGHT // 2
+        x2, y2 = edge.end.x + _WIDTH, edge.end.y + _HEIGHT // 2
+        bend = max((x1 - x2) // 2, _UNDO_BEND)
+        low = max(y1, y2) + _UNDO_DROP
+        return (
+            f'<path class="edge undo" marker-end="url(#undo)" '
+            f'data-from="{escape(edge.start.identifier)}" '
+            f'data-to="{escape(edge.end.identifier)}" '
+            f'd="M{x1},{y1} C{x1 - bend},{low} {x2 + bend},{low} {x2},{y2}"/>'
+        )
+
     def _box(self, box: Box, services: list[str]) -> str:
         if box.node is None:
-            css = f"node event {box.kind}"
+            css = f"node event {box.kind}{' notundone' if box.not_undone else ''}"
             radius = _EVENT_RADIUS
             lines = (
                 f'<text class="service" text-anchor="middle" x="{_WIDTH // 2}" y="15">'
@@ -131,6 +158,42 @@ def layout(model: EventFlowModel) -> Graph:
                 moved = True
         if not moved:
             break
+
+    methods = {box.node: box for box in graph.boxes if box.node is not None}
+    undoers: dict[str, list[FlowNode]] = {}
+    for node in model.nodes:
+        if node.kind is FlowNodeKind.ON_FAULT and node.event is not None:
+            undoers.setdefault(node.event, []).append(node)
+    for node in model.nodes:
+        if node.kind is not FlowNodeKind.ON_EVENT:
+            continue
+        for step in model.rollback(node):
+            if not step.handlers:
+                event_box(step.event).not_undone = True
+    for event, handlers in undoers.items():
+        # Walk back past events nothing undoes to the nearest ones that are undone.
+        pending = [event]
+        seen: set[str] = set()
+        while pending:
+            current = pending.pop()
+            for emitter in model.nodes:
+                earlier = emitter.event
+                if (
+                    emitter.kind is not FlowNodeKind.ON_EVENT
+                    or current not in emitter.emits
+                    or earlier is None
+                    or earlier in seen
+                ):
+                    continue
+                seen.add(earlier)
+                if earlier not in undoers:
+                    pending.append(earlier)
+                    continue
+                graph.edges += [
+                    Edge(methods[start], methods[end], False, True)
+                    for start in handlers
+                    for end in undoers[earlier]
+                ]
 
     columns: dict[int, list[Box]] = {}
     for box in graph.boxes:

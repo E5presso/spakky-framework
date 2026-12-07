@@ -55,7 +55,14 @@
   .edge { fill: none; stroke: var(--edge); stroke-width: 1.4; }
   .edge.fault { stroke: var(--fault); stroke-dasharray: 5 4; }
   .faultlabel { fill: var(--fault); font-size: 10px; }
+  .edge.undo { stroke: var(--fault); stroke-width: 2; }
+  .undohead { fill: var(--fault); }
+  .node.notundone rect { stroke: var(--fault); stroke-dasharray: 3 3; }
+  .key { margin: 0; padding: 6px 16px; color: var(--muted); font-size: 12px; }
   .dim { opacity: .18; }
+  .node.rollback rect { stroke: var(--fault); stroke-width: 2.4; }
+  .edge.rollback { stroke-width: 2.8; }
+  .step { fill: var(--fault); font-weight: 700; font-size: 13px; }
 </style>
 </head>
 <body>
@@ -64,6 +71,7 @@
   <span class="count">__EVENT_FLOW_COUNT__</span>
   <div id="legend">__EVENT_FLOW_LEGEND__</div>
 </header>
+<p class="key">Grey line: an event is emitted or received. Dashed red line: the fault of that event reaches its <code>@on_fault</code> handler. Solid red arrow: the next handler that runs as the fault travels back toward the start. Dashed red border: an event on that way back that no handler undoes.</p>
 <div id="canvas">__EVENT_FLOW_SVG__</div>
 <section class="columns">
   <div>
@@ -96,6 +104,43 @@ function select(id) {
     detail.classList.toggle("selected", detail.dataset.id === id);
   }
   document.querySelector(".hint").style.display = "none";
+  showRollback(id);
+}
+// Mark, in order, what is undone when the selected handler fails.
+function showRollback(id) {
+  for (const old of document.querySelectorAll(".step")) old.remove();
+  for (const marked of document.querySelectorAll(".rollback")) marked.classList.remove("rollback");
+  const detail = [...document.querySelectorAll(".detail")].find(d => d.dataset.id === id);
+  const steps = JSON.parse(detail.dataset.rollback);
+  const undoing = new Set(steps.flatMap(([, handlers]) => handlers));
+  for (const edge of edges) {
+    if (edge.classList.contains("undo") && undoing.has(edge.dataset.from) && undoing.has(edge.dataset.to)) {
+      edge.classList.add("rollback");
+      edge.classList.remove("dim");
+    }
+  }
+  steps.forEach(([event, handlers], index) => {
+    for (const target of [event, ...handlers]) {
+      const node = nodes.find(n => n.dataset.id === target);
+      node.classList.add("rollback");
+      node.classList.remove("dim");
+    }
+    for (const handler of handlers) {
+      for (const edge of edges) {
+        if (edge.dataset.from === event && edge.dataset.to === handler) {
+          edge.classList.add("rollback");
+          edge.classList.remove("dim");
+        }
+      }
+      const node = nodes.find(n => n.dataset.id === handler);
+      const badge = document.createElementNS("http://www.w3.org/2000/svg", "text");
+      badge.setAttribute("class", "step");
+      badge.setAttribute("x", "-16");
+      badge.setAttribute("y", "25");
+      badge.textContent = index + 1;
+      node.append(badge);
+    }
+  });
 }
 for (const node of nodes) node.addEventListener("click", () => select(node.dataset.id));
 </script>
