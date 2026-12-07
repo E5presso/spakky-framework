@@ -570,6 +570,34 @@ approval, 순차 dispatch, history continuation, limit, final uniqueness는 stre
 동일합니다. Tool call이 있으면 guarded complete도 다음 model step으로 이어지고,
 structured payload가 있어도 public final은 한 번만 방출됩니다.
 
+Model adapter는 진행 중인 step의 출력을 믿을 수 없을 때(예: provider stream이 중간에 끊김)
+`stream()`이나 `complete()`에서 `AgentModelStepRestartError`를 raise합니다. Runner는 그
+step의 text를 transcript에 넣지 않고 제안된 tool call을 실행하지 않은 채, 같은 request를
+다음 model step으로 다시 보냅니다. 이미 내보낸 출력은 metadata가
+`{"code": "agent_model_step_restarted", "invalidate_output": True}`인 `Progress`로
+무효화를 알리며 `run_events()`에서는 `signal_progress` artifact로 나옵니다. 버린 step도
+`max_steps`와 `timeout_seconds`에 들어갑니다. 두 값이 모두 `None`이면 adapter가 재시도
+횟수를 제한해야 합니다. Provider가 이미 청구한 step이면 raise 전에
+`attach_model_receipt()`로 usage를 붙입니다.
+
+## Model sampling과 출력 token 상한
+
+`AgentExecutionSpec.sampling`은 모든 model step의 `ModelRequest.sampling`으로 전달되는
+`SamplingOptions`입니다. Tool call 뒤의 step과 guarded complete 경로에도 같은 값이 갑니다.
+
+```python
+from spakky.agent import AgentExecutionSpec, SamplingOptions
+
+spec = AgentExecutionSpec(
+    sampling=SamplingOptions(temperature=0.2, max_tokens=2048),
+)
+```
+
+기본값은 `SamplingOptions(temperature=0.0)`입니다. `max_tokens=None`이면 요청별 출력
+token 상한을 지정하지 않습니다. 이 값은 run 전체의 누적 usage를 제한하는
+`AgentExecutionLimits.max_tokens`나 model의 context 크기를 나타내는
+`ModelCapability.context_window_tokens`와 다른 설정입니다.
+
 ## Typed structured output
 
 지원하는 public `output_type`은 Pydantic `BaseModel`, 표준 dataclass, `TypedDict`입니다.
@@ -610,11 +638,14 @@ Schema와 materializer는 strict입니다. String-to-number coercion, extra key,
 key, non-finite JSON, serializer key loss, text JSON fallback을 허용하지 않습니다. Alias는
 schema/request/materialization/event JSON에서 일관되게 사용합니다.
 
-Declaration 단계에서 local schema reference는 inline되고 모든 object는
-`additionalProperties=false`인 closed shape가 됩니다. External reference, recursive cycle,
-portable allowlist 밖 keyword(예: date/time `format`), arbitrary class처럼 portable JSON
-Schema로 표현할 수 없는 타입은 `AgentDefinitionError`입니다. Nested list/tuple과 closed
-object는 지원하지만 provider wire가 더 좁은 경우 adapter가 fail closed할 수 있습니다.
+Declaration 단계에서 재귀하지 않는 local `#/$defs/...` reference는 inline되고, 재귀
+reference는 `$defs`/`$ref`로 남습니다. `properties`가 있는 object는
+`additionalProperties=false`인 closed shape가 됩니다. Pydantic이 만든 JSON Schema 2020-12
+keyword(예: date/time `format`)는 그대로 둡니다. External reference, 없는 reference,
+non-finite JSON, `BaseModel`/dataclass/`TypedDict`가 아닌 class는 `AgentDefinitionError`입니다.
+Provider가 받는 schema 범위가 더 좁으면 adapter가 그 범위로 줄인 사본을 보내고 출력은 원래
+schema로 검증합니다. Provider별 차이는
+[Structured output과 tool schema 검증](llm-routing.md#structured-output-schema)을 확인하세요.
 
 선택 model이 `supports_structured_output=false`이면 provider를 호출하기 전에
 `agent_structured_output_unsupported`입니다. Intermediate tool-only step은 허용되지만 한
@@ -643,7 +674,7 @@ turn을 위해 JSON-safe output을 canonical compact JSON 문자열의 assistant
 `AgentRunResult`를 반환하고, `run_events()`는 `output` key를 만들지 않으며, AG-UI result는
 `None`, A2A는 final output artifact를 추가하지 않습니다.
 
-Restart 후에는 `plan_agent_resume(state, evidence, pending_signals)`가 다음 동작을 결정합니다.
+Restart 후에는 `plan_agent_resume(state, evidence, signals)`가 다음 동작을 결정합니다.
 
 | 상황 | resume action |
 |------|---------------|
@@ -661,11 +692,16 @@ offline evaluator metric 전용이며 서로 대체하지 않습니다. Revision
 
 ## 멀티턴 대화와 TaskStore
 
-`RunAgentInput`은 한 실행을 식별하는 `state_id`, 모델 요청을 시작하는 `instruction`, optional `conversation_id`, `parent_run_id`, `resume`, `message_history`, `model_selection`, static `context`, `metadata`, `attachments`, `steering_input_required`를 받습니다. `conversation_id`를 생략하면 `effective_conversation_id`는 `state_id`가 되며, 이 값이 AG-UI의 `threadId`, A2A의 `contextId`, `ITaskStore`의 conversation key로 투영됩니다.
+`RunAgentInput`은 한 실행을 식별하는 `state_id`, 모델 요청을 시작하는 `instruction`, optional `conversation_id`, `parent_run_id`, `resume`, `message_history`, `model_selection`, static `context`, `metadata`, `attachments`, `steering_input_required`, `extensions`를 받습니다. `conversation_id`를 생략하면 `effective_conversation_id`는 `state_id`가 되며, 이 값이 AG-UI의 `threadId`, A2A의 `contextId`, `ITaskStore`의 conversation key로 투영됩니다.
 
 `steering_input_required`의 기본값은 `False`입니다. 잠정 입력만으로 시작하는 run은
 `True`로 설정해 확정 입력 전 도구 실행·최종 응답을 보류하고, 모든 관찰 입력이 철회되면
 제어 취소로 종료합니다. Resume에서는 원래 flag를 유지해야 합니다.
+
+`extensions`는 `AgentRunExtension`을 상속한 값의 tuple입니다. Runner가 모든
+`ModelRequest.extensions`로 복사하고 model adapter는 `request.extension(Type)`으로 읽습니다.
+같은 타입의 값을 둘 이상 넣으면 `AgentDefinitionError`입니다. `spakky-llm`의
+`LlmRequestOptions` 사용법은 [LLM 모델 라우팅](llm-routing.md)에 있습니다.
 
 `model_selection`은 요청별 opaque logical model ref 선택입니다. Agent class는 특정
 provider나 실제 model 이름을 소유하지 않고 `IAgentModel` port만 주입받습니다. 서비스
@@ -690,8 +726,8 @@ run_input = RunAgentInput(
 ```
 
 `LlmAgentModel`은 route가 참조한 profile의 `api`에 따라 OpenAI Chat Completions,
-Anthropic Messages, Gemini Developer API, Vertex AI 공식 SDK adapter 중 하나를
-선택합니다. Model ref는 trim 이외 canonicalization이나 `/` parsing을 하지 않는
+OpenAI Responses, Anthropic Messages, Gemini Developer API, Vertex AI 공식 SDK adapter 중
+하나를 선택합니다. Model ref는 trim 이외 canonicalization이나 `/` parsing을 하지 않는
 case-sensitive key이며 unknown ref는 raw provider model로 fallback하지 않습니다.
 Selection을 생략했을 때 `LlmConfig.default_model`을 적용하는 것도 활성 model이
 `LlmAgentModel`인 경로의 동작입니다. 다른 `IAgentModel` 구현은 자체 selection/default
@@ -807,9 +843,18 @@ context digest로 승격하지 않고 fail closed합니다. Runner는 digest ref
 검증하지만 declared digest value를 content에서 다시 계산하지는 않으므로 algorithm과
 digest value의 생성 책임은 context producer에게 있습니다.
 
-모든 prepared pack은 model message 관점에서는 `EVIDENCE` role로 조립되고 원래
-`ContextPackRole`은 message metadata의 `role`에 보존됩니다. 따라서 `SYSTEM` 같은 pack role이
-runner의 system instruction을 덮어쓰지는 않습니다.
+Prompt 안 위치는 `ContextPack.placement`(`ContextPlacement`)가 정합니다.
+
+| `placement` | 조립 위치 |
+| --- | --- |
+| `TRAILER` (기본값) | 대화 history 뒤의 별도 `EVIDENCE` message |
+| `PRELUDE` | system message 뒤, 대화 history 앞의 별도 `EVIDENCE` message |
+| `SYSTEM` | 앞쪽 system message의 instruction 뒤에 content를 이어 붙임 |
+
+`EVIDENCE` message로 조립되는 pack은 원래 `ContextPackRole`을 message metadata의 `role`에
+보존합니다. `ContextPackRole.SYSTEM` 같은 pack role은 위치를 바꾸지 않으며 runner의 system
+instruction을 덮어쓰지 않습니다. Run 동안 바뀌지 않는 pack을 `SYSTEM`이나 `PRELUDE`에 두면
+prompt 앞부분이 step마다 같아져 provider prompt cache가 다시 쓰입니다.
 
 Provider가 `AgentContext`가 아닌 값을 반환하거나 dynamic context를 static context와
 결합하는 model-step validation이 실패하면 provider request 전에

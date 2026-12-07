@@ -258,6 +258,7 @@ Runner-backed mode에서 runner는 생성자 parameter 이름이 아니라 **typ
 | `compaction` | 긴 멀티턴 history를 압축해야 할 때 | context가 길어져도 압축 전략을 적용하지 않습니다. |
 | `refresh_context_each_step` | 주입된 `IAgentContextProvider`를 model step마다 다시 호출할 때 | 한 invocation의 첫 model step에서 받은 context를 재사용합니다. |
 | `metadata` | adapter나 운영 도구가 읽을 작은 문자열 metadata가 필요할 때 | 추가 metadata가 없습니다. |
+| `sampling` | 모든 model step에 보낼 `SamplingOptions`(`temperature`, `top_p`, `max_tokens`)를 정할 때 | `SamplingOptions(temperature=0.0)`이 쓰이고 요청별 출력 token 상한(`max_tokens`)은 지정하지 않습니다. |
 
 ## Typed structured output
 
@@ -519,7 +520,9 @@ catalog에서 exact lookup하며 `/`를 provider 구분자로 해석하거나 ra
 없습니다. Direct construction, environment 설정, OpenRouter, vLLM, Anthropic, Gemini
 Developer API, Vertex AI recipe는 [LLM 모델 라우팅](llm-routing.md)을 확인하세요.
 
-플러그인은 `LlmConfig`, 세 공식 SDK provider adapter, `LlmAgentModel`을 등록하고
+플러그인은 `LlmConfig`, 공식 SDK provider adapter 네 개(`OpenAIChatProvider`,
+`OpenAIResponsesProvider`, `AnthropicMessagesProvider`, `GoogleGenerateContentProvider`),
+`LlmAgentModel`을 등록하고
 `IAgentModel -> LlmAgentModel` binding을 설정합니다. SDK가 인증, retry, typed
 response와 stream parsing을 맡고, Spakky는 provider-neutral response/event 변환과
 JSON/tool 검증을 맡습니다. Adapter는 tool을 실행하지 않으며 runner가 현재 provider
@@ -683,7 +686,8 @@ run_input = RunAgentInput(
 
 Runner는 이 값을 `ModelRequest.model_selection`에 싣고, catalog-aware
 `LlmAgentModel`이 route와 connection profile을 해석해 OpenAI Chat Completions,
-Anthropic Messages, Gemini Developer API 또는 Vertex AI adapter로 라우팅합니다.
+OpenAI Responses, Anthropic Messages, Gemini Developer API 또는 Vertex AI adapter로
+라우팅합니다.
 
 Protocol marker는 아래 순서를 문서화된 표준으로 사용합니다. Python decorator는 아래에서 위로 적용되므로 `@Agent`가 class에 가장 가까이 놓이고, protocol marker가 같은 class 위에 metadata를 덧붙입니다.
 
