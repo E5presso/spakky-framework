@@ -149,7 +149,7 @@ nav:
           - RabbitMQ 통합: guides/rabbitmq.md
           - Kafka 통합: guides/kafka.md
           - Transactional Outbox: guides/outbox.md
-          - 사가 오케스트레이션: guides/saga.md
+          - 코리오그래피 사가: guides/saga.md
       - 이벤트 기반 아키텍처:
           - 통합 가이드: guides/event-driven.md
       - 심화:
@@ -170,6 +170,7 @@ nav:
           - 분산 트레이싱: guides/tracing.md
           - OpenTelemetry 통합: guides/opentelemetry.md
           - Actuator 상태 확인: guides/actuator.md
+          - 개발 도구 (분석기와 VS Code 확장): guides/developer-tools.md
           - 애플리케이션 데이터 캐시: guides/cache.md
   - Agent:
       - 개요: sections/agent.md
@@ -256,4 +257,5 @@ nav:
       - ADR-0024 구독자별 전달 계약과 멱등 소비: adr/0024-subscriber-delivery-contract.md
       - ADR-0025 애플리케이션 정의 Agent 이벤트: adr/0025-application-custom-agent-events.md
       - ADR-0026 JSON Schema 2020-12 전체 지원: adr/0026-full-json-schema-2020-12-structured-output.md
+      - ADR-0027 이벤트 Fault 기반 코리오그래피 사가: adr/0027-choreography-saga-with-event-faults.md
       - ADR-0021 Multimodal model content와 explicit LLM execution policy: adr/0021-multimodal-model-content-and-llm-execution-policy.md

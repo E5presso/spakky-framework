@@ -5,6 +5,7 @@ from asyncio import sleep as async_sleep
 from asyncio import wait_for
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
+from logging import getLogger
 from time import monotonic, sleep
 from typing import cast, override
 
@@ -15,6 +16,8 @@ from spakky.core.service.background import (
     AbstractBackgroundService,
 )
 from spakky.domain.models.event import AbstractEvent, AbstractIntegrationEvent
+from spakky.tracing.context import TraceContext
+from spakky.tracing.propagator import ITracePropagator
 
 from spakky.event.delivery import (
     AsyncEventSubscriptions,
@@ -26,6 +29,7 @@ from spakky.event.delivery import (
     DeliveryOutcome,
     DeliveryRetry,
     DeliveryState,
+    EventDeliveryInstruments,
     EventRouting,
     EventSubscriptions,
     HandlerFailure,
@@ -47,6 +51,8 @@ from spakky.event.memory.broker import (
 from spakky.event.memory.config import InMemoryEventConfig
 from spakky.event.redrive import IAsyncEventRedriver, IEventRedriver, RedriveResult
 from spakky.event.subscription import HandlerName, SubscriberName
+
+logger = getLogger(__name__)
 
 
 class InMemorySettlement:
@@ -169,6 +175,35 @@ class InMemorySettlement:
                 )
 
 
+class InMemoryTracing:
+    """Makes the trace a message was published in the ambient trace of its delivery."""
+
+    @staticmethod
+    def enter(
+        propagator: ITracePropagator | None, message: InMemoryMessage
+    ) -> TraceContext | None:
+        """Activate the publisher's trace and return the one that was active.
+
+        Without a propagator, or without trace headers on the message, the
+        ambient trace is left as it is.
+        """
+        previous = TraceContext.get()
+        if propagator is None:
+            return previous
+        parent = propagator.extract(dict(message.headers))
+        if parent is not None:
+            TraceContext.set(parent)
+        return previous
+
+    @staticmethod
+    def leave(previous: TraceContext | None) -> None:
+        """Restore the trace that was active before `enter`."""
+        if previous is None:
+            TraceContext.clear()
+        else:
+            TraceContext.set(previous)
+
+
 @Pod()
 class InMemoryEventConsumer(
     IIntegrationEventConsumer, IEventRedriver, AbstractBackgroundService
@@ -177,15 +212,23 @@ class InMemoryEventConsumer(
 
     _broker: InMemoryEventBroker
     _config: InMemoryEventConfig
+    _propagator: ITracePropagator | None
+    _instruments: EventDeliveryInstruments | None
     _subscriptions: EventSubscriptions
     _adapters: dict[type[AbstractEvent], TypeAdapter[AbstractEvent]]
 
     def __init__(
-        self, broker: InMemoryEventBroker, config: InMemoryEventConfig
+        self,
+        broker: InMemoryEventBroker,
+        config: InMemoryEventConfig,
+        propagator: ITracePropagator | None = None,
+        instruments: EventDeliveryInstruments | None = None,
     ) -> None:
         super().__init__()
         self._broker = broker
         self._config = config
+        self._propagator = propagator
+        self._instruments = instruments
         self._subscriptions = EventSubscriptions(config.retry)
         self._adapters = {}
         broker.attach(self.drain)
@@ -226,7 +269,11 @@ class InMemoryEventConsumer(
     def run(self) -> None:
         """Deliver messages as they arrive until the service is stopped."""
         while not self._stop_event.is_set():
-            self._drain(self._stop_event.wait)
+            try:
+                self._drain(self._stop_event.wait)
+            except Exception:
+                # 루프가 끝나면 서비스를 다시 띄울 때까지 어떤 메시지도 전달되지 않는다.
+                logger.exception("In-memory event delivery failed; continuing")
             self._stop_event.wait(self._config.poll_interval)
 
     @override
@@ -247,16 +294,23 @@ class InMemoryEventConsumer(
         key = self._key(delivery)
         succeeded = 0
         failed = 0
-        for entry in self._broker.take_dead_letters(key, limit):
-            outcome = self._deliver(
-                delivery,
-                entry.message.model_copy(
-                    update={
-                        "state": DeliveryState(pending=entry.dead_letter.pending),
-                        "not_before": 0.0,
-                    }
-                ),
-            )
+        entries = self._broker.take_dead_letters(key, limit)
+        for index, entry in enumerate(entries):
+            try:
+                outcome = self._deliver(
+                    delivery,
+                    entry.message.model_copy(
+                        update={
+                            "state": DeliveryState(pending=entry.dead_letter.pending),
+                            "not_before": 0.0,
+                        }
+                    ),
+                )
+            except BaseException:
+                # 판정 없이 끝난 redrive는 꺼낸 dead letter를 잃지 않도록 되돌린다.
+                for kept in entries[index:]:
+                    self._broker.add_dead_letter(key, kept)
+                raise
             if isinstance(outcome, DeliveryCompleted):
                 succeeded += 1
                 continue
@@ -325,7 +379,16 @@ class InMemoryEventConsumer(
                 [handler.name for handler in delivery.handlers],
                 error,
             )
-        return delivery.deliver(event, message.state)
+        previous = InMemoryTracing.enter(self._propagator, message)
+        try:
+            return delivery.deliver(
+                event,
+                message.state,
+                instruments=self._instruments,
+                headers=message.headers,
+            )
+        finally:
+            InMemoryTracing.leave(previous)
 
 
 @Pod()
@@ -336,15 +399,23 @@ class AsyncInMemoryEventConsumer(
 
     _broker: InMemoryEventBroker
     _config: InMemoryEventConfig
+    _propagator: ITracePropagator | None
+    _instruments: EventDeliveryInstruments | None
     _subscriptions: AsyncEventSubscriptions
     _adapters: dict[type[AbstractEvent], TypeAdapter[AbstractEvent]]
 
     def __init__(
-        self, broker: InMemoryEventBroker, config: InMemoryEventConfig
+        self,
+        broker: InMemoryEventBroker,
+        config: InMemoryEventConfig,
+        propagator: ITracePropagator | None = None,
+        instruments: EventDeliveryInstruments | None = None,
     ) -> None:
         super().__init__()
         self._broker = broker
         self._config = config
+        self._propagator = propagator
+        self._instruments = instruments
         self._subscriptions = AsyncEventSubscriptions(config.retry)
         self._adapters = {}
         broker.attach_async(self.drain_async)
@@ -385,7 +456,11 @@ class AsyncInMemoryEventConsumer(
     async def run_async(self) -> None:
         """Deliver messages as they arrive until the service is stopped."""
         while not self._stop_event.is_set():
-            await self._drain_async(self._wait_for_stop_async)
+            try:
+                await self._drain_async(self._wait_for_stop_async)
+            except Exception:
+                # 루프가 끝나면 서비스를 다시 띄울 때까지 어떤 메시지도 전달되지 않는다.
+                logger.exception("In-memory event delivery failed; continuing")
             await self._wait_for_stop_async(self._config.poll_interval)
 
     @override
@@ -406,16 +481,23 @@ class AsyncInMemoryEventConsumer(
         key = self._key(delivery)
         succeeded = 0
         failed = 0
-        for entry in self._broker.take_dead_letters(key, limit):
-            outcome = await self._deliver_async(
-                delivery,
-                entry.message.model_copy(
-                    update={
-                        "state": DeliveryState(pending=entry.dead_letter.pending),
-                        "not_before": 0.0,
-                    }
-                ),
-            )
+        entries = self._broker.take_dead_letters(key, limit)
+        for index, entry in enumerate(entries):
+            try:
+                outcome = await self._deliver_async(
+                    delivery,
+                    entry.message.model_copy(
+                        update={
+                            "state": DeliveryState(pending=entry.dead_letter.pending),
+                            "not_before": 0.0,
+                        }
+                    ),
+                )
+            except BaseException:
+                # 판정 없이 끝난 redrive는 꺼낸 dead letter를 잃지 않도록 되돌린다.
+                for kept in entries[index:]:
+                    self._broker.add_dead_letter(key, kept)
+                raise
             if isinstance(outcome, DeliveryCompleted):
                 succeeded += 1
                 continue
@@ -491,4 +573,13 @@ class AsyncInMemoryEventConsumer(
                 [handler.name for handler in delivery.handlers],
                 error,
             )
-        return await delivery.deliver(event, message.state)
+        previous = InMemoryTracing.enter(self._propagator, message)
+        try:
+            return await delivery.deliver(
+                event,
+                message.state,
+                instruments=self._instruments,
+                headers=message.headers,
+            )
+        finally:
+            InMemoryTracing.leave(previous)

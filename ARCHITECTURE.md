@@ -22,7 +22,7 @@
 | **Core** | `spakky-cache` | 애플리케이션 데이터 캐시 계약 (CacheHit, CacheMiss, ICache) |
 | **Core** | `spakky-tracing` | 분산 트레이싱 추상화 (TraceContext, ITracePropagator, W3C Propagator) |
 | **Core** | `spakky-outbox` | Transactional Outbox 패턴 추상화 (IEventBus 교체, Relay) |
-| **Core** | `spakky-saga` | 사가 오케스트레이션 (SagaFlow, SagaStep, ErrorStrategy, 보상 기반 롤백) |
+| **Core** | `spakky-saga` | 코리오그래피 사가 (구독자가 포기한 이벤트의 `Fault` 발행, `@on_fault` 핸들러, 원인 사슬) |
 | **Plugin** | `spakky-fastapi` | FastAPI REST 컨트롤러 통합 |
 | **Plugin** | `spakky-typer` | Typer CLI 컨트롤러 통합 |
 | **Plugin** | `spakky-rabbitmq` | RabbitMQ 이벤트 브로커 통합 |
@@ -62,7 +62,7 @@ graph TD
         cache["spakky-cache<br/>CacheHit · CacheMiss · ICache"]
         tracing["spakky-tracing<br/>TraceContext · Propagator"]
         outbox["spakky-outbox<br/>OutboxEventBus · Relay"]
-        saga["spakky-saga<br/>SagaFlow · SagaStep · Compensation"]
+        saga["spakky-saga<br/>Fault · on_fault · Causation"]
     end
 
     subgraph plugins ["Plugins"]
@@ -122,7 +122,7 @@ graph TD
     outbox --> tracing
     saga --> core
     saga --> domain
-    saga --> auth
+    saga --> event
 
     sqlalchemy --> data
     mediator --> event
@@ -225,7 +225,7 @@ graph TD
 - **태스크 플러그인** (spakky-celery) → `spakky-task` + `spakky-auth` + `spakky-tracing`에 의존 (auth snapshot + 컨텍스트 전파)
 - **로깅 플러그인** (spakky-logging) → `spakky` 코어에만 의존
 - **OTel 플러그인** (spakky-opentelemetry) → `spakky` + `spakky-agent` + `spakky-tracing`에 의존, `spakky-logging` optional
-- **사가 코어** (spakky-saga) → `spakky` + `spakky-domain` + `spakky-auth`에 의존
+- **사가 코어** (spakky-saga) → `spakky` + `spakky-domain` + `spakky-event`에 의존. 이벤트 코어는 saga에 의존하지 않음
 - **gRPC 플러그인** (spakky-grpc) → `spakky` + `spakky-auth` + `spakky-tracing`에 의존 + `grpcio`, `grpcio-health-checking`, `grpcio-reflection`, `protobuf` 외부 의존성
 - **Redis 캐시 플러그인** (spakky-redis) → `spakky-cache` + `spakky-actuator`에 의존 + `redis`, `pydantic-settings` 외부 의존성
 
@@ -345,7 +345,6 @@ Application binding은 애플리케이션 설정이 interface와 구현체 선�
 | `@Repository` | `spakky.data.stereotype.repository` | 데이터 접근 |
 | `@EventHandler` | `spakky.event.stereotype.event_handler` | 이벤트 처리 |
 | `@TaskHandler` | `spakky.task.stereotype.task_handler` | 태스크 핸들러 |
-| `@Saga` | `spakky.saga.stereotype` | 사가 오케스트레이터 |
 | `@GrpcController` | `spakky.plugins.grpc.stereotypes.grpc_controller` | gRPC 서비스 컨트롤러 |
 | `@Aspect` / `@AsyncAspect` | `spakky.core.aop.aspect` | AOP 관점 |
 
@@ -535,7 +534,7 @@ spakky-data = "spakky.data.main:initialize"
 | `spakky-openfga` | `OpenFgaConfig`, `OpenFgaSdkCheckClient`, `OpenFgaAuthProvider` |
 | `spakky-openfga` contribution for `spakky-auth` | `openfga_auth_provider_contribution` |
 | `spakky-data` | `AsyncTransactionalAspect`, `TransactionalAspect`, `AggregateCollector`, `TransactionSynchronization` |
-| `spakky-event` | `AsyncTransactionalEventPublishingAspect`, `TransactionalEventPublishingAspect`, `EventPublisher`, `AsyncEventPublisher`, `AuthContextSnapshotHeaderInjector`, `DirectEventBus`, `AsyncDirectEventBus`, `EventHandlerProviderValidationPostProcessor` |
+| `spakky-event` | `AsyncTransactionalEventPublishingAspect`, `TransactionalEventPublishingAspect`, `EventPublisher`, `AsyncEventPublisher`, `AuthContextSnapshotHeaderInjector`, `EventDeliveryInstruments`, `DirectEventBus`, `AsyncDirectEventBus`, `EventHandlerProviderValidationPostProcessor` |
 | `spakky-fastapi` | `FastAPIConfig`, `fastapi_app`(기존 FastAPI Pod가 없을 때), `FastAPIActuatorConfig`, `BindLifespanPostProcessor`, `AddBuiltInMiddlewaresPostProcessor`, `RegisterActuatorPostProcessor`, `RegisterRoutesPostProcessor` |
 | `spakky-typer` | `typer_app`(기존 Typer Pod가 없을 때), `ActuatorTyperConfig`, `ActuatorTyperCommandPostProcessor`, `TyperCLIPostProcessor` |
 | `spakky-rabbitmq` | `RabbitMQConnectionConfig`, `RabbitMQPostProcessor`, `RabbitMQEventConsumer`, `RabbitMQEventTransport`, `AsyncRabbitMQEventConsumer`, `AsyncRabbitMQEventTransport` |
@@ -551,7 +550,7 @@ spakky-data = "spakky.data.main:initialize"
 | `spakky-celery` | `CeleryConfig`, `celery_app`(기존 Celery Pod가 없을 때), `CeleryPostProcessor`, `CeleryTaskDispatchAspect`, `AsyncCeleryTaskDispatchAspect` |
 | `spakky-tracing` | `W3CTracePropagator` |
 | `spakky-opentelemetry` | `OpenTelemetryConfig`, `OTelSetupPostProcessor`, `LogContextBridge`, `OpenTelemetryAgentTelemetry`; `IAgentTelemetry` binding |
-| `spakky-saga` | (없음 — `@Saga`가 `@Pod` 기반이므로 Pod 스캔만으로 DI 컨테이너가 관리) |
+| `spakky-saga` | `KnownEvents`, `KnownEventPostProcessor`, `CausationContextCarrier`, `FaultDeliveryListener`, `AsyncFaultDeliveryListener` |
 | `spakky-grpc` | `GrpcConfig`, `descriptor_registry`, `grpc_server_spec`, `RegisterServicesPostProcessor`, `AddInterceptorsPostProcessor`, `BindServerPostProcessor` |
 | `spakky-redis` | `RedisCacheConfig`, `RedisCache`, `redis_cache_health_probe`, `redis_cache_metrics_info_contributor` |
 | `spakky-llm` | `LlmConfig`, `OpenAIChatProvider`, `OpenAIResponsesProvider`, `AnthropicMessagesProvider`, `GoogleGenerateContentProvider`, `LlmAgentModel` |
@@ -1032,6 +1031,20 @@ class UserEventHandler:
 
 코어의 `EventHandlerProviderValidationPostProcessor`는 handler의 이벤트 종류·동기/비동기에 맞는 consumer를 검증합니다. 제공자가 없으면 `EventHandlerProviderUnavailableError`로 기동을 실패시킵니다. dispatcher 없이 Domain Event를 발행하면 `DomainEventDispatcherUnavailableError`, 기본 EventBus에서 transport 없이 Integration Event를 발행하면 `IntegrationEventTransportUnavailableError`입니다.
 
+### 전달 훅 (`spakky.event.delivery`)
+
+소비자(Kafka, RabbitMQ, 메모리 구현체)와 mediator는 `EventDeliveryInstruments` Pod 하나를 주입받습니다. 이 Pod는 다른 패키지가 등록한 구현체를 선택 주입으로 모읍니다. 구현체가 없으면 각 값은 `None`이고 전달 동작은 바뀌지 않습니다.
+
+| 타입 | 호출되는 때 | 구현체 |
+|------|-------------|--------|
+| `IEventContextCarrier` | 이벤트 버스가 통합 이벤트의 헤더를 만들 때 `inject(headers)`, 소비자가 한 이벤트의 핸들러를 돌리는 동안 `scope(event, headers)` | `spakky-saga`의 `CausationContextCarrier` |
+| `IDeliveryListener` | sync 소비자의 전달 시도 하나가 끝날 때 `settled(event, outcome)` | `spakky-saga`의 `FaultDeliveryListener` |
+| `IAsyncDeliveryListener` | async 소비자의 전달 시도 하나가 끝날 때 `settled(event, outcome)` | `spakky-saga`의 `AsyncFaultDeliveryListener` |
+| `IEventTelemetry` | 발행과 핸들러 호출마다 스팬 기록 | `spakky-opentelemetry`의 `OpenTelemetryEventTelemetry` |
+
+- `settled`는 `IEventContextCarrier`의 `scope` 안에서, 소비자가 `DeliveryOutcome`에 따라 메시지를 확인(ack, offset commit)하기 전에 호출됩니다. `settled`가 예외를 내면 예외가 `deliver()` 밖으로 나가고 메시지는 확인되지 않은 채 다시 전달됩니다.
+- `DirectEventBus`, `AsyncDirectEventBus`, `OutboxEventBus`, `AsyncOutboxEventBus`는 `EventDeliveryInstruments`를 받지 않고 `IEventTelemetry`와 `IEventContextCarrier`를 생성자 인자 `telemetry`, `carrier`로 직접 선택 주입받습니다. listener가 `DirectEventBus`를 주입받으므로, 버스가 `EventDeliveryInstruments`를 받으면 생성 순서가 순환하기 때문입니다.
+
 ### 트랜잭션-이벤트 통합
 
 `TransactionalEventPublishingAspect`가 `@Transactional` 메서드가 연 physical transaction이 commit된 뒤 이벤트를 자동 발행합니다.
@@ -1333,119 +1346,86 @@ Agent persistence도 같은 contribution 모델을 사용합니다. `spakky.cont
 
 ## 사가 레이어 (spakky-saga)
 
-분산 트랜잭션의 보상(compensation) 기반 롤백을 오케스트레이션합니다. `SagaFlow`와 `SagaStep`을 조합하여 비즈니스 프로세스를 선언적으로 모델링합니다.
+구독자가 이벤트 처리를 포기하면 그 이벤트의 `Fault`를 발행하고, 이벤트를 낸 쪽이 `@on_fault` 핸들러로 받아 자기 일을 되돌립니다. 흐름을 한 곳에서 지휘하는 오케스트레이터는 없습니다. `spakky-saga`는 `spakky-event`의 전달 훅(`IDeliveryListener`, `IAsyncDeliveryListener`, `IEventContextCarrier`) 구현체를 Pod로 등록하고, `spakky-event`는 `spakky-saga`를 import하지 않습니다.
 
-### `@Saga` 스테레오타입
-
-`@Saga`는 `@Pod`의 서브클래스입니다. 사가 오케스트레이터 클래스를 마킹합니다.
+### `Fault`와 `@on_fault`
 
 ```python
-from spakky.saga.stereotype import Saga
-from spakky.saga.base import AbstractSaga
+from spakky.event.stereotype.event_handler import EventHandler, on_event
+from spakky.saga import Fault, on_fault
 
-@Saga()
-class OrderSaga(AbstractSaga[OrderSagaData]):
-    ...
-```
-
-### `AbstractSaga`와 `@saga_step` 디스크립터
-
-`AbstractSaga[SagaDataT]`는 사가의 기본 클래스로, 추상 메서드 `flow()`와 실행 진입점 `execute(data)`를 제공합니다. `execute()`는 내부적으로 `run_saga_flow(self.flow(), data, saga_name=type(self).__name__)`를 호출합니다.
-
-사가 step 역할을 하는 async 메서드에는 `@saga_step` 데코레이터를 **명시적으로** 붙여야 합니다. 데코레이터는 `_SagaStepDescriptor`를 반환하여 인스턴스 접근 시 `SagaStep`을 돌려주고, 이를 통해 `>>`, `&`, `|` 연산자가 타입 안전하게 동작합니다.
-
-```python
-from spakky.saga import AbstractSaga, Saga, SagaFlow, saga_step
-
-@Saga()
-class OrderSaga(AbstractSaga[OrderSagaData]):
-    @saga_step
-    async def create_order(self, data: OrderSagaData) -> OrderSagaData:
+@EventHandler(subscriber="quota")
+class QuotaHandler:
+    @on_event(DocumentSubmitted)
+    async def reserve(self, event: DocumentSubmitted) -> None:
         ...
 
-    @saga_step
-    async def cancel_order(self, data: OrderSagaData) -> None:
+    @on_fault(QuotaReserved)
+    async def release(self, fault: Fault[QuotaReserved]) -> None:
         ...
-
-    @saga_step
-    async def reserve_stock(self, data: OrderSagaData) -> OrderSagaData:
-        ...
-
-    def flow(self) -> SagaFlow[OrderSagaData]:
-        return SagaFlow(items=(
-            self.create_order >> self.cancel_order,  # Transaction
-            self.reserve_stock,                      # SagaStep (보상 없음)
-        ))
 ```
 
-### `SagaFlow`와 흐름 연산자
+`Fault[QuotaReserved]`는 `QuotaReserved`를 받은 구독자가 그 이벤트를 포기했다는 뜻의 이벤트입니다. `Fault.of_type(QuotaReserved)`가 `QuotaReserved`용 클래스를 처음 한 번 만들고, `@on_fault(QuotaReserved)`는 그 클래스로 `EventRoute`를 붙입니다. 그래서 소비자와 mediator에는 Fault를 위한 분기가 없습니다.
 
-`SagaFlow`는 `>>` (보상 결합), `&` (병렬), `|` (에러 전략) 연산자를 사용하여 DSL 기반으로 흐름을 조합합니다. 빌더 함수 `step()`, `parallel()`, `saga_flow()`도 제공됩니다.
+| 원래 이벤트 | Fault 클래스 | 전달 |
+|-------------|--------------|------|
+| `AbstractIntegrationEvent` | `IntegrationFault` | 브로커. 이름은 `<원래 이벤트 이름>.fault`, `partition_key`는 원래 이벤트의 값 |
+| `AbstractDomainEvent` | `DomainFault` | 프로세스 안. `IEventDispatcher`, `IAsyncEventDispatcher` |
 
-```python
-from spakky.saga.flow import SagaFlow, step, parallel, saga_flow
-from spakky.saga.strategy import Compensate, Skip, Retry
+`Fault`의 필드는 `event`(원래 이벤트), `subscriber`(포기한 구독자), `failures`(`HandlerFailure` 튜플), `attempts`, `failed_at`이고, `error` 프로퍼티는 `failures`를 한 줄 문자열로 잇습니다. `event_id`는 원래 이벤트의 `event_id`와 구독자 이름에서 만든 UUIDv5라서, 같은 포기에서 나온 Fault는 몇 번 발행돼도 `event_id`가 같습니다.
 
-# 연산자 방식 (AbstractSaga.flow() 내부)
-flow = SagaFlow(items=(
-    self.create_order >> self.cancel_order,           # Transaction
-    self.reserve_stock | Retry(max_attempts=3),       # SagaStep + ErrorStrategy
-))
+### Fault를 내는 자리
 
-# 빌더 함수 방식
-flow = saga_flow(
-    step(create_order_fn, compensate=cancel_order_fn),
-    parallel(reserve_stock_fn, process_payment_fn),
-)
+`FaultDeliveryListener`(async는 `AsyncFaultDeliveryListener`)가 `settled(event, outcome)`에서 `DeliveryOutcome`을 봅니다.
+
+| `outcome` | `event` | 하는 일 |
+|-----------|---------|---------|
+| `DeliveryDeadLettered` | Fault가 아닌 이벤트 | `Fault.of(event, dead_letter)`를 발행합니다 |
+| `DeliveryDeadLettered` | Fault | 아무것도 하지 않습니다. Fault의 Fault는 없습니다 |
+| `DeliveryCompleted` | Fault | 원인 사슬의 첫 이벤트를 `KnownEvents`로 되돌려 그 이벤트의 Fault(`fault.passed_to(parent)`)를 발행합니다 |
+| `DeliveryRetry`, `DeliveryDeferred` | 모두 | 아무것도 하지 않습니다 |
+
+통합 이벤트의 Fault는 `DirectEventBus`(async는 `AsyncDirectEventBus`)로 바로 브로커에 보냅니다. `spakky-outbox`가 로드돼 있어도 outbox 테이블을 거치지 않습니다. 메시지를 소비하는 중에는 outbox 레코드를 함께 커밋할 비즈니스 트랜잭션이 없기 때문입니다. 도메인 이벤트의 Fault는 컨테이너에서 찾은 `IEventDispatcher`(async는 `IAsyncEventDispatcher`)로 보내고, dispatcher가 없으면 `FaultDispatcherUnavailableError`가 납니다.
+
+### 원인 사슬
+
+```mermaid
+sequenceDiagram
+  participant Documents as 문서 서비스
+  participant Quota as 용량 서비스
+  participant Storage as 저장소 서비스
+
+  Documents->>Quota: DocumentSubmitted
+  Quota->>Storage: QuotaReserved (causes: DocumentSubmitted)
+  Note over Storage: 구독자 storage가 포기
+  Storage-->>Quota: Fault[QuotaReserved] (causes: DocumentSubmitted)
+  Note over Quota: @on_fault(QuotaReserved) 완료
+  Quota-->>Documents: Fault[DocumentSubmitted]
 ```
 
-| 연산자 | 의미 | 생성 타입 |
-|--------|------|----------|
-| `>>` | 보상 함수 결합 (action + compensate) | `Transaction[T]` |
-| `&` | 병렬 실행 | `Parallel[T]` |
-| `\|` | 에러 전략 연결 | 동일 타입 (`SagaStep` 또는 `Transaction`) + `ErrorStrategy` |
+`CausationContextCarrier`가 원인 사슬을 나릅니다.
 
-### `ErrorStrategy`
+- `scope(event, headers)`: 핸들러가 도는 동안 `Causation`을 `ContextVar`에 둡니다. 받은 이벤트의 원인은 `x-spakky-saga-causes` 헤더(`CAUSES_HEADER`)에서 읽고, 헤더가 없는 프로세스 안 전달에서는 지금 발행 중인 원인을 씁니다.
+- `inject(headers)`: 핸들러 안에서 나가는 통합 이벤트에 `x-spakky-saga-causes` 헤더를 붙입니다. 값은 `Cause`(이벤트 이름과 JSON 본문)의 목록이고 가까운 원인이 앞에 오며, 16개(`MAX_CAUSES`)까지만 싣습니다.
+- Fault를 처리하는 동안 나가는 이벤트에는 원인을 싣지 않습니다. 되돌리는 유스케이스가 낸 이벤트는 새 흐름입니다.
 
-| 전략 | 시그니처 | 설명 |
-|------|---------|------|
-| `Compensate` | `Compensate()` | 역순 보상을 트리거 (기본값) |
-| `Skip` | `Skip()` | 실패를 무시하고 다음 단계로 진행 |
-| `Retry` | `Retry(max_attempts=3, backoff=ExponentialBackoff(), then=Compensate())` | 지정 횟수만큼 재시도 후 `then` 전략 적용 |
-| `ExponentialBackoff` | `ExponentialBackoff(base=1.0)` | `Retry`의 `backoff` 파라미터로 사용되는 지수 백오프 전략 |
-
-### `SagaResult`와 실행 엔진
-
-`run_saga_flow(flow, data, *, saga_name=...)` 함수가 `SagaFlow`를 실행하고 `SagaResult`를 반환합니다. `AbstractSaga.execute()`는 이 함수의 얇은 래퍼입니다. 실행은 순차 step → 병렬 그룹 → 실패 시 역순 보상 순서로 진행되며, 각 단계는 `[saga=... step=... status=... elapsed=...ms]` 형식의 구조화 로그를 남깁니다.
-
-| 컴포넌트 | 필드 | 설명 |
-|---------|------|------|
-| `SagaResult[T]` | `status`, `data`, `failed_step`, `error`, `history`, `elapsed` | 사가 실행 결과. 예외를 발생시키지 않고 결과를 전달 |
-| `StepRecord` | `name`, `status`, `elapsed` | 단일 step의 실행 기록 |
-| `StepStatus` | `COMMITTED`, `FAILED`, `COMPENSATED` | 개별 step의 실행 상태 |
-| `SagaStatus` | `STARTED`, `RUNNING`, `COMPENSATING`, `COMPLETED`, `FAILED`, `TIMED_OUT` | 사가 전체 상태 (6가지) |
-
-### `AbstractSagaData`
-
-`@immutable` + `AbstractDomainModel`을 확장한 사가 데이터 모델입니다. `saga_id: UUID` 필드를 기본 제공하며, 각 단계에서 읽기 전용으로 전달됩니다.
+`KnownEventPostProcessor`는 `@EventHandler` 클래스의 `@on_event` 이벤트 타입을 `KnownEvents`에 모읍니다. `KnownEvents.restore(cause)`가 헤더의 `Cause`를 이벤트 객체로 되돌리고, 그 타입을 받는 핸들러가 애플리케이션에 없으면 경고 로그를 남기고 Fault를 더 올리지 않습니다.
 
 ### 에러 계층
 
 ```mermaid
 flowchart TD
     base["AbstractSpakkySagaError<br/>ABC"]
-    flow[SagaFlowDefinitionError]
-    compensation[SagaCompensationFailedError]
-    timeout[SagaStepTimeoutError]
-    merge[SagaParallelMergeConflictError]
-    engine[SagaEngineNotConnectedError]
+    unsupported[UnsupportedFaultEventTypeError]
+    dispatcher[FaultDispatcherUnavailableError]
+    unserializable[UnserializableCauseEventError]
 
-    base --> flow
-    base --> compensation
-    base --> timeout
-    base --> merge
-    base --> engine
+    base --> unsupported
+    base --> dispatcher
+    base --> unserializable
 ```
+
+> **설계 배경**: [ADR-0027](docs/adr/0027-choreography-saga-with-event-faults.md) 참조.
 
 ---
 
@@ -1587,7 +1567,7 @@ Parent는 ambient `TraceContext`가 있으면 같은 trace/span id·flags의 non
 | [0004](docs/adr/0004-distributed-tracing-architecture.md) | 분산 tracing architecture | Accepted |
 | [0005](docs/adr/0005-merge-outbox-sqlalchemy-into-sqlalchemy.md) | Outbox SQLAlchemy 구현 통합 | Accepted |
 | [0006](docs/adr/0006-move-outbox-to-core.md) | `spakky-outbox` core 승격 | Accepted |
-| [0007](docs/adr/0007-spakky-saga-plan.md) | Saga orchestration core | Accepted |
+| [0007](docs/adr/0007-spakky-saga-plan.md) | Saga orchestration core | Superseded by [0027](docs/adr/0027-choreography-saga-with-event-faults.md) |
 | [0008](docs/adr/0008-type-safety-hardening.md) | Type safety hardening | Accepted |
 | [0009](docs/adr/0009-agentic-hexagonal-architecture.md) | Agentic Hexagonal Architecture | Accepted |
 | [0010](docs/adr/0010-feature-contribution-policy.md) | Feature contribution policy | Accepted |
@@ -1603,6 +1583,7 @@ Parent는 ambient `TraceContext`가 있으면 같은 trace/span id·flags의 non
 | [0020](docs/adr/0020-agent-memory-evaluation-cost-telemetry.md) | Semantic memory, evaluation, pricing과 Agent telemetry | Accepted |
 | [0021](docs/adr/0021-multimodal-model-content-and-llm-execution-policy.md) | Multimodal model content와 explicit LLM execution policy | Accepted |
 | [0023](docs/adr/0023-live-per-run-signal-mailbox.md) | 실행별 신호 메일박스와 control·steering 두 차선 | Accepted |
+| [0027](docs/adr/0027-choreography-saga-with-event-faults.md) | 이벤트 `Fault`와 `@on_fault` 기반 코리오그래피 사가, 오케스트레이터 삭제 | Accepted |
 
 ---
 

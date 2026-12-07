@@ -1,0 +1,633 @@
+//! Finding pods and the pod each constructor parameter receives.
+
+mod common;
+
+use std::collections::BTreeSet;
+
+use common::{
+    FINES, FINES_FILE, LENDING_FILE, PAYMENTS, PAYMENTS_FILE, Project, line_in, line_of, place,
+};
+use serde_json::json;
+use spakky_analyzer::places::Insertion;
+use spakky_analyzer::pods::{ChoiceReason, DependencyState, PodGraph, PodKind};
+
+const PRIMARY_IMPORT: &str = "from spakky.core.pod.annotations.primary import Primary\n";
+const AMBIGUOUS_ADVICE: &str = "Mark one with @Primary, or select one with a Qualifier.";
+
+/// Return each parameter of a pod with its state and the names of the pods it receives.
+fn states<'g>(graph: &'g PodGraph, pod: &str) -> Vec<(&'g str, DependencyState, Vec<&'g str>)> {
+    let owner = graph
+        .pods
+        .iter()
+        .find(|p| p.name == pod)
+        .expect("the pod exists");
+    owner
+        .dependencies
+        .iter()
+        .map(|d| {
+            let chosen = d
+                .chosen
+                .iter()
+                .map(|c| graph.pods[*c].name.as_str())
+                .collect();
+            (d.name.as_str(), d.state, chosen)
+        })
+        .collect()
+}
+
+fn names<'g>(pods: &[&'g spakky_analyzer::pods::PodInfo]) -> Vec<&'g str> {
+    pods.iter().map(|pod| pod.name.as_str()).collect()
+}
+
+#[test]
+fn analyze_expect_class_and_function_pods_with_stereotypes() {
+    let graph = Project::write().pods();
+
+    let found: BTreeSet<(&str, &str)> = graph
+        .pods
+        .iter()
+        .map(|pod| (pod.name.as_str(), pod.stereotype.as_str()))
+        .collect();
+    assert_eq!(
+        found,
+        BTreeSet::from([
+            ("SqlLoanRepository", "Repository"),
+            ("CachedLoanRepository", "Repository"),
+            ("EmailNotifier", "Pod"),
+            ("SmsNotifier", "Pod"),
+            ("audit_log", "Pod"),
+            ("LendBookUseCase", "UseCase"),
+            ("ReminderHandler", "EventHandler"),
+            ("Shelf", "Pod"),
+            ("Catalog", "Pod"),
+            ("CardGateway", "PaymentGateway"),
+            ("BankGateway", "PaymentGateway"),
+            ("paper_receipt", "Pod"),
+            ("mail_receipt", "Pod"),
+            ("PaperLedger", "Pod"),
+            ("CloudLedger", "Pod"),
+            ("PayFineWorkflow", "Workflow"),
+            ("LocalFineTable", "Gateway"),
+            ("RemoteFineTable", "Gateway"),
+            ("FineCalculator", "Gateway"),
+        ])
+    );
+    let kind = |name: &str| {
+        graph
+            .pods
+            .iter()
+            .find(|pod| pod.name == name)
+            .map(|pod| pod.kind)
+    };
+    assert_eq!(kind("audit_log"), Some(PodKind::Function));
+    assert_eq!(kind("LendBookUseCase"), Some(PodKind::Class));
+}
+
+#[test]
+fn analyze_with_project_stereotype_expect_pod_with_its_parameters() {
+    let graph = Project::write().pods();
+
+    let pods: Vec<&str> = graph.pods.iter().map(|pod| pod.name.as_str()).collect();
+    assert!(pods.contains(&"CardGateway") && pods.contains(&"PayFineWorkflow"));
+    for declared in ["Gateway", "PaymentGateway", "Workflow", "IPaymentGateway"] {
+        assert!(!pods.contains(&declared));
+    }
+    assert_eq!(
+        states(&graph, "PayFineWorkflow"),
+        [
+            ("gateway", DependencyState::Ambiguous, vec![]),
+            ("receipt", DependencyState::Ambiguous, vec![]),
+            ("ledger", DependencyState::Ambiguous, vec![]),
+        ]
+    );
+}
+
+#[test]
+fn analyze_expect_reason_each_pod_was_chosen() {
+    let graph = Project::write().pods();
+    let owner = graph
+        .pods
+        .iter()
+        .find(|p| p.name == "LendBookUseCase")
+        .expect("the use case");
+
+    let reasons: Vec<(&str, ChoiceReason)> = owner
+        .dependencies
+        .iter()
+        .map(|d| (d.name.as_str(), d.reason))
+        .collect();
+    assert_eq!(
+        reasons,
+        [
+            ("loans", ChoiceReason::Primary),
+            ("notifier", ChoiceReason::NotChosen),
+            ("clock", ChoiceReason::NotChosen),
+            ("bus", ChoiceReason::NotChosen),
+            ("notifiers", ChoiceReason::NotChosen),
+            ("picked", ChoiceReason::NotChosen),
+            ("sms", ChoiceReason::Name),
+            ("audit", ChoiceReason::OnlyCandidate),
+            ("later", ChoiceReason::NotChosen),
+        ]
+    );
+}
+
+#[test]
+fn analyze_expect_each_parameter_resolved_like_the_container() {
+    let graph = Project::write().pods();
+
+    assert_eq!(
+        states(&graph, "LendBookUseCase"),
+        [
+            (
+                "loans",
+                DependencyState::Resolved,
+                vec!["CachedLoanRepository"]
+            ),
+            ("notifier", DependencyState::Ambiguous, vec![]),
+            ("clock", DependencyState::Missing, vec![]),
+            ("bus", DependencyState::External, vec![]),
+            (
+                "notifiers",
+                DependencyState::Collection,
+                vec!["EmailNotifier", "SmsNotifier"]
+            ),
+            ("picked", DependencyState::Qualified, vec![]),
+            ("sms", DependencyState::Resolved, vec!["SmsNotifier"]),
+            ("audit", DependencyState::Resolved, vec!["audit_log"]),
+            ("later", DependencyState::External, vec![]),
+        ]
+    );
+}
+
+#[test]
+fn analyze_with_inherited_constructor_expect_base_parameters() {
+    let graph = Project::write().pods();
+
+    let handler = states(&graph, "ReminderHandler");
+    assert_eq!(
+        handler[0],
+        ("lend", DependencyState::Resolved, vec!["LendBookUseCase"])
+    );
+}
+
+#[test]
+fn targets_on_parameter_expect_candidate_pods() {
+    let graph = Project::write().pods();
+
+    let targets = graph.targets(LENDING_FILE, line_of("loans: ILoanRepository,"), 10);
+
+    assert_eq!(
+        targets.into_iter().collect::<Vec<_>>(),
+        [
+            place(LENDING_FILE, line_of("class SqlLoanRepository")),
+            place(LENDING_FILE, line_of("class CachedLoanRepository")),
+        ]
+    );
+}
+
+#[test]
+fn targets_on_pod_expect_parameters_it_is_injected_into() {
+    let graph = Project::write().pods();
+
+    let targets = graph.targets(LENDING_FILE, line_of("class CachedLoanRepository"), 0);
+
+    assert_eq!(
+        targets.into_iter().collect::<Vec<_>>(),
+        [
+            place(LENDING_FILE, line_of("def audit_log(")),
+            place(LENDING_FILE, line_of("loans: ILoanRepository,")),
+        ]
+    );
+}
+
+#[test]
+fn targets_with_two_parameters_on_a_line_expect_the_one_under_the_cursor() {
+    let graph = Project::write().pods();
+    let text = "    def __init__(self, lend: LendBookUseCase, bus: IAsyncEventBus)";
+    let line = line_of("def __init__(self, lend: LendBookUseCase, bus");
+    let column = u32::try_from(text.find("lend").expect("the parameter")).expect("fits");
+
+    assert_eq!(
+        graph
+            .targets(LENDING_FILE, line, column)
+            .into_iter()
+            .collect::<Vec<_>>(),
+        [place(LENDING_FILE, line_of("class LendBookUseCase"))]
+    );
+    assert!(graph.targets("contracts.py", 1, 0).is_empty());
+}
+
+#[test]
+fn lenses_expect_injection_count_and_chosen_pod() {
+    let graph = Project::write().pods();
+    let lenses = graph.lenses(LENDING_FILE);
+    let titles: Vec<(u32, &str)> = lenses
+        .iter()
+        .map(|lens| (lens.place.line, lens.title.as_str()))
+        .collect();
+
+    for expected in [
+        (
+            line_of("class CachedLoanRepository"),
+            "pod: injected into 2 places",
+        ),
+        (
+            line_of("class LendBookUseCase"),
+            "pod: injected into 1 place",
+        ),
+        (
+            line_of("loans: ILoanRepository,"),
+            "loans ← CachedLoanRepository",
+        ),
+        (
+            line_of("notifier: INotifier,"),
+            "notifier ← 2 pods, none chosen",
+        ),
+        (line_of("clock: IClock,"), "clock ← no pod"),
+        (
+            line_of("bus: IAsyncEventBus,"),
+            "bus ← IAsyncEventBus, provided outside this workspace",
+        ),
+        (
+            line_of("notifiers: list[INotifier],"),
+            "notifiers ← all 2 pods of INotifier",
+        ),
+        (
+            line_of("picked: Annotated"),
+            "picked ← one of 2 pods, chosen by its Qualifier",
+        ),
+    ] {
+        assert!(titles.contains(&expected), "missing {expected:?}");
+    }
+    assert!(graph.lenses("contracts.py").is_empty());
+}
+
+#[test]
+fn findings_expect_ambiguous_missing_and_cycle() {
+    let graph = Project::write().pods();
+    let findings: BTreeSet<(String, u32, &str, String)> = graph
+        .findings()
+        .into_iter()
+        .map(|f| (f.place.path, f.place.line, f.severity.name(), f.message))
+        .collect();
+
+    let ambiguous = |file: &str, line: u32, requested: &str, pods: &str| {
+        let message = format!("2 pods provide {requested} ({pods}). {AMBIGUOUS_ADVICE}");
+        (file.to_owned(), line, "error", message)
+    };
+    let cycle = |line: u32| {
+        let message = "Pod dependency cycle: Shelf -> Catalog -> Shelf.".to_owned();
+        (LENDING_FILE.to_owned(), line, "error", message)
+    };
+    let shared = line_in("self, gateway: IPaymentGateway", PAYMENTS);
+    assert_eq!(
+        findings,
+        BTreeSet::from([
+            ambiguous(
+                LENDING_FILE,
+                line_of("notifier: INotifier,"),
+                "INotifier",
+                "EmailNotifier, SmsNotifier"
+            ),
+            (
+                LENDING_FILE.to_owned(),
+                line_of("clock: IClock,"),
+                "warning",
+                "No pod in this workspace provides IClock.".to_owned()
+            ),
+            cycle(line_of("catalog: \"Catalog\"")),
+            cycle(line_of("shelf: Shelf")),
+            ambiguous(
+                PAYMENTS_FILE,
+                shared,
+                "IPaymentGateway",
+                "CardGateway, BankGateway"
+            ),
+            ambiguous(
+                PAYMENTS_FILE,
+                shared,
+                "Receipt",
+                "paper_receipt, mail_receipt"
+            ),
+            ambiguous(PAYMENTS_FILE, shared, "ILedger", "PaperLedger, CloudLedger"),
+            ambiguous(
+                FINES_FILE,
+                line_in("table: IFineTable", FINES),
+                "IFineTable",
+                "LocalFineTable, RemoteFineTable"
+            ),
+        ])
+    );
+}
+
+#[test]
+fn findings_expect_ambiguous_finding_names_its_parameter() {
+    let findings = Project::write().pods().findings();
+    let parameter = |start: &str| {
+        let finding = findings
+            .iter()
+            .find(|f| f.message.starts_with(start))
+            .expect("the finding");
+        finding.parameter.clone()
+    };
+
+    assert_eq!(
+        parameter("2 pods provide Receipt"),
+        Some(("payments.PayFineWorkflow".to_owned(), "receipt".to_owned()))
+    );
+    assert_eq!(parameter("No pod in this workspace provides IClock."), None);
+}
+
+#[test]
+fn tree_expect_dependencies_and_users_of_each_pod() {
+    let tree = Project::write().pods().tree();
+    let pod = |name: &str| {
+        let pods = tree.as_array().expect("a list of pods");
+        pods.iter()
+            .find(|pod| pod["name"] == name)
+            .expect("the pod")
+            .clone()
+    };
+
+    let cached = pod("CachedLoanRepository");
+    assert_eq!(cached["primary"], true);
+    assert_eq!(
+        cached["injectedInto"],
+        json!([
+            {
+                "id": "lending.audit_log",
+                "name": "audit_log",
+                "parameter": "loans",
+                "place": {"path": LENDING_FILE, "line": line_of("def audit_log(")},
+            },
+            {
+                "id": "lending.LendBookUseCase",
+                "name": "LendBookUseCase",
+                "parameter": "loans",
+                "place": {"path": LENDING_FILE, "line": line_of("loans: ILoanRepository,")},
+            },
+        ])
+    );
+    assert_eq!(
+        pod("audit_log")["dependencies"],
+        json!([{
+            "name": "loans",
+            "type": "ILoanRepository",
+            "state": "resolved",
+            "place": {"path": LENDING_FILE, "line": line_of("def audit_log(")},
+            "pods": [{
+                "id": "lending.CachedLoanRepository",
+                "name": "CachedLoanRepository",
+                "place": {"path": LENDING_FILE, "line": line_of("class CachedLoanRepository")},
+            }],
+        }])
+    );
+}
+
+#[test]
+fn hover_on_parameter_expect_chosen_pod_and_reason() {
+    let graph = Project::write().pods();
+    let cached = format!(
+        "**CachedLoanRepository** (`lending.py:{}`, primary)",
+        line_of("class CachedLoan")
+    );
+    let sql = format!(
+        "**SqlLoanRepository** (`lending.py:{}`)",
+        line_of("class SqlLoan")
+    );
+    let sms = format!(
+        "**SmsNotifier** (`lending.py:{}`)",
+        line_of("class SmsNotifier")
+    );
+    let email = format!(
+        "**EmailNotifier** (`lending.py:{}`)",
+        line_of("class EmailNotifier")
+    );
+
+    assert_eq!(
+        graph.hover(LENDING_FILE, line_of("loans: ILoanRepository,"), 8),
+        Some(format!(
+            "**loans**: `ILoanRepository`\n\nInjects {cached}: it is the only `@Primary` among the 2 pods that provide `ILoanRepository`.\n\nCandidates:\n- {sql}\n- {cached}"
+        ))
+    );
+    assert_eq!(
+        graph.hover(LENDING_FILE, line_of("sms: INotifier,"), 8),
+        Some(format!(
+            "**sms**: `INotifier`\n\nInjects {sms}: its pod name equals the parameter name `sms`, among the 2 pods that provide `INotifier`.\n\nCandidates:\n- {email}\n- {sms}"
+        ))
+    );
+    assert_eq!(
+        graph.hover(LENDING_FILE, line_of("audit: \"AuditLog\","), 8),
+        Some(format!(
+            "**audit**: `AuditLog`\n\nInjects **audit_log** (`lending.py:{}`): it is the only pod that provides `AuditLog`.",
+            line_of("def audit_log(")
+        ))
+    );
+}
+
+#[test]
+fn hover_on_parameter_without_one_pod_expect_what_happens_instead() {
+    let graph = Project::write().pods();
+    let candidates = format!(
+        "Candidates:\n- **EmailNotifier** (`lending.py:{}`)\n- **SmsNotifier** (`lending.py:{}`)",
+        line_of("class EmailNotifier"),
+        line_of("class SmsNotifier")
+    );
+    let hover = |text: &str| graph.hover(LENDING_FILE, line_of(text), 8);
+
+    assert_eq!(
+        hover("notifier: INotifier,"),
+        Some(format!(
+            "**notifier**: `INotifier`\n\nAmbiguous: 2 pods provide `INotifier` and the container cannot choose one. It takes the only `@Primary`, or else the pod whose name equals the parameter name.\n\n{candidates}"
+        ))
+    );
+    assert_eq!(
+        hover("notifiers: list[INotifier],"),
+        Some(format!(
+            "**notifiers**: `INotifier`\n\nInjects all 2 pods that provide `INotifier`, as a collection.\n\n{candidates}"
+        ))
+    );
+    assert_eq!(
+        hover("picked: Annotated"),
+        Some(format!(
+            "**picked**: `INotifier`\n\nIts `Qualifier` chooses one of the 2 pods that provide `INotifier` when the application starts.\n\n{candidates}"
+        ))
+    );
+    assert_eq!(
+        hover("clock: IClock,").as_deref(),
+        Some("**clock**: `IClock`\n\nMissing: no pod in this workspace provides `IClock`.")
+    );
+    assert_eq!(
+        hover("bus: IAsyncEventBus,").as_deref(),
+        Some("**bus**: `IAsyncEventBus`\n\n`IAsyncEventBus` is provided outside this workspace.")
+    );
+}
+
+#[test]
+fn hover_on_pod_expect_stereotype_provided_types_and_injections() {
+    let graph = Project::write().pods();
+    let hover = |text: &str| graph.hover(LENDING_FILE, line_of(text), 0);
+
+    assert_eq!(
+        hover("class CachedLoanRepository"),
+        Some(format!(
+            "**CachedLoanRepository**: `Repository` pod, primary\n\nProvides: `ABC`, `CachedLoanRepository`, `ILoanRepository`\n\nInjected into 2 places:\n- audit_log(loans) — `lending.py:{}`\n- LendBookUseCase(loans) — `lending.py:{}`",
+            line_of("def audit_log("),
+            line_of("loans: ILoanRepository,")
+        ))
+    );
+    assert_eq!(
+        hover("class EmailNotifier"),
+        Some(format!(
+            "**EmailNotifier**: `Pod` pod\n\nProvides: `ABC`, `EmailNotifier`, `INotifier`\n\nInjected into 1 place:\n- LendBookUseCase(notifiers) — `lending.py:{}`",
+            line_of("notifiers: list")
+        ))
+    );
+    assert_eq!(
+        hover("class ReminderHandler").as_deref(),
+        Some(
+            "**ReminderHandler**: `EventHandler` pod\n\nProvides: `BaseHandler`, `ReminderHandler`\n\nInjected into 0 places."
+        )
+    );
+    assert_eq!(hover("class IClock"), None);
+}
+
+#[test]
+fn hover_on_shared_line_expect_parameter_under_cursor_else_pod_else_all() {
+    let graph = Project::write().pods();
+    let function_line = "def audit_log(loans: ILoanRepository) -> AuditLog:";
+    let shared_line = "        self, gateway: IPaymentGateway, receipt: Receipt, ledger: ILedger";
+    let column = |line: &str, text: &str| {
+        u32::try_from(line.find(text).expect("the text is on the line")).expect("fits")
+    };
+
+    let on_parameter = graph.hover(
+        LENDING_FILE,
+        line_of(function_line),
+        column(function_line, "loans"),
+    );
+    let on_name = graph.hover(LENDING_FILE, line_of(function_line), 4);
+    let shared = line_in(shared_line, PAYMENTS);
+    let on_receipt = graph.hover(PAYMENTS_FILE, shared, column(shared_line, "receipt"));
+    let beside = graph.hover(PAYMENTS_FILE, shared, 0);
+
+    assert!(
+        on_parameter
+            .expect("a parameter hover")
+            .starts_with("**loans**")
+    );
+    assert!(
+        on_name
+            .expect("a pod hover")
+            .starts_with("**audit_log**: `Pod` pod")
+    );
+    let on_receipt = on_receipt.expect("a parameter hover");
+    assert!(on_receipt.starts_with("**receipt**: `Receipt`"));
+    assert_eq!(on_receipt.matches("---").count(), 0);
+    assert_eq!(
+        beside
+            .expect("every parameter")
+            .matches("\n\n---\n\n")
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn symbols_expect_pods_whose_name_contains_the_query() {
+    let graph = Project::write().pods();
+
+    assert_eq!(
+        names(&graph.symbols("GATEWAY"))
+            .into_iter()
+            .collect::<BTreeSet<_>>(),
+        BTreeSet::from(["CardGateway", "BankGateway"])
+    );
+    assert_eq!(names(&graph.symbols("audit")), ["audit_log"]);
+    assert_eq!(graph.symbols("").len(), graph.pods.len());
+    assert!(graph.symbols("no such pod").is_empty());
+}
+
+#[test]
+fn primary_fixes_expect_class_candidates_of_an_ambiguous_parameter() {
+    let graph = Project::write().pods();
+
+    let fixes = graph.primary_fixes("lending.LendBookUseCase", "notifier");
+
+    assert_eq!(names(&fixes), ["EmailNotifier", "SmsNotifier"]);
+    assert_eq!(
+        fixes[0].mark_primary,
+        [Insertion {
+            place: place(LENDING_FILE, line_of("@Pod(name=\"email\")")),
+            text: "@Primary()\n".to_owned(),
+        }]
+    );
+}
+
+#[test]
+fn primary_fixes_without_import_expect_import_after_the_last_import() {
+    let graph = Project::write().pods();
+
+    let fixes = graph.primary_fixes("fines.FineCalculator", "table");
+
+    assert_eq!(
+        fixes[1].mark_primary,
+        [
+            Insertion {
+                place: place(
+                    FINES_FILE,
+                    line_in("from stereotypes import Gateway", FINES) + 1
+                ),
+                text: PRIMARY_IMPORT.to_owned(),
+            },
+            Insertion {
+                place: place(FINES_FILE, line_in("class RemoteFineTable", FINES) - 1),
+                text: "@Primary()\n".to_owned(),
+            },
+        ]
+    );
+}
+
+#[test]
+fn primary_fixes_with_aliased_import_expect_the_alias() {
+    let graph = Project::write().pods();
+
+    let fixes = graph.primary_fixes("payments.PayFineWorkflow", "gateway");
+
+    assert_eq!(names(&fixes), ["CardGateway", "BankGateway"]);
+    assert_eq!(
+        fixes[0].mark_primary,
+        [Insertion {
+            place: place(PAYMENTS_FILE, line_in("class CardGateway", PAYMENTS) - 1),
+            text: "@Preferred()\n".to_owned(),
+        }]
+    );
+}
+
+#[test]
+fn primary_fixes_expect_nothing_when_primary_cannot_settle_it() {
+    let graph = Project::write().pods();
+
+    assert!(
+        graph
+            .primary_fixes("payments.PayFineWorkflow", "receipt")
+            .is_empty()
+    );
+    assert!(
+        graph
+            .primary_fixes("payments.PayFineWorkflow", "ledger")
+            .is_empty()
+    );
+    assert!(
+        graph
+            .primary_fixes("lending.LendBookUseCase", "loans")
+            .is_empty()
+    );
+    assert!(
+        graph
+            .primary_fixes("lending.LendBookUseCase", "no_such_parameter")
+            .is_empty()
+    );
+    assert!(graph.primary_fixes("", "").is_empty());
+}

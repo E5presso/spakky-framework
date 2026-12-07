@@ -9,7 +9,7 @@ Spakky의 인증/인가는 세 부분으로 나뉩니다. `spakky-auth`는 공�
 - 인증 데코레이터가 없으면 공개 경계입니다.
 - `@protected`, `@require_scope`, `@require_role`, `@require_permission`, `@require_policy`, `@require_relation`이 붙으면 실패 시 닫히는 경계가 됩니다.
 - Bearer token은 HTTP, WebSocket, gRPC, CLI처럼 사용자가 직접 들어오는 경계에서만 읽습니다.
-- task, broker, event, saga로 이어지는 내부 전파에는 token 대신 서명된 `AuthContextSnapshot`을 사용합니다.
+- task, broker, event로 이어지는 내부 전파에는 token 대신 서명된 `AuthContextSnapshot`을 사용합니다.
 
 ---
 
@@ -113,7 +113,7 @@ class DocumentController:
 
 - 기본 해석기 `AuthInvocationAttributeResolver`는 expression과 이름이 같은 속성의 문자열 값을 그대로 씁니다. 다른 규칙이 필요하면 `IAuthInvocationResolver` 구현을 Pod로 등록합니다. 등록된 구현이 기본 해석기를 대신합니다.
 - 속성이 없거나 비어 있으면 checker를 부르지 않고 `AuthDynamicRefUnresolvedError`로 거부합니다. 이 오류는 `AuthRequirementDeniedError`의 하위 클래스이고 decision은 `DENY / DYNAMIC_REF_UNRESOLVED`입니다. FastAPI에서는 403입니다.
-- 요청이 없는 경계는 해석할 수 없어 거부합니다. `AuthInvocation`을 저장하는 어댑터는 현재 `spakky-fastapi`뿐입니다. saga step과 Celery worker task는 checker를 부르지 않고 `DENY / DYNAMIC_REF_UNRESOLVED`로 실패합니다.
+- 요청이 없는 경계는 해석할 수 없어 거부합니다. `AuthInvocation`을 저장하는 어댑터는 현재 `spakky-fastapi`뿐입니다. Celery worker task는 checker를 부르지 않고 `DENY / DYNAMIC_REF_UNRESOLVED`로 실패합니다.
 - 요청이 보낸 값은 호출자가 주장한 tenant일 뿐입니다. 그 tenant에 속하는지는 role checker가 확인해야 합니다.
 
 ### 비동기 role checker { #async-role-checker }
@@ -351,6 +351,5 @@ Snapshot envelope이 없거나 잘못되었거나 만료되면 `CHALLENGE`로 �
 | gRPC | Bearer metadata 또는 signed snapshot | RPC handler 실행 전 인증/인가 |
 | Typer | `--auth-token` 또는 `SPAKKY_AUTH_TOKEN` | command 실행 전 인증/인가 |
 | Celery/RabbitMQ/Kafka | signed `AuthContextSnapshot` | worker/consumer handler 실행 전 검증 |
-| Saga | `AbstractSagaData.auth_context_snapshot` | 보호된 step과 compensation callback 실행 전 검증 |
 
 Transport별 상태 코드, message ack 정책, startup validation 기준은 [인증/인가 심화](security-advanced.md)에 분리해 두었습니다. 제거된 legacy security package에서 옮기는 방법은 [인증/인가 전환 가이드](auth-migration.md)를 참고하세요.

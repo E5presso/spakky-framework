@@ -5,12 +5,18 @@ This script analyzes git changes and outputs a JSON list of package names
 that need to be tested. It handles workspace member detection and
 cascading changes (e.g., core changes trigger all package tests).
 
+With ``--extensions`` it answers a different question: whether anything under
+``extensions/`` (the Rust analyzer and the VS Code extension) changed. Those are
+not workspace packages, so they never appear in the package list.
+
 Usage:
     uv run python scripts/detect_ci_changes.py
     uv run python scripts/detect_ci_changes.py --base origin/main --head HEAD
+    uv run python scripts/detect_ci_changes.py --base origin/main --extensions
 
 Output:
     JSON array of package names: ["spakky", "spakky-fastapi"]
+    With ``--extensions``: ``true`` or ``false``
 """
 
 from __future__ import annotations
@@ -39,6 +45,27 @@ app = typer.Typer(
 CORE_PACKAGE_NAME = "spakky"
 """Name of the core package that triggers full test runs when changed."""
 
+EXTENSIONS_DIRECTORY = "extensions/"
+"""Directory of the developer tools that are built and tested outside the uv workspace."""
+
+EXTENSIONS_WORKFLOW = ".github/workflows/ci.yml"
+"""Workflow that defines the extension jobs; changing it reruns them."""
+
+
+def extensions_changed(changed_files: set[str]) -> bool:
+    """Tell whether the extension jobs have to run for these changed files.
+
+    Args:
+        changed_files: Paths relative to the repository root.
+
+    Returns:
+        True if a file under ``extensions/`` or the CI workflow itself changed.
+    """
+    return any(
+        path.startswith(EXTENSIONS_DIRECTORY) or path == EXTENSIONS_WORKFLOW
+        for path in changed_files
+    )
+
 
 @app.command()
 def main(
@@ -54,9 +81,24 @@ def main(
         bool,
         typer.Option("--verbose", "-v", help="Show detailed output to stderr."),
     ] = False,
+    extensions: Annotated[
+        bool,
+        typer.Option(
+            "--extensions",
+            help="Print true or false: whether anything under extensions/ changed.",
+        ),
+    ] = False,
 ) -> None:
     """Detect changed packages and output JSON list for CI matrix."""
     try:
+        if extensions:
+            print(
+                json.dumps(
+                    extensions_changed(get_changed_files_between(base_ref, head_ref))
+                )
+            )
+            return
+
         packages = get_all_packages()
         if not packages:
             print_error("No workspace packages found.")

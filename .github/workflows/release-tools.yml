@@ -1,0 +1,272 @@
+name: Release Developer Tools
+
+# spakky-analyzer (PyPI) and the VS Code extension (Marketplace, Open VSX) are
+# developer tools, not framework packages. They share one version of their own,
+# kept in extensions/, and are released here, apart from release.yml.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run (build the wheels and .vsix files, publish nothing)'
+        required: false
+        type: boolean
+        default: false
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  version:
+    name: Read tools version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - name: Require main for publication
+        if: ${{ !inputs.dry_run && github.ref != 'refs/heads/main' }}
+        run: |
+          echo "::error::Developer tools are published only from main. Use dry_run on other branches."
+          exit 1
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Read and check the version
+        id: read
+        run: |
+          CARGO=$(sed -n 's/^version = "\(.*\)"/\1/p' extensions/spakky-analyzer/Cargo.toml | head -n 1)
+          WHEEL=$(sed -n 's/^version = "\(.*\)"/\1/p' extensions/spakky-analyzer/pyproject.toml | head -n 1)
+          VSIX=$(jq -r .version extensions/vscode/package.json)
+          echo "Cargo.toml=$CARGO pyproject.toml=$WHEEL package.json=$VSIX"
+          if [ -z "$CARGO" ] || [ "$CARGO" != "$WHEEL" ] || [ "$CARGO" != "$VSIX" ]; then
+            echo "::error::The three version fields under extensions/ must be the same."
+            exit 1
+          fi
+          if [ "${{ inputs.dry_run }}" != "true" ] && git rev-parse -q --verify "refs/tags/tools-v$CARGO" >/dev/null; then
+            echo "::error::tools-v$CARGO is already released. Raise the version under extensions/ first."
+            exit 1
+          fi
+          echo "version=$CARGO" >> "$GITHUB_OUTPUT"
+
+  analyzer-build:
+    name: Build spakky-analyzer (${{ matrix.vsce_target }})
+    needs: version
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            vsce_target: linux-x64
+          - runner: ubuntu-latest
+            target: aarch64-unknown-linux-gnu
+            vsce_target: linux-arm64
+          - runner: macos-latest
+            target: x86_64-apple-darwin
+            vsce_target: darwin-x64
+          - runner: macos-latest
+            target: aarch64-apple-darwin
+            vsce_target: darwin-arm64
+          - runner: windows-latest
+            target: x86_64-pc-windows-msvc
+            vsce_target: win32-x64
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build wheel
+        uses: PyO3/maturin-action@v1
+        with:
+          command: build
+          target: ${{ matrix.target }}
+          manylinux: auto
+          args: --release --locked --out dist
+          working-directory: extensions/spakky-analyzer
+
+      - name: Upload wheel
+        uses: actions/upload-artifact@v4
+        with:
+          name: analyzer-wheel-${{ matrix.vsce_target }}
+          path: extensions/spakky-analyzer/dist/*.whl
+          if-no-files-found: error
+
+  analyzer-sdist:
+    name: Build spakky-analyzer (sdist)
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build sdist
+        uses: PyO3/maturin-action@v1
+        with:
+          command: sdist
+          args: --out dist
+          working-directory: extensions/spakky-analyzer
+
+      - name: Upload sdist
+        uses: actions/upload-artifact@v4
+        with:
+          name: analyzer-sdist
+          path: extensions/spakky-analyzer/dist/*.tar.gz
+          if-no-files-found: error
+
+  extension-package:
+    name: Package VS Code extension
+    needs: [version, analyzer-build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: extensions/vscode/package-lock.json
+
+      - name: Install dependencies
+        working-directory: extensions/vscode
+        run: npm ci
+
+      - name: Compile
+        working-directory: extensions/vscode
+        run: npm run compile
+
+      - name: Download wheels
+        uses: actions/download-artifact@v4
+        with:
+          pattern: analyzer-wheel-*
+          path: wheels
+
+      - name: Package one .vsix per platform
+        working-directory: extensions/vscode
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/vsix"
+          for TARGET in linux-x64 linux-arm64 darwin-x64 darwin-arm64 win32-x64; do
+            # The wheel holds only the executable, under <name>-<version>.data/scripts/.
+            rm -rf bin
+            mkdir bin
+            unzip -j -o "$GITHUB_WORKSPACE"/wheels/analyzer-wheel-"$TARGET"/*.whl '*.data/scripts/*' -d bin
+            chmod +x bin/*
+            ls -l bin
+            npm run package -- --target "$TARGET" --out "$GITHUB_WORKSPACE/vsix/"
+          done
+          ls -l "$GITHUB_WORKSPACE/vsix"
+
+      - name: Upload .vsix files
+        uses: actions/upload-artifact@v4
+        with:
+          name: vsix
+          path: vsix/*.vsix
+          if-no-files-found: error
+
+  analyzer-publish:
+    name: Publish spakky-analyzer to PyPI
+    # Waits for the .vsix files too, so nothing is published from a run that cannot finish.
+    needs: [version, analyzer-build, analyzer-sdist, extension-package]
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download wheels and sdist
+        uses: actions/download-artifact@v4
+        with:
+          pattern: analyzer-*
+          path: dist
+          merge-multiple: true
+
+      - name: Publish to PyPI (OIDC)
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist
+          print-hash: true
+          skip-existing: true
+
+  extension-publish:
+    name: Publish VS Code extension
+    needs: [version, analyzer-publish]
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    env:
+      TAG: tools-v${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: extensions/vscode/package-lock.json
+
+      - name: Install dependencies
+        working-directory: extensions/vscode
+        run: npm ci
+
+      - name: Download .vsix files
+        uses: actions/download-artifact@v4
+        with:
+          name: vsix
+          path: vsix
+
+      - name: Create the GitHub Release with the .vsix files
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          # The section of this version in the extension changelog, without its heading.
+          awk -v heading="## $VERSION" '
+            $0 == heading { inside = 1; next }
+            inside && /^## / { exit }
+            inside { print }
+          ' extensions/vscode/CHANGELOG.md > release_notes.md
+          {
+            echo ""
+            echo "---"
+            echo ""
+            echo "- \`spakky-analyzer==$VERSION\` (PyPI)"
+            echo "- Spakky VS Code extension $VERSION (attached \`.vsix\` files, one per platform)"
+          } >> release_notes.md
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" vsix/*.vsix --clobber
+          else
+            gh release create "$TAG" vsix/*.vsix \
+              --target "$GITHUB_SHA" \
+              --title "Developer Tools $VERSION" \
+              --notes-file release_notes.md \
+              --latest=false
+          fi
+
+      - name: Publish to VS Code Marketplace
+        working-directory: extensions/vscode
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: |
+          if [ -z "$VSCE_PAT" ]; then
+            echo "::notice::VSCE_PAT is not set. Skipping VS Code Marketplace."
+            exit 0
+          fi
+          for FILE in "$GITHUB_WORKSPACE"/vsix/*.vsix; do
+            npx vsce publish --packagePath "$FILE" --skip-duplicate
+          done
+
+      - name: Publish to Open VSX
+        # Runs even when the Marketplace step failed; the two registries are independent.
+        if: ${{ !cancelled() }}
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: |
+          if [ -z "$OVSX_PAT" ]; then
+            echo "::notice::OVSX_PAT is not set. Skipping Open VSX."
+            exit 0
+          fi
+          for FILE in vsix/*.vsix; do
+            npx --yes ovsx publish "$FILE" --skip-duplicate
+          done

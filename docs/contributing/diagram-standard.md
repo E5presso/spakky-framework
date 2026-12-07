@@ -11,7 +11,7 @@
 | 모듈/패키지/레이어 간 **의존 방향** | `graph TD` (Top-Down flowchart) | DI 컨테이너가 Pod를 스캔해 주입하는 구조, 플러그인이 코어에 의존하는 방향 |
 | 컴포넌트 간 **호출/데이터 흐름** | `graph LR` (Left-Right flowchart) | 요청이 Adapter → UseCase → Repository로 흐르는 경로 |
 | 시간 순서가 있는 **상호작용** | `sequenceDiagram` | Agent 실행 루프의 모델 호출 → 도구 호출 → 승인(HITL) → 재개 |
-| 객체가 거치는 **상태 전이** | `stateDiagram-v2` | Saga 단계 전이, Outbox 메시지 상태(pending → published) |
+| 객체가 거치는 **상태 전이** | `stateDiagram-v2` | Outbox 메시지 상태(pending → published), 문서 상태(SUBMITTED → REGISTERED) |
 | 도메인 모델의 **구조와 관계** | `classDiagram` | Aggregate ↔ Entity ↔ Value Object 관계 |
 
 선택이 애매하면 **의존 방향은 `graph TD`, 처리 흐름은 `graph LR`**를 기본값으로 씁니다 (`.agents/rules/mermaid.md`).

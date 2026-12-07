@@ -11,7 +11,9 @@ from spakky.data.persistency.transaction_synchronization import (
 )
 from spakky.domain.models.event import AbstractIntegrationEvent
 from spakky.event.auth_propagation import AuthContextSnapshotHeaderInjector
+from spakky.event.delivery import IEventContextCarrier
 from spakky.event.event_publisher import IAsyncEventBus, IEventBus
+from spakky.event.telemetry import EventSpanKind, EventSpans, IEventTelemetry
 from spakky.tracing.propagator import ITracePropagator
 from typing import override
 
@@ -34,6 +36,8 @@ class OutboxEventBus(IEventBus):
     _synchronization: TransactionSynchronization
     _wakeup: OutboxRelayWakeup
     _auth_snapshot_headers: AuthContextSnapshotHeaderInjector
+    _telemetry: IEventTelemetry | None
+    _carrier: IEventContextCarrier | None
 
     def __init__(
         self,
@@ -42,6 +46,8 @@ class OutboxEventBus(IEventBus):
         synchronization: TransactionSynchronization,
         wakeup: OutboxRelayWakeup,
         auth_snapshot_headers: AuthContextSnapshotHeaderInjector | None = None,
+        telemetry: IEventTelemetry | None = None,
+        carrier: IEventContextCarrier | None = None,
     ) -> None:
         self._storage = storage
         self._propagator = propagator
@@ -50,22 +56,36 @@ class OutboxEventBus(IEventBus):
         self._auth_snapshot_headers = (
             auth_snapshot_headers or AuthContextSnapshotHeaderInjector()
         )
+        self._telemetry = telemetry
+        self._carrier = carrier
 
     @override
     def send(self, event: AbstractIntegrationEvent) -> None:
         adapter: TypeAdapter[AbstractIntegrationEvent] = TypeAdapter(type(event))
-        headers: dict[str, str] = {}
-        self._propagator.inject(headers)
-        self._auth_snapshot_headers.inject(headers)
-        message = OutboxMessage(
-            id=uuid4(),
-            event_name=event.event_name,
-            payload=adapter.dump_json(event),
-            headers=headers,
-            created_at=datetime.now(UTC),
-            partition_key=event.partition_key,
-        )
-        self._storage.save(message)
+        spans = EventSpans(self._telemetry, event.event_name, outbox=True)
+        spans.open(EventSpanKind.PUBLISH)
+        try:
+            # 스팬을 연 뒤에 헤더를 만들어야 저장되는 traceparent가 이 발행을 가리킨다.
+            headers: dict[str, str] = {}
+            self._propagator.inject(headers)
+            self._auth_snapshot_headers.inject(headers)
+            if self._carrier is not None:
+                self._carrier.inject(headers)
+            message = OutboxMessage(
+                id=uuid4(),
+                event_name=event.event_name,
+                payload=adapter.dump_json(event),
+                headers=headers,
+                created_at=datetime.now(UTC),
+                partition_key=event.partition_key,
+            )
+            self._storage.save(message)
+        except Exception as error:
+            spans.fail(error)
+            raise
+        finally:
+            spans.close()
+            spans.emit()
         self.__wake_relay_after_commit()
 
     def __wake_relay_after_commit(self) -> None:
@@ -93,6 +113,8 @@ class AsyncOutboxEventBus(IAsyncEventBus):
     _synchronization: TransactionSynchronization
     _wakeup: OutboxRelayWakeup
     _auth_snapshot_headers: AuthContextSnapshotHeaderInjector
+    _telemetry: IEventTelemetry | None
+    _carrier: IEventContextCarrier | None
 
     def __init__(
         self,
@@ -101,6 +123,8 @@ class AsyncOutboxEventBus(IAsyncEventBus):
         synchronization: TransactionSynchronization,
         wakeup: OutboxRelayWakeup,
         auth_snapshot_headers: AuthContextSnapshotHeaderInjector | None = None,
+        telemetry: IEventTelemetry | None = None,
+        carrier: IEventContextCarrier | None = None,
     ) -> None:
         self._storage = storage
         self._propagator = propagator
@@ -109,22 +133,36 @@ class AsyncOutboxEventBus(IAsyncEventBus):
         self._auth_snapshot_headers = (
             auth_snapshot_headers or AuthContextSnapshotHeaderInjector()
         )
+        self._telemetry = telemetry
+        self._carrier = carrier
 
     @override
     async def send(self, event: AbstractIntegrationEvent) -> None:
         adapter: TypeAdapter[AbstractIntegrationEvent] = TypeAdapter(type(event))
-        headers: dict[str, str] = {}
-        self._propagator.inject(headers)
-        self._auth_snapshot_headers.inject(headers)
-        message = OutboxMessage(
-            id=uuid4(),
-            event_name=event.event_name,
-            payload=adapter.dump_json(event),
-            headers=headers,
-            created_at=datetime.now(UTC),
-            partition_key=event.partition_key,
-        )
-        await self._storage.save(message)
+        spans = EventSpans(self._telemetry, event.event_name, outbox=True)
+        spans.open(EventSpanKind.PUBLISH)
+        try:
+            # 스팬을 연 뒤에 헤더를 만들어야 저장되는 traceparent가 이 발행을 가리킨다.
+            headers: dict[str, str] = {}
+            self._propagator.inject(headers)
+            self._auth_snapshot_headers.inject(headers)
+            if self._carrier is not None:
+                self._carrier.inject(headers)
+            message = OutboxMessage(
+                id=uuid4(),
+                event_name=event.event_name,
+                payload=adapter.dump_json(event),
+                headers=headers,
+                created_at=datetime.now(UTC),
+                partition_key=event.partition_key,
+            )
+            await self._storage.save(message)
+        except Exception as error:
+            spans.fail(error)
+            raise
+        finally:
+            spans.close()
+            spans.emit()
         self.__wake_relay_after_commit()
 
     def __wake_relay_after_commit(self) -> None:

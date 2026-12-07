@@ -453,7 +453,7 @@ versioning과 changelog 자동화를 위해 **Conventional Commits**를 사용�
 형식: `<type>(<scope>): <subject>`
 
 - **type**: `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore`
-- **scope**: `core`, `domain`, `auth`, `data`, `event`, `task`, `agent`, `actuator`, `cache`, `tracing`, `outbox`, `saga`, `fastapi`, `kafka`, `rabbitmq`, `redis`, `cryptography`, `openfga`, `oidc`, `oauth`, `policy`, `sqlalchemy`, `typer`, `celery`, `logging`, `opentelemetry`, `grpc`, `llm`, `agui`, `a2a`, `mcp`
+- **scope**: `core`, `domain`, `auth`, `data`, `event`, `task`, `agent`, `actuator`, `cache`, `tracing`, `outbox`, `saga`, `fastapi`, `kafka`, `rabbitmq`, `redis`, `cryptography`, `openfga`, `oidc`, `oauth`, `policy`, `sqlalchemy`, `typer`, `celery`, `logging`, `opentelemetry`, `grpc`, `llm`, `agui`, `a2a`, `mcp`, `extensions`(`extensions/` 아래의 `spakky-analyzer`와 VS Code 확장)
 
 예시:
 
@@ -512,6 +512,45 @@ PyPI trusted publishing은 PyPI 프로젝트와 workflow 파일 단위로 등록
     ```
 
 3번을 건너뛰면 정식 릴리스에서 새 패키지의 게시 job만 실패합니다. 기존 패키지만 바뀐 릴리스에는 이 절차가 필요 없습니다.
+
+### 개발 도구의 릴리스
+
+`extensions/` 아래의 `spakky-analyzer`(PyPI)와 VS Code 확장(VS Code Marketplace, Open VSX)은 프레임워크 패키지가 아니라 개발을 돕는 도구입니다. 그래서 통합 버전을 따르지 않고, 두 도구가 공유하는 버전을 따로 가지며, `release.yml`이 아니라 `Release Developer Tools` workflow(`release-tools.yml`)로 릴리스합니다.
+
+- **버전**: `extensions/spakky-analyzer/Cargo.toml`, `extensions/spakky-analyzer/pyproject.toml`, `extensions/vscode/package.json`의 `version`이 같아야 합니다. 올릴 때는 이 셋과 `Cargo.lock`, `package-lock.json`의 자기 항목, `extensions/vscode/CHANGELOG.md`를 PR에서 함께 고칩니다. commitizen과 `scripts/bump_packages.py`는 이 파일들을 건드리지 않습니다.
+- **태그**: `tools-v<버전>`(예: `tools-v0.1.0`)입니다. 프레임워크의 `v<버전>` 태그와 섞이지 않도록 `[tool.commitizen]`의 `ignored_tag_formats`에 넣어 두었습니다.
+- **하는 일**: 다섯 플랫폼(Linux x64·arm64, macOS x64·arm64, Windows x64)의 wheel과 sdist를 만들고, wheel에서 꺼낸 실행 파일을 넣어 플랫폼마다 `.vsix`를 만듭니다. 빌드가 모두 끝난 뒤에 PyPI에 올리고, `tools-v<버전>` GitHub Release에 `.vsix`를 붙이고, Marketplace와 Open VSX에 게시합니다.
+
+```bash
+gh workflow run release-tools.yml --ref <브랜치> -f dry_run=true   # 빌드만 합니다. 어느 브랜치에서나 됩니다
+gh workflow run release-tools.yml --ref main -f dry_run=false      # main에서만 게시합니다
+```
+
+같은 버전의 태그가 이미 있으면 게시 실행은 시작하자마자 실패합니다. 아래는 처음 한 번 저장소 소유자가 직접 해야 하는 일입니다.
+
+1.  **PyPI pending publisher**: [PyPI publishing 설정](https://pypi.org/manage/account/publishing/)에 pending publisher를 추가합니다. `release-tools.yml`의 첫 실행이 PyPI 프로젝트를 만들므로 등록은 한 번이면 됩니다. 등록하지 않으면 `Publish spakky-analyzer to PyPI` job이 실패하고 그 뒤의 확장 게시도 실행되지 않습니다.
+
+    | 항목 | 값 |
+    | ---- | ---- |
+    | PyPI Project Name | `spakky-analyzer` |
+    | Owner | `E5presso` |
+    | Repository name | `spakky-framework` |
+    | Workflow name | `release-tools.yml` |
+    | Environment name | 비워 둠 |
+
+2.  **VS Code Marketplace publisher**: [Marketplace 관리 페이지](https://marketplace.visualstudio.com/manage)에서 publisher를 만듭니다. publisher ID는 `extensions/vscode/package.json`의 `publisher` 값과 같아야 합니다. 지금 값은 `spakky`이고, 그 ID를 쓸 수 없으면 `package.json`의 `publisher`를 만든 ID로 바꿉니다.
+
+3.  **Azure DevOps Personal Access Token**: [Azure DevOps](https://dev.azure.com/)의 User settings → Personal access tokens에서 token을 만듭니다. Organization은 "All accessible organizations", Scopes는 Marketplace → Manage입니다. 이 token을 저장소 secret `VSCE_PAT`로 저장합니다. [VS Code 게시 문서](https://code.visualstudio.com/api/working-with-extensions/publishing-extension)는 이 방식의 token(global PAT)이 2026-12-01부터 폐기된다고 적고 있습니다. token을 만들 수 없으면 그 문서의 Microsoft Entra ID 인증으로 `release-tools.yml`의 "Publish to VS Code Marketplace" 단계를 바꿔야 합니다.
+
+4.  **Open VSX namespace와 token**: [open-vsx.org](https://open-vsx.org/)에 Eclipse 계정으로 로그인해 Publisher Agreement에 서명하고, Settings → Access Tokens에서 token을 만듭니다. namespace를 한 번 만든 뒤 token을 저장소 secret `OVSX_PAT`로 저장합니다.
+
+    ```bash
+    npx ovsx create-namespace spakky -p <token>
+    ```
+
+`VSCE_PAT`이나 `OVSX_PAT`이 없으면 해당 게시 단계만 건너뜁니다.
+
+`extensions/`를 고친 PR에서는 CI가 `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`, `cargo test --locked`와 확장의 `npm run compile`, `npm run test:unit`을 실행합니다. 에디터를 띄우는 `npm test`는 CI에서 실행하지 않으므로 확장을 고쳤으면 로컬에서 실행합니다.
 
 ## 🚀 Pull Request 절차
 

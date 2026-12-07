@@ -76,7 +76,7 @@ Spakky는 코어 프레임워크와 공식 플러그인을 함께 담은 모노�
 | **`spakky-cache`** | 백엔드 중립 애플리케이션 데이터 캐시 계약과 AOP 어노테이션 |
 | **`spakky-tracing`** | 분산 트레이싱 추상화(TraceContext, ITracePropagator, W3C Propagator) |
 | **`spakky-outbox`** | 신뢰할 수 있는 이벤트 전달을 위한 Transactional Outbox 패턴 |
-| **`spakky-saga`** | 분산 트랜잭션 Saga 오케스트레이션(SagaFlow, SagaStep, 보상 처리, AuthContextSnapshot 전파) |
+| **`spakky-saga`** | 코리오그래피 사가(구독자가 포기한 이벤트의 `Fault` 발행, `@on_fault` 핸들러, 원인 사슬) |
 
 ### 플러그인
 

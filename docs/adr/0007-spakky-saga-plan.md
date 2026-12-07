@@ -1,7 +1,9 @@
 # ADR-0007: spakky-saga — 분산 트랜잭션 사가 오케스트레이션 코어 패키지
 
-- **상태**: Accepted
+- **상태**: Superseded
 - **날짜**: 2026-04-13
+
+> [ADR-0027](0027-choreography-saga-with-event-faults.md)이 이 ADR을 대체합니다. 이 문서가 정한 오케스트레이터 API(`AbstractSaga`, `@Saga`, `saga_step`, `SagaFlow`)는 모두 삭제됐습니다.
 
 ## 맥락 (Context)
 

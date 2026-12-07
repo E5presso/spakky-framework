@@ -17,7 +17,7 @@
 - [spakky-agent](core/spakky-agent.md) — runner, multimodal content/checkpoint, retrieval/memory, evaluation, pricing/telemetry 계약
 - [spakky-tracing](core/spakky-tracing.md) — 분산 트레이싱 추상화
 - [spakky-outbox](core/spakky-outbox.md) — Outbox 패턴
-- [spakky-saga](core/spakky-saga.md) — 사가 오케스트레이션
+- [spakky-saga](core/spakky-saga.md) — 코리오그래피 사가 (`Fault`, `@on_fault`)
 - [spakky-actuator](core/spakky-actuator.md) — Actuator 상태/정보 계약
 - [spakky-cache](core/spakky-cache.md) — 애플리케이션 데이터 캐시 계약과 AOP 어노테이션
 

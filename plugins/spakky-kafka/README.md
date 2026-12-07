@@ -211,6 +211,8 @@ class AsyncUserService:
 - **발행 측**: `IEventTransport.send()` 시 현재 `TraceContext`를 Kafka 메시지 헤더에 주입합니다
 - **소비 측**: 수신 메시지에서 `TraceContext`를 추출하여 자식 스팬을 생성합니다
 - 헤더가 없으면 새로운 루트 트레이스를 시작합니다
+- `IEventTelemetry` 구현체(예: `spakky-opentelemetry`)가 컨테이너에 있으면 핸들러 호출마다 처리 스팬을 남깁니다. 이때 처리 스팬의 부모는 발행 스팬입니다
+- `spakky-saga`처럼 `IDeliveryListener`를 등록한 플러그인이 있으면 전달 시도가 끝날 때마다 결과를 알립니다. listener가 예외를 내면 offset을 커밋하지 않고 그 구독자의 소비를 멈춥니다
 
 ## AuthContext 스냅샷 소비
 

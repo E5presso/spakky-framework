@@ -1,0 +1,84 @@
+# spakky-analyzer
+
+Spakky 프로젝트의 소스를 import하지 않고 읽어서 Pod 주입 관계와 이벤트 흐름을 찾는 Rust 분석 엔진이자 language server입니다. 파서는 ruff가 쓰는 `ruff_python_parser`이고, LSP 통신은 `lsp-server`입니다.
+
+`extensions/vscode`는 이 실행 파일을 `spakky-analyzer serve`로 띄웁니다.
+
+## 설치
+
+PyPI의 `spakky-analyzer` wheel에는 실행 파일만 들어 있습니다(ruff와 같은 방식, maturin `bindings = "bin"`). 프로젝트의 개발 의존성으로 넣으면 `.venv/bin/spakky-analyzer`가 생깁니다.
+
+```bash
+uv add --dev spakky-analyzer
+```
+
+wheel은 Linux x86_64·aarch64, macOS x86_64·arm64, Windows x64용으로 올립니다. 그 밖의 플랫폼은 sdist에서 빌드하므로 Rust가 필요합니다. 이 패키지는 uv workspace 멤버가 아니어서 저장소 루트의 `uv sync`는 Rust 없이 동작합니다. 버전은 프레임워크 패키지의 버전과 따로이고 VS Code 확장과 같습니다. 올릴 때는 `pyproject.toml`, `Cargo.toml`, `Cargo.lock`을 PR에서 함께 고칩니다.
+
+## 실행
+
+```bash
+spakky-analyzer serve
+```
+
+소스에서 실행할 때는 `cargo run --release -- serve`처럼 `spakky-analyzer` 자리에 `cargo run --release --`를 씁니다.
+
+`serve`는 표준 입출력으로 LSP를 말합니다. 에디터가 연결될 때와 파일을 저장할 때 워크스페이스 전체를 다시 분석하고, 파싱되지 않는 파일이 있으면 직전 결과로 답합니다.
+
+| 요청 | 답 |
+|------|----|
+| `textDocument/implementation`, `textDocument/references` | 생성자 인자에서 주입될 Pod, Pod 선언에서 주입되는 곳, 발행 줄에서 받는 핸들러, 핸들러에서 발행 줄 |
+| `textDocument/codeLens` | Pod, 생성자 인자, 발행 줄, 핸들러, 이벤트 클래스 위의 한 줄. 갈 곳이 있는 lens의 명령은 `spakky.showLocations(uri, line, locations)`, 핸들러와 유스케이스의 `Show event flow`는 `spakky.showEventFlow(uri, line)`(줄은 0부터)입니다. 갈 곳이 없는 lens는 `command`가 빈 문자열이라 글자만 보입니다. |
+| `textDocument/hover` | 주입될 Pod와 그 Pod를 고른 규칙, Pod가 주입되는 곳. 위치는 그 줄로 가는 `file://` 링크입니다. |
+| `workspace/symbol` | 이름에 검색어가 든 Pod |
+| `textDocument/codeAction` | 모호한 주입 진단에 후보마다 "`@Primary` 표시" |
+| `textDocument/publishDiagnostics` | 모호한 주입, 제공하는 Pod가 없는 인자, Pod 순환, 이벤트 순환, 읽을 수 없는 발행. 모호한 주입에는 후보 Pod가, 순환에는 다른 구성원이 `relatedInformation`으로 붙습니다. |
+| `spakky/pods` | `{root, pods}` |
+| `spakky/eventflow/focus` `{uri, line}` | 그 줄의 핸들러 앞뒤 흐름과 실패 시 되돌리는 순서 |
+| `spakky/analyzed` (서버가 보내는 알림) | 분석이 끝날 때마다 `{"current": true}`. 파싱되지 않는 파일 때문에 분석을 건너뛰면 `{"current": false}`이고, 그동안의 답은 직전 분석 결과입니다. |
+
+실패 시 되돌리는 순서는 런타임을 따릅니다. 핸들러가 이벤트 `E`를 처리하지 못하면 `E.fault`가 발행되고, `@on_fault(E)` 핸들러가 끝난 뒤에 `E`를 일으킨 이벤트의 fault가 발행됩니다. `@on_fault(E)` 핸들러가 없으면 그 앞 이벤트의 fault는 발행되지 않으므로, 순서는 `@on_fault` 핸들러가 없는 첫 이벤트에서 끝납니다. 그 이벤트의 발행 줄에는 "No @on_fault handler undoes E when its receiver fails." 진단이 붙습니다.
+
+분석 결과만 JSON으로 받으려면 아래 두 명령을 씁니다.
+
+```bash
+spakky-analyzer pods <root>
+```
+
+```bash
+spakky-analyzer events <root>
+```
+
+- `pods`: `{"pods": [...], "findings": [...]}`. `pods`는 language server의 `spakky/pods` 응답과 같은 모양입니다.
+- `events`: `{"schema_version": 4, "events": [...], "nodes": [...], "issues": [...], "cycles": [...], "rollbacks": [...]}`.
+- `--timings`를 붙이면 단계별 시간을 stderr에 씁니다.
+- 두 명령은 순환이나 진단이 있어도 종료 코드 0으로 끝납니다. 인자가 틀리면 사용법을 stderr에 쓰고 2로 끝납니다.
+
+## 구조
+
+| 파일 | 하는 일 |
+|------|---------|
+| `src/source.rs` | `*.py`를 찾아 병렬로 파싱합니다. 숨김 디렉터리와 `venv`, `node_modules`, `__pycache__`, `build`, `dist`는 건너뜁니다. |
+| `src/symbols.rs` | 클래스, 함수, import를 모으고 이름을 해석합니다. `__init__` 재수출을 따라갑니다. |
+| `src/pods.rs` | Pod 선언과 생성자 파라미터를 읽고, 컨테이너가 고를 Pod를 정합니다. |
+| `src/events.rs` | 표현식의 타입을 추론하고, 핸들러와 유스케이스에서 호출을 따라가 발행되는 이벤트를 모읍니다. |
+| `src/places.rs` | 에디터에 알려 주는 것의 모양입니다: 줄, 진단, lens, 삽입할 텍스트. |
+| `src/server.rs` | LSP 서버입니다. 요청을 받아 위 분석 결과로 답합니다. |
+
+## 검증
+
+```bash
+cargo fmt --check
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked
+```
+
+| 파일 | 테스트 수 | 확인하는 것 |
+|------|-----------|-------------|
+| `tests/pods.rs` | 21 | Pod 선택 규칙, 주입 상태, 순환, 진단, 이동 대상, lens, hover, 심볼 검색, `@Primary` 삽입 |
+| `tests/events.rs` | 7 | 이벤트 흐름의 이동 대상, lens, 진단, 포커스, `@on_fault` 핸들러가 없는 이벤트에서 끝나는 되돌리기 순서 |
+| `tests/server.rs` | 17 | LSP 요청과 응답. 서버를 같은 프로세스에서 `Connection::memory()`로 띄웁니다. |
+| `tests/shop.rs` | 2 | 주문 예제의 Pod 트리와 이벤트 흐름 JSON |
+
+테스트가 분석하는 예제 프로젝트는 `tests/library/`에 있습니다.
+
+이 엔진은 Python으로 먼저 쓴 분석기를 옮긴 것이고, Python 구현은 모두 지웠습니다.

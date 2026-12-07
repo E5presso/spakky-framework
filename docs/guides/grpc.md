@@ -449,4 +449,4 @@ asyncio.run(main())
 - [DI & Pod](dependency-injection.md) — 의존성 주입 기본
 - [분산 트레이싱](tracing.md) — TraceContext, Propagator
 - [FastAPI 통합](fastapi.md) — REST 컨트롤러 (비교)
-- [gRPC 심화](grpc-advanced.md) — Saga 응답 매핑과 운영 경계
+- [gRPC 심화](grpc-advanced.md) — UseCase 실패의 gRPC 상태 매핑과 운영 경계

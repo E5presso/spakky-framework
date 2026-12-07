@@ -471,7 +471,7 @@ count와 skip reason이 기록됩니다.
 | [`spakky-cache`](https://pypi.org/project/spakky-cache/) | Backend-neutral application data cache 계약 |
 | [`spakky-tracing`](https://pypi.org/project/spakky-tracing/) | 분산 트레이싱 추상화(TraceContext, Propagator) |
 | [`spakky-outbox`](https://pypi.org/project/spakky-outbox/) | Transactional Outbox 패턴(OutboxEventBus, Relay) |
-| [`spakky-saga`](https://pypi.org/project/spakky-saga/) | 분산 트랜잭션 사가 오케스트레이션 |
+| [`spakky-saga`](https://pypi.org/project/spakky-saga/) | 코리오그래피 사가 (`Fault`, `@on_fault`) |
 
 ## 개발 검증
 

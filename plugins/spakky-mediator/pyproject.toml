@@ -10,6 +10,11 @@ dependencies = [
     "spakky-event>=13.3.0",
 ]
 
+[dependency-groups]
+dev = [
+    "spakky-saga>=13.3.0",
+]
+
 [project.entry-points."spakky.plugins"]
 spakky-mediator = "spakky.plugins.mediator.main:initialize"
 
@@ -69,3 +74,4 @@ exclude_lines = [
 
 [tool.uv.sources]
 spakky-event = { workspace = true }
+spakky-saga = { workspace = true }

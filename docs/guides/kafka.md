@@ -513,5 +513,7 @@ export SPAKKY_KAFKA__SASL_PASSWORD=my-api-secret
 - **수신 측**: `KafkaEventConsumer`가 헤더에서 `TraceContext`를 추출하여 자식 span 생성
 - 헤더가 없으면 새로운 루트 트레이스를 시작
 - `ITracePropagator`가 컨테이너에 없으면 트레이싱은 비활성 상태로, 별도 에러 없이 동작합니다
+- `IEventTelemetry` 구현체(예: `spakky-opentelemetry`)가 컨테이너에 있으면 핸들러 호출마다 처리 스팬을 남깁니다. 이때 처리 스팬의 부모는 발행 스팬입니다
+- `spakky-saga`처럼 `IDeliveryListener`를 등록한 플러그인이 있으면 전달 시도가 끝날 때마다 결과를 알립니다. listener가 예외를 내면 offset을 커밋하지 않고 그 구독자의 소비를 멈춥니다
 
 별도 설정이나 코드 변경 없이, 플러그인 로드만으로 동작합니다.

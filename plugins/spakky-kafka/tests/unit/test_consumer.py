@@ -12,6 +12,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from confluent_kafka import KafkaError, KafkaException
+from spakky.event.delivery import EventDeliveryInstruments
 from spakky.event.retry import RetryMode, RetryPolicy
 from spakky.event.error import SubscriptionNotFoundError
 from spakky.event.redrive import RedriveResult
@@ -645,3 +646,31 @@ def test_async_consumer_subscriber_retry_expect_resolved_by_config_layers(
         max_attempts=4, mode=RetryMode.DELAYED
     )
     assert consumer.workers[None].retry_topics == {"SampleEvent.retry": "SampleEvent"}
+
+
+def test_sync_consumer_instruments_expect_handed_to_every_worker(
+    config: KafkaConnectionConfig,
+) -> None:
+    """소비자가 주입받은 instruments는 구독자마다 만드는 worker에 그대로 전달된다."""
+    instruments = EventDeliveryInstruments()
+    consumer = KafkaEventConsumer(config, instruments)
+
+    consumer.register(SampleEvent, MagicMock())
+    consumer.register(SampleEvent, MagicMock(), subscriber="billing")
+
+    assert consumer.workers[None].instruments is instruments
+    assert consumer.workers["billing"].instruments is instruments
+
+
+def test_async_consumer_instruments_expect_handed_to_every_worker(
+    config: KafkaConnectionConfig,
+) -> None:
+    """비동기 소비자도 주입받은 instruments를 worker에 그대로 전달한다."""
+    instruments = EventDeliveryInstruments()
+    consumer = AsyncKafkaEventConsumer(config, instruments)
+
+    consumer.register(SampleEvent, AsyncMock())
+    consumer.register(SampleEvent, AsyncMock(), subscriber="billing")
+
+    assert consumer.workers[None].instruments is instruments
+    assert consumer.workers["billing"].instruments is instruments

@@ -24,6 +24,8 @@ from spakky.auth import (
 from spakky.event.delivery import (
     DeadLetter,
     DeadLetterHeader,
+    DeliveryCompleted,
+    DeliveryDeadLettered,
     DeliveryHeader,
     DeliveryState,
     EventDeliveryContext,
@@ -32,6 +34,7 @@ from spakky.event.delivery import (
 from spakky.event.retry import RetryMode, RetryPolicy
 from spakky.event.error import AbstractNonRetryableEventError, EventDeferredError
 from spakky.event.redrive import RedriveResult
+from spakky.event.telemetry import EventDeliveryResult, EventSpanKind
 from spakky.tracing.context import TraceContext
 from spakky.tracing.w3c_propagator import W3CTracePropagator
 
@@ -50,6 +53,7 @@ from tests.unit.harness import (
     AnotherEvent,
     AsyncWorkerHarness,
     Clock,
+    DeliveryProbe,
     RenamedEvent,
     SampleEvent,
     SyncWorkerHarness,
@@ -1428,3 +1432,138 @@ def test_worker_subscription_policy_delayed_expect_retry_record_despite_blocking
     assert record.topic == "SampleEvent.billing.retry"
     assert harness.committed() == [COMMITTED]
     assert harness.paused() == []
+
+
+def test_worker_instruments_expect_scope_given_record_headers_and_listener_told(
+    make_harness: HarnessFactory,
+) -> None:
+    """worker는 레코드 헤더로 scope를 열고, 그 안에서 처리기를 돌린 뒤 판정을 listener에 알린다."""
+    harness = make_harness()
+    probe = DeliveryProbe()
+    harness.set_instruments(probe.instruments())
+    scopes_during_handler: list[int] = []
+    harness.add("first", lambda event: scopes_during_handler.append(probe.open_scopes))
+
+    harness.handle(make_message(headers={"x-tenant": "acme"}))
+
+    assert probe.arrived == [{"x-tenant": "acme"}]
+    assert scopes_during_handler == [1]
+    assert probe.open_scopes == 0
+    assert [type(outcome) for outcome in probe.outcomes] == [DeliveryCompleted]
+    assert harness.committed() == [COMMITTED]
+
+
+def test_worker_instruments_last_attempt_fails_expect_listener_told_dead_lettered(
+    make_harness: HarnessFactory,
+) -> None:
+    """재시도 한도를 다 쓴 실패는 listener에 dead letter 판정으로 한 번 알려진다."""
+    harness = make_harness(RetryPolicy(max_attempts=1))
+    probe = DeliveryProbe()
+    harness.set_instruments(probe.instruments())
+    harness.add("first", fail)
+
+    harness.handle(make_message())
+
+    assert [type(outcome) for outcome in probe.outcomes] == [DeliveryDeadLettered]
+    assert [record.topic for record in harness.published()] == ["SampleEvent.dlt"]
+    assert harness.committed() == [COMMITTED]
+
+
+def test_worker_listener_failure_expect_propagated_and_uncommitted(
+    make_harness: HarnessFactory,
+) -> None:
+    """listener가 실패하면 인증 기반 장애와 같이 커밋 없이 예외를 전파한다."""
+    harness = make_harness()
+    probe = DeliveryProbe()
+    probe.error = RuntimeError("listener store is down")
+    harness.set_instruments(probe.instruments())
+    harness.set_propagator(W3CTracePropagator())
+    harness.add("first", MagicMock())
+
+    with pytest.raises(RuntimeError, match="listener store is down"):
+        harness.handle(make_message())
+
+    assert harness.committed() == []
+    assert harness.published() == []
+    assert probe.open_scopes == 0
+    assert TraceContext.get() is None
+
+
+def test_worker_run_listener_failure_expect_loop_ends_with_error(
+    make_harness: HarnessFactory, caplog: pytest.LogCaptureFixture
+) -> None:
+    """listener 실패는 이 구독자의 poll 루프를 끝내고 메시지를 커밋하지 않는다."""
+    harness = make_harness(subscriber="billing")
+    probe = DeliveryProbe()
+    probe.error = RuntimeError("listener store is down")
+    harness.set_instruments(probe.instruments())
+    harness.add("first", MagicMock())
+
+    with (
+        caplog.at_level(logging.ERROR),
+        pytest.raises(RuntimeError, match="listener store is down"),
+    ):
+        harness.run([make_message(), None])
+
+    assert "Subscriber group test-group.billing stopped consuming" in caplog.text
+    assert harness.committed() == []
+
+
+def test_worker_redrive_listener_failure_expect_propagated_and_uncommitted(
+    make_harness: HarnessFactory,
+) -> None:
+    """redrive 중 listener가 실패하면 dead letter를 커밋하지 않고 예외를 전파한다."""
+    harness = make_harness()
+    probe = DeliveryProbe()
+    probe.error = RuntimeError("listener store is down")
+    harness.set_instruments(probe.instruments())
+    harness.add("first", MagicMock())
+
+    with pytest.raises(RuntimeError, match="listener store is down"):
+        harness.redrive([dead_letter(0)], high=1)
+
+    harness.redrive_consumer.commit.assert_not_called()
+    harness.redrive_consumer.close.assert_called_once()
+
+
+def test_worker_telemetry_traceparent_header_expect_process_span_child_of_publisher(
+    make_harness: HarnessFactory,
+) -> None:
+    """telemetry가 있으면 처리 기록은 traceparent가 가리키는 발행 기록의 자식이다."""
+    harness = make_harness(subscriber="billing")
+    probe = DeliveryProbe()
+    harness.set_instruments(probe.instruments(telemetry=True))
+    harness.set_propagator(W3CTracePropagator())
+    captured: list[TraceContext | None] = []
+    harness.add("first", lambda event: captured.append(TraceContext.get()))
+
+    harness.handle(make_message(headers={"traceparent": SAMPLE_TRACEPARENT}))
+
+    [record] = probe.records
+    assert record.kind is EventSpanKind.PROCESS
+    assert record.event_name == "SampleEvent"
+    assert record.subscriber == "billing"
+    assert record.handler == "first"
+    assert record.trace_id == SAMPLE_TRACE_ID
+    assert record.parent_span_id == SAMPLE_SPAN_ID
+    assert record.result is EventDeliveryResult.COMPLETED
+    [context] = captured
+    assert context is not None and context.span_id == record.span_id
+    assert TraceContext.get() is None
+
+
+def test_worker_telemetry_no_traceparent_header_expect_root_process_span(
+    make_harness: HarnessFactory,
+) -> None:
+    """telemetry가 있고 trace 헤더가 없으면 처리 기록이 새 트레이스의 뿌리가 된다."""
+    harness = make_harness()
+    probe = DeliveryProbe()
+    harness.set_instruments(probe.instruments(telemetry=True))
+    harness.set_propagator(W3CTracePropagator())
+    harness.add("first", MagicMock())
+
+    harness.handle(make_message())
+
+    [record] = probe.records
+    assert record.parent_span_id is None
+    assert TraceContext.get() is None

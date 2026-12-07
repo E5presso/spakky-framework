@@ -36,6 +36,7 @@ jobs:
     outputs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
       has_changes: ${{ steps.set-matrix.outputs.has_changes }}
+      extensions: ${{ steps.set-matrix.outputs.extensions }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -71,6 +72,64 @@ jobs:
           else
             echo "has_changes=true" >> $GITHUB_OUTPUT
           fi
+
+          EXTENSIONS=$(uv run python scripts/detect_ci_changes.py --base "$BASE" --head "$HEAD" --extensions)
+          echo "Extensions changed: $EXTENSIONS"
+          echo "extensions=$EXTENSIONS" >> $GITHUB_OUTPUT
+
+  extensions-analyzer:
+    name: Extensions spakky-analyzer (Rust)
+    needs: detect
+    if: needs.detect.outputs.extensions == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: extensions/spakky-analyzer
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust components
+        run: rustup component add rustfmt clippy
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Run clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Run tests
+        run: cargo test --locked
+
+  extensions-vscode:
+    name: Extensions VS Code
+    needs: detect
+    if: needs.detect.outputs.extensions == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: extensions/vscode
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: extensions/vscode/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Compile
+        run: npm run compile
+
+      - name: Run unit tests
+        run: npm run test:unit
 
   docs-smoke:
     name: Docs Smoke

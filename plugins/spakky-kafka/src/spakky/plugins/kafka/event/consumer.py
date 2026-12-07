@@ -22,6 +22,7 @@ from spakky.core.service.background import (
 from spakky.domain.models.event import AbstractEvent, AbstractIntegrationEvent
 from spakky.event.delivery import (
     AsyncEventSubscriptions,
+    EventDeliveryInstruments,
     EventRouting,
     EventSubscriptions,
 )
@@ -59,11 +60,16 @@ class KafkaEventConsumer(
     """Worker of every subscriber with a registered handler; None is unnamed."""
 
     _propagator: ITracePropagator | None
+    _instruments: EventDeliveryInstruments | None
     # Any: handlers are registered per concrete event type.
     _auth_boundary_handlers: set[EventHandlerCallback[Any]]
     _redrive_lock: Lock
 
-    def __init__(self, config: KafkaConnectionConfig) -> None:
+    def __init__(
+        self,
+        config: KafkaConnectionConfig,
+        instruments: EventDeliveryInstruments | None = None,
+    ) -> None:
         """Initialize the Kafka consumer with connection config."""
         super().__init__()
         self.config = config
@@ -72,6 +78,7 @@ class KafkaEventConsumer(
         )
         self.workers = {}
         self._propagator = None
+        self._instruments = instruments
         self._auth_boundary_handlers = set()
         self._redrive_lock = Lock()
         self.admin = AdminClient(self.config.connection_configuration_dict)
@@ -134,7 +141,10 @@ class KafkaEventConsumer(
         worker = self.workers.get(delivery.subscriber)
         if worker is None:
             worker = KafkaSubscriberWorker(
-                self.config, delivery.subscriber, self._auth_boundary_handlers
+                self.config,
+                delivery.subscriber,
+                self._auth_boundary_handlers,
+                self._instruments,
             )
             worker.propagator = self._propagator
             self.workers[delivery.subscriber] = worker
@@ -217,11 +227,16 @@ class AsyncKafkaEventConsumer(
     """Worker of every subscriber with a registered handler; None is unnamed."""
 
     _propagator: ITracePropagator | None
+    _instruments: EventDeliveryInstruments | None
     # Any: handlers are registered per concrete event type.
     _auth_boundary_handlers: set[AsyncEventHandlerCallback[Any]]
     _redrive_lock: AsyncLock
 
-    def __init__(self, config: KafkaConnectionConfig) -> None:
+    def __init__(
+        self,
+        config: KafkaConnectionConfig,
+        instruments: EventDeliveryInstruments | None = None,
+    ) -> None:
         """Initialize the async Kafka consumer with connection config."""
         super().__init__()
         self.config = config
@@ -230,6 +245,7 @@ class AsyncKafkaEventConsumer(
         )
         self.workers = {}
         self._propagator = None
+        self._instruments = instruments
         self._auth_boundary_handlers = set()
         self._redrive_lock = AsyncLock()
         self.admin = AdminClient(self.config.connection_configuration_dict)
@@ -292,7 +308,10 @@ class AsyncKafkaEventConsumer(
         worker = self.workers.get(delivery.subscriber)
         if worker is None:
             worker = AsyncKafkaSubscriberWorker(
-                self.config, delivery.subscriber, self._auth_boundary_handlers
+                self.config,
+                delivery.subscriber,
+                self._auth_boundary_handlers,
+                self._instruments,
             )
             worker.propagator = self._propagator
             self.workers[delivery.subscriber] = worker

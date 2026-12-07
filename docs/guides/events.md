@@ -236,7 +236,7 @@ class ShippingHandler:
 
 1. 한 처리기가 실패해도 나머지 처리기는 모두 실행합니다.
 2. 실패한 처리기가 남으면 전달을 재시도합니다. 재시도는 아직 성공하지 못한 처리기만 실행합니다.
-3. 시도 횟수를 다 쓰면 메시지를 그 구독자의 dead-letter 목적지로 옮깁니다.
+3. 시도 횟수를 다 쓰면 메시지를 그 구독자의 dead-letter 목적지로 옮깁니다. `spakky-saga`를 로드한 애플리케이션은 이때 `Fault[이벤트]`도 발행하고, 이벤트를 낸 쪽이 `@on_fault` 핸들러로 받아 자기 일을 되돌립니다([코리오그래피 사가](saga.md)).
 
 재시도는 `RetryPolicy`가 정하고, 구독자마다 독립적으로 적용됩니다. 각 구현체 설정의 `retry` 필드로 지정합니다.
 
@@ -311,6 +311,18 @@ async def retry_billing(redriver: IAsyncEventRedriver) -> None:
 
 성공한 메시지는 dead-letter 목적지에서 빠지고, 다시 실패한 메시지는 그대로 남습니다.
 실패로 기록된 처리기가 이름이 바뀌었거나 없어져 더 이상 등록돼 있지 않으면, 그 메시지는 성공으로 처리되지 않고 dead-letter에 남습니다(`EventHandlerNotRegisteredError`).
+
+### 전달 훅
+
+플러그인은 `spakky.event.delivery`의 인터페이스를 구현한 Pod를 등록해서 전달에 끼어듭니다. 소비자와 mediator는 `EventDeliveryInstruments`로 이 구현체들을 선택 주입받고, 구현체가 없으면 이전과 같이 동작합니다.
+
+| 인터페이스 | 불리는 때 | 예 |
+|-----------|----------|----|
+| `IEventContextCarrier.inject(headers)` | 버스가 통합 이벤트를 보낼 때 | `spakky-saga`가 원인 이벤트 목록을 헤더에 싣습니다 |
+| `IEventContextCarrier.scope(event, headers)` | 소비자가 한 메시지의 핸들러를 부르는 동안 | 받은 헤더를 그 핸들러가 내는 이벤트로 이어 줍니다 |
+| `IDeliveryListener.settled(event, outcome)` (비동기는 `IAsyncDeliveryListener`) | 전달 시도가 `completed`, `retry`, `deferred`, `dead_lettered` 중 하나로 끝난 직후 | `spakky-saga`가 `dead_lettered`에서 `Fault`를 발행합니다 |
+
+listener가 예외를 내면 그 메시지는 처리되지 않은 것으로 남아 다시 전달됩니다. 메모리 구현체가 백그라운드 서비스로 돌 때(`run`, `run_async`)는 그 예외를 로그에 남기고 `poll_interval` 뒤에 같은 메시지부터 다시 전달합니다. 그 메시지가 계속 실패하는 동안에는 뒤 순서의 구독자도 전달받지 못합니다. `drain()`을 직접 부르면 예외가 호출한 쪽으로 올라갑니다. `settled`가 받는 `outcome`의 타입(`DeliveryOutcome`, `DeliveryCompleted`, `DeliveryRetry`, `DeliveryDeferred`, `DeliveryDeadLettered`)과 `DeliveryHeaders`는 `spakky.event`에서 import합니다. 구현 예와 헤더 형식은 [사가 심화](saga-advanced.md)에 있습니다.
 
 ### 멱등 소비
 

@@ -1,0 +1,14 @@
+.vscode-test/**
+.gitignore
+src/**
+out/**
+tsconfig.json
+package-lock.json
+**/*.vsix
+images/banner.*
+images/feature-*.png
+images/icon.svg
+node_modules/**
+!node_modules/@vscode/codicons/dist/codicon.css
+!node_modules/@vscode/codicons/dist/codicon.ttf
+!node_modules/@vscode/codicons/LICENSE*

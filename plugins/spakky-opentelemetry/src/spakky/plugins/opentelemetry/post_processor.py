@@ -19,6 +19,7 @@ from opentelemetry.sdk.trace.export import (
 from opentelemetry.sdk.trace.sampling import TraceIdRatioBased
 from spakky.plugins.opentelemetry.config import ExporterType, OpenTelemetryConfig
 from spakky.plugins.opentelemetry.error import UnsupportedExporterTypeError
+from spakky.plugins.opentelemetry.event_telemetry import PresetSpanIdGenerator
 from spakky.plugins.opentelemetry.propagator import OTelTracePropagator
 
 
@@ -65,7 +66,12 @@ class OTelSetupPostProcessor(IPostProcessor, IContainerAware):
         config = self.__container.get(OpenTelemetryConfig)
         resource = Resource.create({"service.name": config.service_name})
         sampler = TraceIdRatioBased(config.sample_rate)
-        provider = TracerProvider(resource=resource, sampler=sampler)
+        provider = TracerProvider(
+            resource=resource,
+            sampler=sampler,
+            # 이벤트 스팬은 traceparent 헤더에 이미 실린 식별자를 그대로 써야 한다.
+            id_generator=PresetSpanIdGenerator(),
+        )
 
         exporter = self._create_exporter(config)
         if exporter is not None:
