@@ -28,6 +28,8 @@ uv add --dev spakky-analyzer
 
 제공하는 Pod가 둘 이상이라 고를 수 없는 인자, 제공하는 Pod가 없는 인자, Pod 순환 의존, 이벤트 순환을 원인이 되는 줄에 표시합니다. 순환 진단에는 순환의 다른 구성원이, 고를 수 없는 주입에는 후보 Pod가 관련 정보로 붙어 있어 Problems 패널에서 바로 이동합니다. 고를 수 없는 주입에는 후보 하나에 `@Primary()`를 붙이는 Quick Fix가 있습니다.
 
+테스트와 예제의 Pod(`tests/`, `test/`, `examples/` 폴더, `test_*.py`, `*_test.py`, `conftest.py`)는 애플리케이션 코드의 주입 후보로 세지 않습니다. 그 파일들 안에서는 모호한 주입, 없는 Pod, Pod 순환 진단도 내지 않습니다. 테스트는 필요한 Pod만 골라 자기 컨테이너에 넣기 때문입니다.
+
 ## Pod를 서비스별로 봅니다
 
 ![Spakky 사이드바의 Pods 뷰](images/feature-pods.png)

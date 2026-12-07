@@ -10,7 +10,26 @@ pub struct Place {
     pub line: u32,
 }
 
+/// Directories whose files assemble their own containers: tests and runnable examples.
+const TEST_DIRECTORIES: [&str; 3] = ["tests", "test", "examples"];
+const TEST_FILE_PREFIX: &str = "test_";
+const TEST_FILE_SUFFIX: &str = "_test.py";
+const TEST_SUPPORT_FILE: &str = "conftest.py";
+
 impl Place {
+    /// Whether the file is test or example code rather than the application's own.
+    ///
+    /// A test registers the fakes it needs into a container of its own, so a
+    /// pod declared there is never a candidate for application code.
+    pub fn is_test_code(&self) -> bool {
+        let mut parts: Vec<&str> = self.path.split('/').collect();
+        let file = parts.pop().unwrap_or_default();
+        parts.iter().any(|part| TEST_DIRECTORIES.contains(part))
+            || file.starts_with(TEST_FILE_PREFIX)
+            || file.ends_with(TEST_FILE_SUFFIX)
+            || file == TEST_SUPPORT_FILE
+    }
+
     /// Read the `path:line` form the event-flow model stores.
     ///
     /// A text without a line number becomes line 0 of the whole text, which no

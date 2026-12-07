@@ -631,3 +631,124 @@ fn primary_fixes_expect_nothing_when_primary_cannot_settle_it() {
     );
     assert!(graph.primary_fixes("", "").is_empty());
 }
+
+const CLOCK_PORT: &str = "from abc import ABC\n\n\nclass IClock(ABC): ...\n";
+const CLOCK_APP: &str = "\
+from spakky.core.pod.annotations.pod import Pod
+from spakky.core.stereotype.usecase import UseCase
+
+from app.ports import IClock
+
+
+@Pod()
+class SystemClock(IClock): ...
+
+
+@UseCase()
+class DailyReport:
+    def __init__(self, clock: IClock) -> None:
+        self.clock = clock
+";
+const CLOCK_TEST: &str = "\
+from spakky.core.pod.annotations.pod import Pod
+
+from app.ports import IClock
+
+
+@Pod()
+class FrozenClock(IClock): ...
+
+
+@Pod()
+class ReportProbe:
+    def __init__(self, clock: IClock) -> None:
+        self.clock = clock
+
+
+@Pod()
+class Ping:
+    def __init__(self, pong: \"Pong\") -> None:
+        self.pong = pong
+
+
+@Pod()
+class Pong:
+    def __init__(self, ping: Ping) -> None:
+        self.ping = ping
+";
+
+/// An application with one clock and a test that registers a fake clock of its own.
+fn clock_project() -> (std::path::PathBuf, PodGraph) {
+    let root = std::env::temp_dir().join(format!("spakky-analyzer-clock-{}", std::process::id()));
+    for (directory, file, text) in [
+        ("app", "ports.py", CLOCK_PORT),
+        ("app", "reports.py", CLOCK_APP),
+        ("tests", "test_reports.py", CLOCK_TEST),
+    ] {
+        std::fs::create_dir_all(root.join(directory)).expect("create a project directory");
+        std::fs::write(root.join(directory).join(file), text).expect("write a project file");
+    }
+    let modules = spakky_analyzer::source::load(&root, None).expect("load the project");
+    let graph = PodGraph::analyze(&spakky_analyzer::symbols::SymbolTable::new(&modules));
+    (root, graph)
+}
+
+#[test]
+fn test_pods_expect_not_candidates_for_application_code_and_no_findings() {
+    let (root, graph) = clock_project();
+    std::fs::remove_dir_all(&root).expect("remove the project");
+
+    let dependency = |name: &str| {
+        let pod = graph
+            .pods
+            .iter()
+            .find(|pod| pod.name == name)
+            .expect("the pod is declared");
+        pod.dependencies[0].clone()
+    };
+    let names = |indexes: &[usize]| -> Vec<&str> {
+        indexes
+            .iter()
+            .map(|i| graph.pods[*i].name.as_str())
+            .collect()
+    };
+
+    let report = dependency("DailyReport");
+    assert_eq!(report.state, DependencyState::Resolved);
+    assert_eq!(report.reason, ChoiceReason::OnlyCandidate);
+    assert_eq!(names(&report.candidates), ["SystemClock"]);
+
+    let probe = dependency("ReportProbe");
+    assert_eq!(probe.state, DependencyState::Ambiguous);
+    assert_eq!(names(&probe.candidates), ["SystemClock", "FrozenClock"]);
+
+    assert_eq!(graph.cycles().len(), 1);
+    assert!(graph.findings().is_empty());
+}
+
+#[test]
+fn is_test_code_expect_tests_examples_and_test_files_only() {
+    let place = |path: &str| spakky_analyzer::places::Place {
+        path: path.to_owned(),
+        line: 1,
+    };
+
+    for path in [
+        "tests/test_reports.py",
+        "core/spakky-agent/tests/unit/fakes.py",
+        "core/spakky-agent/examples/code_assistant_demo.py",
+        "app/test_reports.py",
+        "app/reports_test.py",
+        "app/conftest.py",
+    ] {
+        assert!(place(path).is_test_code(), "{path} is test code");
+    }
+    for path in [
+        "app/reports.py",
+        "app/contest.py",
+        "latest/reports.py",
+        "reports.py",
+    ] {
+        assert!(!place(path).is_test_code(), "{path} is application code");
+    }
+}
