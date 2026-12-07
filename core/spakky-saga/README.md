@@ -194,6 +194,7 @@ flow = saga_flow(
 
 - [ADR-0007](../../docs/adr/0007-spakky-saga-plan.md) — architecture decision record
 - `spakky-domain` — `AbstractSagaData`의 부모인 `AbstractDomainModel` 제공
+- [개발 도구 가이드](../../docs/guides/developer-tools.md) — `spakky-analyzer events`와 VS Code 확장으로 이벤트 흐름과 순환을 봅니다
 
 ## 개발 검증
 
