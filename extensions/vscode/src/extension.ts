@@ -78,7 +78,7 @@ function summarize(tree: PodTree): void {
     problems > 0 ? `$(symbol-class) ${podCount(pods)} $(warning) ${problems}` : `$(symbol-class) ${podCount(pods)}`;
   const tooltip = new vscode.MarkdownString(
     [
-      `**Spakky** — ${t("{0} pods, {1} injection or event problems", pods, problems)}`,
+      `**Spakky** — ${t("{0} pods, {1} errors and warnings about injection or events", pods, problems)}`,
       [
         `[${t("Find Pod")}](command:spakky.findPod)`,
         `[${t("Show Event Flow")}](command:spakky.showEventFlow)`,
@@ -141,7 +141,7 @@ async function noticeCodeLensOff(context: vscode.ExtensionContext): Promise<void
   }
   const choice = await vscode.window.showInformationMessage(
     t(
-      'Spakky writes where a pod is injected and which handlers receive an event above the line as CodeLens, and the setting "editor.codeLens" is off. The pod each constructor parameter receives is still shown as an inlay hint.',
+      'Spakky writes where a pod is injected and which handlers receive an event above the line as CodeLens, and the setting "editor.codeLens" is off.',
     ),
     t(ENABLE_FOR_PYTHON),
     t(DO_NOT_SHOW_AGAIN),
@@ -201,7 +201,6 @@ async function readFocus(uri: vscode.Uri, line: number): Promise<Focus | null | 
 
 /** Stops the running server, if any, and starts the one `locateServer` finds now. */
 async function startServer(extensionPath: string, tree: PodTree, panel: FlowPanel): Promise<void> {
-  setLanguage(chooseLanguage(vscode.env.language, process.env[LANGUAGE_OVERRIDE_VARIABLE]));
   const previous = client;
   client = undefined;
   if (previous) {
@@ -314,6 +313,8 @@ export interface SpakkyExtension {
 }
 
 export async function activate(context: vscode.ExtensionContext): Promise<SpakkyExtension> {
+  // The words below are written before the server starts, so the language is chosen first.
+  setLanguage(chooseLanguage(vscode.env.language, process.env[LANGUAGE_OVERRIDE_VARIABLE]));
   output = vscode.window.createOutputChannel(OUTPUT_NAME);
   status = vscode.languages.createLanguageStatusItem("spakky.server", PYTHON);
   status.name = "Spakky";

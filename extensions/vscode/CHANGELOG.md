@@ -9,7 +9,7 @@ Spakky VS Code 확장과 `spakky-analyzer`의 변경 내역입니다. 두 도구
 - **Pods** 뷰를 서비스, 종류(Use Cases, Repositories 등), 이름순으로 정리합니다. 서비스는 가장 가까운 `pyproject.toml`이 있는 폴더입니다(`apps/billing`). 전에는 워크스페이스 바로 아래 폴더라서 `apps` 하나에 모든 Pod가 한 줄로 나왔습니다.
 - **Pods** 뷰가 테스트와 예제의 Pod를 숨깁니다. 뷰 제목의 플라스크 버튼으로 켭니다. 주입 문제가 있는 서비스, 종류, Pod에는 문제 수가 붙습니다.
 - 명령 `Spakky: Find Pod...`가 Pod를 이름, 종류, 서비스로 찾습니다.
-- 상태 표시줄에 Pod 수와 Spakky 진단 수를 보여줍니다. 누르면 Pods 뷰가 열립니다.
+- 상태 표시줄에 Pod 수와 Spakky 오류·경고 수를 보여줍니다. 누르면 Pods 뷰가 열립니다.
 - 명령 `Spakky: Get Started`가 다섯 단계의 시작하기 화면을 엽니다.
 - VS Code의 표시 언어가 한국어면 CodeLens, 인레이 힌트, hover, 진단, Pods 뷰, Event Flow 패널, 명령 이름, 설정 설명이 한국어로 나옵니다.
 - `spakky-analyzer pods`의 Pod마다 `test`가 붙고, `service`가 가장 가까운 `pyproject.toml` 폴더의 경로로 바뀝니다. `spakky-analyzer events`의 `service`도 같습니다.

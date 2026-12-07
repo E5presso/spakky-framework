@@ -3,7 +3,7 @@
 The **Event Flow** panel shows what happens around the method under the cursor:
 
 ```text
-PlaceOrderUseCase.execute
+PlaceOrderUseCase.run
    └─ emits OrderPlaced
         ├─ ReserveStockHandler.reserve ── emits StockReserved
         └─ ChargeHandler.charge

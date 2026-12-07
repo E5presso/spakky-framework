@@ -25,7 +25,6 @@
   "Configurations": "설정(Configuration)",
   "Pods": "그 밖의 Pod",
   "{0} in tests hidden": "테스트의 Pod {0}개 숨김",
-  "{0} pods, {1} injection or event problems": "Pod {0}개, 주입·이벤트 문제 {1}개",
   "Find Pod": "Pod 찾기",
   "Show Event Flow": "이벤트 흐름 보기",
   "Problems": "문제",
@@ -34,7 +33,6 @@
   "Spakky: no pods found in this workspace yet.": "Spakky: 이 워크스페이스에서 찾은 Pod가 아직 없습니다.",
   "Spakky: Find Pod": "Spakky: Pod 찾기",
   "Name of a pod, its kind, or its service": "Pod 이름, 종류, 서비스 이름",
-  "Spakky writes where a pod is injected and which handlers receive an event above the line as CodeLens, and the setting \"editor.codeLens\" is off. The pod each constructor parameter receives is still shown as an inlay hint.": "Spakky는 Pod가 주입되는 곳과 이벤트를 받는 핸들러를 그 줄 위에 CodeLens로 적는데, 설정 \"editor.codeLens\"가 꺼져 있습니다. 생성자 인자가 받는 Pod는 인레이 힌트로 계속 보입니다.",
   "Enable for Python": "Python에서 켜기",
   "Don't Show Again": "다시 보지 않기",
   "Copy Install Command": "설치 명령 복사",
@@ -69,7 +67,7 @@
   "Method at the cursor": "커서가 있는 메서드",
   " Reading the event flow…": " 이벤트 흐름을 읽는 중…",
   "No event flow at the cursor": "커서 위치에 이벤트 흐름이 없습니다",
-  "Put the cursor inside an @on_event or @on_fault handler, or inside the run method of a use case that emits an event.": "커서를 @on_event나 @on_fault 핸들러 안, 또는 이벤트를 발행하는 유스케이스의 메서드 안에 두세요.",
+  "Put the cursor inside an @on_event or @on_fault handler, or inside the run method of a use case that emits an event.": "커서를 @on_event나 @on_fault 핸들러 안, 또는 이벤트를 발행하는 유스케이스의 run 메서드 안에 두세요.",
   "The Spakky server is not running": "Spakky 서버가 실행 중이 아닙니다",
   "The event flow is read by spakky-analyzer. The Spakky output says why it is not running.": "이벤트 흐름은 spakky-analyzer가 읽습니다. 실행되지 않는 이유는 Spakky 출력에 있습니다.",
   "Restart Server": "서버 다시 시작",
@@ -79,5 +77,7 @@
   "qualified": "Qualifier",
   "ambiguous": "모호함",
   "missing": "없음",
-  "external": "외부"
+  "external": "외부",
+  "Spakky writes where a pod is injected and which handlers receive an event above the line as CodeLens, and the setting \"editor.codeLens\" is off.": "Spakky는 Pod가 주입되는 곳과 이벤트를 받는 핸들러를 그 줄 위에 CodeLens로 적는데, 설정 \"editor.codeLens\"가 꺼져 있습니다.",
+  "{0} pods, {1} errors and warnings about injection or events": "Pod {0}개, 주입·이벤트 오류와 경고 {1}개"
 }

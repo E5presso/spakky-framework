@@ -84,7 +84,7 @@ class ReminderHandler:
 | Problems 패널 | 고를 수 없는 주입, 제공하는 Pod가 없는 인자, Pod 순환, 이벤트 순환. 순환의 다른 구성원과 후보 Pod가 관련 정보로 붙습니다. |
 | 활동 표시줄 **Spakky** → **Pods** | 서비스, 그 아래 종류(Use Cases, Repositories 등), 그 아래 이름순 Pod. 펼치면 **Dependencies**와 **Injected into** |
 | 명령 `Spakky: Find Pod...` | Pod를 이름, 종류, 서비스로 찾아 선언을 엽니다. |
-| 상태 표시줄 왼쪽 | Pod 수와 Spakky 진단 수(`3 pods ⚠ 1`). 누르면 Pods 뷰가 열립니다. |
+| 상태 표시줄 왼쪽 | Pod 수와 Spakky 오류·경고 수(`3 pods ⚠ 1`). 누르면 Pods 뷰가 열립니다. |
 | 명령 `Spakky: Get Started` | 다섯 단계의 시작하기 화면 |
 | 명령 `Spakky: Show Event Flow Here` | 커서가 있는 핸들러의 앞 단계, 뒤 단계, 실패하면 실행되는 `@on_fault` 핸들러를 보여주는 **Event Flow** 패널 |
 

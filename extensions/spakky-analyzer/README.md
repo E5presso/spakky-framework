@@ -27,7 +27,7 @@ spakky-analyzer serve
 | 요청 | 답 |
 |------|----|
 | `textDocument/implementation`, `textDocument/references` | 생성자 인자에서 주입될 Pod, Pod 선언에서 주입되는 곳, 발행 줄에서 받는 핸들러, 핸들러에서 발행 줄 |
-| `textDocument/inlayHint` | 생성자 인자 끝에 `← <주입될 Pod>`. Pod 하나가 주입되면 label에 그 선언의 `location`이 붙고, `tooltip`은 hover와 같은 설명입니다. 타입이 워크스페이스 밖에 있는 인자에는 내지 않습니다. 열은 UTF-16 단위입니다. |
+| `textDocument/inlayHint` | 생성자 인자 끝에 `← <주입될 Pod>`. Pod 하나가 주입되면 label에 그 선언의 `location`이 붙고, `tooltip`은 hover와 같은 설명입니다. 타입이 워크스페이스 밖에 있는 인자에는 내지 않습니다. Pod가 물려받은 생성자의 힌트는 그 생성자가 적힌 파일에 한 번만 냅니다. 열은 UTF-16 단위입니다. |
 | `textDocument/codeLens` | Pod, 생성자 인자, 발행 줄, 핸들러, 이벤트 클래스 위의 한 줄. 갈 곳이 있는 lens의 명령은 `spakky.showLocations(uri, line, locations)`, 핸들러와 유스케이스의 `Show event flow`는 `spakky.showEventFlow(uri, line)`(줄은 0부터)입니다. 갈 곳이 없는 lens는 `command`가 빈 문자열이라 글자만 보입니다. |
 | `textDocument/hover` | 주입될 Pod와 그 Pod를 고른 규칙, Pod가 주입되는 곳. 위치는 그 줄로 가는 `file://` 링크입니다. |
 | `workspace/symbol` | 이름에 검색어가 든 Pod |
@@ -89,7 +89,7 @@ cargo test --locked
 
 | 파일 | 테스트 수 | 확인하는 것 |
 |------|-----------|-------------|
-| `tests/pods.rs` | 27 | Pod 선택 규칙, 주입 상태, 순환, 진단, 이동 대상, lens, 인레이 힌트, hover, 심볼 검색, `@Primary` 삽입, 테스트 Pod, 서비스 판정 |
+| `tests/pods.rs` | 28 | Pod 선택 규칙, 주입 상태, 순환, 진단, 이동 대상, lens, 인레이 힌트, hover, 심볼 검색, `@Primary` 삽입, 테스트 Pod, 서비스 판정 |
 | `tests/events.rs` | 7 | 이벤트 흐름의 이동 대상, lens, 진단, 포커스, `@on_fault` 핸들러가 없는 이벤트에서 끝나는 되돌리기 순서 |
 | `tests/server.rs` | 23 | LSP 요청과 응답, 초기화 옵션, 한국어 문구. 서버를 같은 프로세스에서 `Connection::memory()`로 띄웁니다. |
 | `tests/shop.rs` | 2 | 주문 예제의 Pod 트리와 이벤트 흐름 JSON |

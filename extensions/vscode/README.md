@@ -45,7 +45,7 @@ uv add --dev spakky-analyzer
 - 주입할 Pod가 없거나 고를 수 없는 인자가 있으면 서비스, 종류, Pod 줄에 `1 problem`처럼 수가 붙습니다.
 - 테스트와 예제의 Pod는 숨깁니다. 뷰 제목의 플라스크 버튼(`Spakky: Show Pods of Tests and Examples`)으로 켜고 끕니다.
 
-뷰 제목의 돋보기나 명령 `Spakky: Find Pod...`는 Pod를 이름, 종류, 서비스로 찾아 선언을 엽니다. `Cmd+T`/`Ctrl+T`(**Go to Symbol in Workspace**)에서도 Pod 이름으로 찾습니다. 상태 표시줄 왼쪽의 `11 pods ⚠ 5`는 Pod 수와 Spakky 진단 수이고, 누르면 Pods 뷰가 열립니다.
+뷰 제목의 돋보기나 명령 `Spakky: Find Pod...`는 Pod를 이름, 종류, 서비스로 찾아 선언을 엽니다. `Cmd+T`/`Ctrl+T`(**Go to Symbol in Workspace**)에서도 Pod 이름으로 찾습니다. 상태 표시줄 왼쪽의 `11 pods ⚠ 5`는 Pod 수와 Spakky 오류·경고 수이고, 누르면 Pods 뷰가 열립니다.
 
 ## 이벤트가 어디로 흐르고, 실패하면 무엇을 되돌리는지 봅니다
 

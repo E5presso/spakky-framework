@@ -19,4 +19,4 @@ audit              apps · 9 pods
 
 **Spakky: Find Pod...** opens a pod by its name, kind or service from anywhere.
 
-The status bar shows the number of pods and of problems; a click opens this view.
+The status bar shows the number of pods and of Spakky's errors and warnings; a click opens this view.

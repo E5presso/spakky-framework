@@ -893,3 +893,52 @@ fn service_expect_nearest_directory_with_pyproject_else_first_directory() {
         .collect();
     assert_eq!(tests, [false, false, true, false, false]);
 }
+
+const INHERITED_BASE: &str = "\
+from spakky.core.pod.annotations.pod import Pod
+
+
+@Pod()
+class Clock:
+    pass
+
+
+class Report:
+    def __init__(self, clock: Clock) -> None:
+        self.clock = clock
+";
+
+const INHERITED_PODS: &str = "\
+from spakky.core.pod.annotations.pod import Pod
+
+from base import Report
+
+
+@Pod()
+class DailyReport(Report):
+    pass
+
+
+@Pod()
+class WeeklyReport(Report):
+    pass
+";
+
+#[test]
+fn hints_on_inherited_constructor_expect_one_hint_in_the_base_file() {
+    let root =
+        std::env::temp_dir().join(format!("spakky-analyzer-inherited-{}", std::process::id()));
+    std::fs::create_dir_all(&root).expect("create the project directory");
+    std::fs::write(root.join("base.py"), INHERITED_BASE).expect("write the base file");
+    std::fs::write(root.join("reports.py"), INHERITED_PODS).expect("write the pods file");
+    let modules = spakky_analyzer::source::load(&root, None).expect("load the project");
+    let graph = PodGraph::analyze(&spakky_analyzer::symbols::SymbolTable::new(&modules));
+    std::fs::remove_dir_all(&root).expect("remove the project");
+
+    let in_base = graph.hints("base.py");
+
+    assert_eq!(in_base.len(), 1);
+    assert_eq!(in_base[0].label, "← Clock");
+    assert_eq!(in_base[0].place.line, 10);
+    assert!(graph.hints("reports.py").is_empty());
+}

@@ -481,27 +481,30 @@ impl PodGraph {
     /// Return what to write after each constructor parameter of a file: the pod it receives.
     ///
     /// A parameter whose type comes from outside the workspace gets none; its pod is not here.
+    /// A constructor a pod inherits is written in its base class's file, so its hints
+    /// belong to that file, once, however many pods inherit it.
     pub fn hints(&self, path: &str) -> Vec<Hint> {
-        let mut found = Vec::new();
-        for pod in self.pods.iter().filter(|pod| pod.place.path == path) {
-            for dependency in &pod.dependencies {
-                if dependency.state == DependencyState::External {
-                    continue;
-                }
-                let single = match dependency.chosen.as_slice() {
-                    [chosen] if dependency.state == DependencyState::Resolved => Some(*chosen),
-                    _ => None,
-                };
-                found.push(Hint {
-                    place: Place {
-                        path: dependency.place.path.clone(),
-                        line: dependency.end.0,
-                    },
-                    column: dependency.end.1,
-                    label: format!("← {}", self.summary(dependency)),
-                    target: single.map(|chosen| self.pods[chosen].place.clone()),
-                    tooltip: self.explained(dependency),
-                });
+        let mut found: Vec<Hint> = Vec::new();
+        for dependency in self.pods.iter().flat_map(|pod| &pod.dependencies) {
+            if dependency.place.path != path || dependency.state == DependencyState::External {
+                continue;
+            }
+            let single = match dependency.chosen.as_slice() {
+                [chosen] if dependency.state == DependencyState::Resolved => Some(*chosen),
+                _ => None,
+            };
+            let hint = Hint {
+                place: Place {
+                    path: dependency.place.path.clone(),
+                    line: dependency.end.0,
+                },
+                column: dependency.end.1,
+                label: format!("← {}", self.summary(dependency)),
+                target: single.map(|chosen| self.pods[chosen].place.clone()),
+                tooltip: self.explained(dependency),
+            };
+            if !found.contains(&hint) {
+                found.push(hint);
             }
         }
         found
