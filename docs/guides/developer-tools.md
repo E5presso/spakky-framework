@@ -223,13 +223,13 @@ VS Code 확장 0.4.0부터는 위의 명령을 화면에서 실행합니다. 화
 
 ![New Spakky Project 화면](../assets/developer-tools/vscode-new-project.png)
 
-`Spakky: New Project...`는 템플릿과 플러그인을 고르는 화면을 엽니다. 오른쪽 **Preview**에 `spakky init`이 쓸 파일과 넣을 의존성이 나오고, 이름이 틀렸거나 폴더가 이미 있으면 CLI의 오류 문구가 입력 아래에 나옵니다. 다 만들면 새 창에서 열지, 현재 창에서 열지, 워크스페이스에 추가할지 고릅니다.
+`Spakky: New Project...`는 템플릿과 플러그인을 고르는 화면을 엽니다. 오른쪽 **Preview**에 `spakky init`이 쓸 파일과 넣을 의존성이 나오고, 이름이 틀렸거나 폴더가 이미 있으면 CLI의 오류 문구가 입력 아래에 나옵니다. 다 만들면 새 창에서 열지, 현재 창에서 열지, 워크스페이스에 추가할지 고르거나, **Next steps**의 버튼으로 바로 실행, 클래스 만들기, 플러그인 넣기로 넘어갑니다.
 
 ![Dashboard와 Endpoints 뷰](../assets/developer-tools/vscode-dashboard.png)
 
-**Dashboard**는 `pyproject.toml`에 `[tool.spakky]`가 있는 폴더마다 한 줄을 보여줍니다. 애플리케이션 줄에서 시작하면 `spakky run`이 VS Code 터미널에 뜨고, 포트가 열리면 `Running · http://127.0.0.1:8000`이 됩니다. 프로세스가 0이 아닌 코드로 끝나면 `Failed (exit code 3)`처럼 적습니다. 디버그는 `launch.json` 없이 되고 Python Debugger 확장(`ms-python.debugpy`)이 필요합니다. 환경 변수 파일과 포트는 설정 `spakky.run.envFile`과 `spakky.run.port`로 바꿉니다.
+**Dashboard**는 `pyproject.toml`에 `[tool.spakky]`가 있는 폴더마다 한 줄을 보여줍니다. 애플리케이션 줄에서 시작하면 `spakky run`이 VS Code 터미널에 뜨고, 포트가 열리면 `Running`이 되면서 그 아래에 주소 줄(`http://127.0.0.1:8000`)이 생깁니다. 주소 줄을 누르면 브라우저에서 엽니다. 프로세스가 0이 아닌 코드로 끝나면 `Failed (exit code 3)`처럼 적습니다. 디버그는 `launch.json` 없이 되고 Python Debugger 확장(`ms-python.debugpy`)이 필요합니다. 환경 변수 파일과 포트는 설정 `spakky.run.envFile`과 `spakky.run.port`로 바꿉니다.
 
-**Endpoints**는 HTTP 라우트, WebSocket, gRPC rpc, CLI 명령, `@on_event`, `@task`, `@schedule` 메서드를 종류별로 묶습니다. 줄을 누르면 핸들러로 가고, 애플리케이션이 실행 중이면 HTTP 줄에 **Open in Browser**와 **Copy as curl**이 생깁니다. 파일을 저장하면 다시 읽습니다.
+**Endpoints**는 HTTP 라우트, WebSocket, gRPC rpc, CLI 명령, `@on_event`, `@task`, `@schedule` 메서드를 종류별로 묶습니다. 줄을 누르면 핸들러로 가고, 플러그인이 등록한 경로는 **Provided by spakky-fastapi** 같은 묶음에 접혀 있습니다. 애플리케이션이 실행 중이면 HTTP 줄에 **Open in Browser**와 **Copy as curl**이 생깁니다. 파일을 저장하면 다시 읽습니다.
 
 ![Plugins 뷰](../assets/developer-tools/vscode-plugins.png)
 

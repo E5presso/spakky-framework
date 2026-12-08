@@ -20,8 +20,8 @@ Spakky VS Code 확장과 `spakky` CLI(0.2.2까지는 `spakky-analyzer`)의 변�
 - `spakky init`이 만든 프로젝트의 `README.md`는 `uv run spakky run`, `uv run spakky test`, `uv run spakky check`로 안내하고, 개발 의존성을 `spakky-cli>=0.4.0`으로 적습니다.
 - `spakky --help`, `spakky <명령> --help`, `spakky --version`이 됩니다.
 - `pods`, `events`의 JSON 출력과 `serve`의 동작은 전과 같습니다. `--timings`도 0.3.0처럼 명령 앞(`spakky --timings pods .`)과 뒤(`spakky pods . --timings`) 어디에나 쓸 수 있습니다. 인자가 틀렸을 때 stderr에 쓰는 사용법 문구는 바뀌었습니다.
-- `spakky init --dry-run`이 파일을 쓰지 않고 만들 폴더, 파일, 의존성을 냅니다. `spakky catalog --json`은 템플릿과 종류에 `icon`을, 플러그인과 `generate`의 종류에 `category`를 더 냅니다.
-- VS Code 확장에 명령 `Spakky: New Project...`가 생겼습니다. 이름, 템플릿, 플러그인, Python 버전, 위치를 고르는 화면이고, `spakky init --dry-run`이 낸 파일과 의존성을 만들기 전에 보여줍니다. 만든 뒤에는 새 창에서 열기, 현재 창에서 열기, 워크스페이스에 추가 가운데 하나를 고릅니다.
+- `spakky init --dry-run`이 파일을 쓰지 않고 만들 폴더, 파일, 의존성을 냅니다. `spakky catalog --json`은 템플릿과 종류에 `icon`을, 플러그인과 `generate`의 종류에 `category`를, 템플릿에 `title`과 `example`을, 실행 종류에 `summary`를 더 냅니다.
+- VS Code 확장에 명령 `Spakky: New Project...`가 생겼습니다. 이름, 템플릿, 플러그인, Python 버전, 위치를 고르는 화면이고, `spakky init --dry-run`이 낸 파일과 의존성을 만들기 전에 보여줍니다. 만든 뒤에는 새 창에서 열기, 현재 창에서 열기, 워크스페이스에 추가 가운데 하나를 고르거나, 바로 애플리케이션 실행, 클래스 만들기, Plugins 뷰 열기로 넘어갑니다.
 - VS Code 확장의 Spakky 사이드바에 **Dashboard**, **Endpoints**, **Plugins** 뷰가 생겼습니다. Dashboard는 프로젝트마다 Python과 Spakky 버전, 애플리케이션의 상태(Stopped, Starting, Running, Failed), `spakky check`의 결과를 보여주고, 시작, `--watch`로 시작, 디버그, 중지, 다시 시작, 테스트 실행, 이미지 빌드 버튼을 둡니다. 디버그는 `spakky run --print --json`으로 debugpy 구성을 만들어서 `launch.json`이 없어도 됩니다.
 - Endpoints 뷰는 `spakky routes`의 결과를 HTTP, WebSocket, gRPC, CLI, Events, Tasks, Schedules로 묶고, 필터와 핸들러로 가기, 실행 중일 때 브라우저에서 열기와 curl 복사를 둡니다.
 - Plugins 뷰는 `spakky catalog`의 플러그인을 분류별로 보여주고 줄에서 `spakky add`와 `spakky remove`를 실행합니다. 명령 `Spakky: Add Plugins...`는 여러 개를 한 번에 넣습니다.

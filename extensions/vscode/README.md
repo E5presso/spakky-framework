@@ -23,10 +23,11 @@ uv add --dev spakky-cli
 
 명령 `Spakky: New Project...`가 **New Spakky Project** 화면을 엽니다. 폴더를 열지 않은 창의 탐색기와 Dashboard 뷰의 제목 줄에도 같은 버튼이 있습니다.
 
-- 프로젝트 이름, Python 패키지 이름, 템플릿(`web`, `cli`, `worker`, `minimal`), 플러그인, Python 버전, `Dockerfile`을 쓸지, 만들 위치를 고릅니다. 템플릿이 넣는 플러그인(`web`의 `fastapi`)은 자물쇠가 붙어 있고 뺄 수 없습니다. 시작할 때 서버에 연결하는 플러그인(`redis`, `rabbitmq`, `kafka`)에는 서버 아이콘이 붙고, 고르면 그 사실을 아래에 적습니다.
-- 오른쪽 **Preview**는 고른 값으로 `spakky init --dry-run --json`을 실행한 결과입니다. 만들 폴더, 실행 대상, 쓸 파일의 트리, 들어갈 의존성을 파일을 쓰기 전에 보여줍니다. 이름이 틀렸거나 폴더가 이미 있으면 CLI의 오류 문구를 그 입력 아래에 그대로 적고 **Create Project**를 끕니다.
+- 화면은 세 단계입니다. **1 Basics**에서 프로젝트 이름, Python 패키지 이름, 만들 위치를 적습니다. **2 Template**에서 `web`, `cli`, `worker`, `minimal` 가운데 하나를 고릅니다. 카드에는 무엇을 만드는 템플릿인지(`HTTP API with FastAPI`), 처음 들어가는 예제, 실행 방식(`Served by uvicorn`)이 적혀 있습니다. **3 Plugins and options**에서 플러그인, Python 버전, `Dockerfile`을 쓸지 고릅니다.
+- 플러그인 칩에 마우스를 올리거나 화살표 키로 옮기면 칩 목록 아래에 그 플러그인의 설명, PyPI 패키지 이름, 함께 들어오는 core 패키지, 필요한 서버가 나옵니다. 자물쇠는 템플릿이 넣는 플러그인(`web`의 `fastapi`)이라 뺄 수 없다는 뜻이고, 서버 아이콘은 시작할 때 서버에 연결하는 플러그인(`redis`, `rabbitmq`, `kafka`)이라는 뜻입니다. 칩 아래의 범례가 같은 내용을 적습니다. **Plugins** 옆의 숫자는 고른 플러그인 수입니다.
+- 오른쪽 **Preview**는 고른 값으로 `spakky init --dry-run --json`을 실행한 결과입니다. 만들 폴더, 실행 대상, 들어갈 의존성, 쓸 파일의 트리를 파일을 쓰기 전에 보여줍니다. `__init__.py`는 트리에서 빼고 아래에 `+ 7 __init__.py files`처럼 수만 적습니다. 플러그인을 켜거나 끄면 새로 생긴 의존성과 파일이 잠깐 강조됩니다(운영체제의 동작 줄이기 설정을 켜면 강조하지 않습니다). 이름이 틀렸거나 폴더가 이미 있으면 CLI의 오류 문구를 그 입력 아래에 그대로 적고 **Create Project**를 끕니다.
 - **Create Project**를 누르면 `spakky init`이 파일을 쓰고 `uv add`로 의존성을 설치합니다. 그동안 진행 줄과 **Cancel**이 나오고, **Show Output**이 uv의 출력을 엽니다.
-- 다 만들면 **Open in New Window**, **Open in This Window**, **Add to Workspace** 가운데 하나를 고릅니다. 실패하면 CLI의 오류 문구와 **Back to the Form**, **Show Output**이 나옵니다. 만들다가 취소하면 그때까지 쓴 파일이 남을 수 있고, 화면이 그 폴더를 알려 줍니다.
+- 다 만들면 **Open in New Window**, **Open in This Window**, **Add to Workspace** 가운데 하나를 고릅니다. 그 아래 **Next steps**의 **Run Application**, **New...**, **Open Plugins**는 프로젝트를 이 창에서 먼저 연 다음 그 일을 합니다(폴더가 열려 있지 않은 창이면 그 창에서 열고, 열려 있으면 워크스페이스에 더합니다). 실패하면 CLI의 오류 문구와 **Back to the Form**, **Show Output**이 나옵니다. 만들다가 취소하면 그때까지 쓴 파일이 남을 수 있고, 화면이 그 폴더를 알려 줍니다.
 
 ## 애플리케이션을 띄우고 엔드포인트를 봅니다
 
@@ -34,18 +35,18 @@ uv add --dev spakky-cli
 
 활동 표시줄의 **Spakky**에 **Dashboard**와 **Endpoints** 뷰가 있습니다. 프로젝트는 `pyproject.toml`에 `[tool.spakky]`가 있는 폴더이고, 모노레포면 프로젝트마다 한 줄씩 나옵니다.
 
-- 프로젝트 줄에는 `spakky info --json`이 낸 Python 버전, Spakky 버전, 플러그인 수가 적힙니다. `uv.lock`의 `spakky-cli` 버전이 에디터가 쓰는 `spakky`와 다르거나 Spakky 패키지들의 버전이 서로 다르면 그 아래에 경고 줄이 붙습니다.
-- 애플리케이션 줄(`shop.main:api`)은 상태를 보여줍니다: Stopped, Starting, Running, `Failed (exit code 3)`. 줄의 버튼으로 시작, `--watch`로 시작, 디버그, 중지, 다시 시작을 합니다. 시작은 `spakky run`을 VS Code 터미널에 Task로 띄우고, ASGI 애플리케이션은 포트가 열리면 Running이 되면서 주소(`http://127.0.0.1:8000`)가 붙습니다. 상태 표시줄 왼쪽에도 실행 중인 애플리케이션이 나옵니다.
+- 프로젝트 아래의 **Python**, **Spakky**, **Plugins** 줄에는 `spakky info --json`이 낸 Python 버전, Spakky 버전, 플러그인 이름이 적힙니다. **Plugins** 줄을 누르면 Plugins 뷰가 열립니다. `uv.lock`의 `spakky-cli` 버전이 에디터가 쓰는 `spakky`와 다르거나 Spakky 패키지들의 버전이 서로 다르면 프로젝트 아래 맨 위에 경고 줄이 붙습니다.
+- 애플리케이션 줄(`shop.main:api`)은 상태를 보여줍니다: Stopped, Starting, Running, `Failed (exit code 3)`. 줄의 버튼으로 시작, `--watch`로 시작, 디버그, 중지, 다시 시작을 합니다. 시작은 `spakky run`을 VS Code 터미널에 Task로 띄우고, ASGI 애플리케이션은 포트가 열리면 Running이 되면서 바로 아래에 주소 줄(`http://127.0.0.1:8000`)이 생깁니다. 주소 줄을 누르면 브라우저에서 엽니다. 상태 표시줄 왼쪽에도 실행 중인 애플리케이션이 나옵니다.
 - 디버그는 `launch.json` 없이 됩니다. 확장이 `spakky run --print --json`으로 모듈, 인자, 환경 변수 파일, 시작 폴더를 받아 debugpy 구성을 만듭니다. Python Debugger 확장(`ms-python.debugpy`)이 없으면 설치를 안내합니다.
 - **Check** 줄은 `spakky check --json`의 결과입니다(`1 warning`). 펼치면 진단이 나오고 누르면 그 줄로 갑니다. **Tests**는 `spakky test`를, **Container image**는 `spakky image`를 터미널에서 실행합니다. 테스트 목록은 Python 확장의 테스트 탐색기가 보여주므로 여기에는 실행 버튼만 둡니다.
-- **Endpoints** 뷰는 `spakky routes --json`을 HTTP, WebSocket, gRPC, CLI, Events, Tasks, Schedules로 묶어 보여줍니다. 줄을 누르면 핸들러로 갑니다. 애플리케이션이 실행 중이면 HTTP 줄에서 **Open in Browser**와 **Copy as curl**을 쓸 수 있습니다. 제목 줄의 필터는 메서드, 경로, 핸들러, 파일 이름으로 거릅니다(`get orders`). 파일을 저장하면 다시 읽습니다.
-- `[tool.spakky.run]`이 없는 프로젝트는 애플리케이션 줄에 그 사실과 `pyproject.toml`을 여는 버튼이 나옵니다.
+- **Endpoints** 뷰는 `spakky routes --json`을 HTTP, WebSocket, gRPC, CLI, Events, Tasks, Schedules로 묶어 보여줍니다. 줄에는 경로와 메서드 이름(`GET /orders` `list_orders`)이 적히고, 마우스를 올리면 `OrderController.list_orders`와 파일, 줄 번호가 나옵니다. 줄을 누르면 핸들러로 갑니다. 플러그인이 등록한 경로(`spakky-fastapi`의 `/actuator/health`)는 프로젝트의 경로 아래 **Provided by spakky-fastapi** 묶음에 접혀 있습니다. 애플리케이션이 실행 중이면 HTTP 줄에서 **Open in Browser**와 **Copy as curl**을 쓸 수 있습니다. 제목 줄의 필터는 메서드, 경로, 핸들러, 파일 이름으로 거릅니다(`get orders`). 파일을 저장하면 다시 읽습니다.
+- `[tool.spakky.run]`이 없는 프로젝트는 애플리케이션 줄에 `not set up`이라고 적히고 `pyproject.toml`을 여는 버튼이 나옵니다.
 
 ## 플러그인을 넣고 뺍니다
 
 ![Plugins 뷰](images/feature-plugins.png)
 
-**Plugins** 뷰는 `spakky catalog`의 플러그인을 분류(Web, CLI, Data, Messaging, Security, Observability, AI)별로 보여주고, 프로젝트에 들어 있는 것에는 버전을 적습니다. 다른 패키지를 따라 들어온 것은 `with another package`라고 적습니다.
+**Plugins** 뷰의 **Installed**는 프로젝트에 들어 있는 패키지를 한 목록으로 보여줍니다. 고른 플러그인이 위에 있고 core 패키지가 그 아래에 흐리게 나오며, 줄마다 버전이 적힙니다. `pyproject.toml`에는 없고 다른 패키지를 따라 들어온 것은 `16.0.0 · transitive`라고 적습니다. **Available**은 아직 없는 플러그인을 분류(Web, CLI, Data, Messaging, Security, Observability, AI Agents, Core)별로 묶습니다. 줄에 마우스를 올리면 설명, PyPI 링크, 함께 들어오는 core 패키지, 필요한 서버, 환경 변수 목록이 나옵니다.
 
 - 줄의 `+`는 `spakky add`를, 휴지통은 `spakky remove`를 실행합니다. 빼기 전에 확인을 받습니다.
 - 명령 `Spakky: Add Plugins...`는 아직 없는 플러그인을 여러 개 골라 한 번에 넣습니다.
@@ -172,7 +173,7 @@ VS Code의 표시 언어가 한국어면 CodeLens, 인레이 힌트, hover, 진�
 | CodeLens와 진단이 예전 내용입니다 | 분석은 저장할 때 합니다. 파싱되지 않는 파일이 있으면 직전 결과를 그대로 두고, Event Flow 패널에 그 사실을 적습니다. |
 | 에디터에 아무것도 안 보입니다 | VS Code 설정 `editor.inlayHints.enabled`와 `editor.codeLens`를 확인합니다. 둘 다 꺼져 있으면 hover와 진단만 보입니다. |
 | Dashboard에 "No Spakky project in this workspace" | `pyproject.toml`에 `[tool.spakky]` 표가 있어야 프로젝트로 셉니다. `spakky init`이 그 표를 씁니다. |
-| 애플리케이션 줄에 "pyproject.toml has no [tool.spakky.run]" | `[tool.spakky.run]`에 `kind`와 `target`을 적습니다. 줄의 버튼이 `pyproject.toml`을 엽니다. |
+| 애플리케이션 줄에 "not set up" | `[tool.spakky.run]`에 `kind`와 `target`을 적습니다. 줄의 버튼이 `pyproject.toml`을 엽니다. |
 | 프로젝트 만들기나 플러그인 추가가 uv 오류로 끝납니다 | `Spakky: Show Output`에 uv의 출력이 있습니다. `uv --version`이 터미널에서 되는지 확인합니다. |
 | Pods 뷰가 비어 있습니다 | 워크스페이스에 `@Pod`나 스테레오타입(`@UseCase` 등)이 붙은 선언이 있는지, 서버가 떠 있는지 봅니다. |
 
