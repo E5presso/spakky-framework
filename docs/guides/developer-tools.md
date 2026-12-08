@@ -152,7 +152,7 @@ class ReminderHandler:
 | 활동 표시줄 **Spakky** → **Pods** | 서비스, 그 아래 종류(Use Cases, Repositories 등), 그 아래 이름순 Pod. 펼치면 **Dependencies**와 **Injected into** |
 | 명령 `Spakky: Find Pod...` | Pod를 이름, 종류, 서비스로 찾아 선언을 엽니다. |
 | 상태 표시줄 왼쪽 | Pod 수와 Spakky 오류·경고 수(`3 pods ⚠ 1`). 누르면 Pods 뷰가 열립니다. |
-| 명령 `Spakky: Get Started` | 다섯 단계의 시작하기 화면 |
+| 명령 `Spakky: Get Started` | 아홉 단계의 시작하기 화면(프로젝트 만들기부터 주입 문제 고치기까지) |
 | 명령 `Spakky: Show Event Flow Here` | 커서가 있는 핸들러의 앞 단계, 뒤 단계, 실패하면 실행되는 `@on_fault` 핸들러를 보여주는 **Event Flow** 패널 |
 
 **Go to Implementations**와 **Find All References**는 인자에서 Pod로, 발행 줄에서 받는 핸들러로, 그 반대로 이동합니다. 제공하는 Pod가 둘 이상이라 고를 수 없는 주입에는 후보 하나에 `@Primary()`를 붙이는 Quick Fix가 있습니다.
@@ -163,7 +163,7 @@ class ReminderHandler:
 - 설정 `spakky.injections.display`는 주입될 Pod를 적는 곳을 정합니다: `inlayHint`(기본, 인자 뒤), `codeLens`(인자 윗줄에 `loans ← SqlLoanStore`), `both`, `off`.
 - 서비스는 그 파일에서 위로 올라가며 처음 만나는 `pyproject.toml`이 있는 폴더입니다(예: `apps/lending`). 워크스페이스 루트의 `pyproject.toml`은 세지 않습니다. 그런 폴더가 없으면 워크스페이스 바로 아래 폴더이고, 루트에 있는 파일은 `(shared)`입니다.
 - Pods 뷰는 테스트와 예제의 Pod를 숨깁니다. 뷰 제목의 플라스크 버튼으로 켭니다.
-- VS Code의 표시 언어가 한국어면 CodeLens, 인레이 힌트, hover, 진단, Pods 뷰, Event Flow 패널, 명령 이름이 한국어로 나옵니다(`pod: 1곳에 주입`, `BookLent: 핸들러 1개가 받음`). 그 밖의 표시 언어에서는 영어입니다. 이 문서의 표는 영어 문구로 적었습니다.
+- VS Code의 표시 언어가 한국어면 CodeLens, 인레이 힌트, hover, 진단, Spakky 사이드바의 뷰, New Spakky Project 화면, Event Flow 패널, 명령 이름이 한국어로 나옵니다(`pod: 1곳에 주입`, `BookLent: 핸들러 1개가 받음`). 그 밖의 표시 언어에서는 영어입니다. 이 문서의 표는 영어 문구로 적었습니다.
 
 분석은 에디터가 연결될 때와 파일을 저장할 때 워크스페이스 전체를 다시 합니다. 파싱되지 않는 파일이 있으면 직전 결과를 유지합니다.
 
@@ -207,6 +207,37 @@ uv run spakky image --tag registry.example.com/library:1.0 --push
 - 만드는 `Dockerfile`은 [uv의 Docker 가이드](https://docs.astral.sh/uv/guides/integration/docker/)를 따른 두 단계 빌드입니다. 첫 단계에서 `uv sync --locked`로 `.venv`를 만들고, 둘째 단계는 uv 없이 `python:<버전>-slim-trixie`에서 `nonroot` 사용자로 실행합니다. `CMD`는 `[tool.spakky.run]`에서 정합니다(`asgi`면 `uvicorn <target> --host 0.0.0.0 --port 8000`).
 - `uv.lock`이 있어야 빌드합니다. `.env`는 이미지에 넣지 않으므로 환경 변수는 `docker run --env-file .env`처럼 컨테이너를 띄울 때 줍니다.
 - 태그의 기본은 `<프로젝트 이름>:<버전>`입니다. `--engine podman`으로 엔진을 바꿉니다. 엔진이 설치돼 있지 않으면 설치 주소와 `--no-build`를 알려 주며 끝납니다.
+
+## 에디터에서 만들고 실행하기
+
+VS Code 확장 0.4.0부터는 위의 명령을 화면에서 실행합니다. 화면은 `spakky`의 `--json` 출력을 보여주므로 터미널에서 실행한 것과 결과가 같습니다. 프로젝트를 만들고 플러그인을 넣고 빼려면 uv가 `PATH`에 있어야 합니다.
+
+| 하려는 일 | 에디터에서 | 실행되는 명령 |
+|-----------|-----------|---------------|
+| 프로젝트 만들기 | 명령 `Spakky: New Project...` | `spakky init` (미리 보기는 `spakky init --dry-run --json`) |
+| 플러그인 넣고 빼기 | 사이드바 **Spakky** → **Plugins**의 `+`와 휴지통, 명령 `Spakky: Add Plugins...` | `spakky add`, `spakky remove` |
+| 클래스 만들기 | 탐색기에서 폴더 우클릭 → **Spakky: New...**, 명령 `Spakky: New...` | `spakky generate` (입력 검증은 `--dry-run --json`) |
+| 실행, 디버그 | **Dashboard**의 애플리케이션 줄, 명령 `Spakky: Run Application`, `Run Application (Watch)`, `Debug Application` | `spakky run`, 디버그는 `spakky run --print --json`으로 만든 debugpy 구성 |
+| 엔드포인트 보기 | **Endpoints** 뷰 | `spakky routes --json` |
+| 검사, 테스트, 이미지 | **Dashboard**의 Check, Tests, Container image 줄 | `spakky check --json`, `spakky test`, `spakky image` |
+
+![New Spakky Project 화면](../assets/developer-tools/vscode-new-project.png)
+
+`Spakky: New Project...`는 템플릿과 플러그인을 고르는 화면을 엽니다. 오른쪽 **Preview**에 `spakky init`이 쓸 파일과 넣을 의존성이 나오고, 이름이 틀렸거나 폴더가 이미 있으면 CLI의 오류 문구가 입력 아래에 나옵니다. 다 만들면 새 창에서 열지, 현재 창에서 열지, 워크스페이스에 추가할지 고릅니다.
+
+![Dashboard와 Endpoints 뷰](../assets/developer-tools/vscode-dashboard.png)
+
+**Dashboard**는 `pyproject.toml`에 `[tool.spakky]`가 있는 폴더마다 한 줄을 보여줍니다. 애플리케이션 줄에서 시작하면 `spakky run`이 VS Code 터미널에 뜨고, 포트가 열리면 `Running · http://127.0.0.1:8000`이 됩니다. 프로세스가 0이 아닌 코드로 끝나면 `Failed (exit code 3)`처럼 적습니다. 디버그는 `launch.json` 없이 되고 Python Debugger 확장(`ms-python.debugpy`)이 필요합니다. 환경 변수 파일과 포트는 설정 `spakky.run.envFile`과 `spakky.run.port`로 바꿉니다.
+
+**Endpoints**는 HTTP 라우트, WebSocket, gRPC rpc, CLI 명령, `@on_event`, `@task`, `@schedule` 메서드를 종류별로 묶습니다. 줄을 누르면 핸들러로 가고, 애플리케이션이 실행 중이면 HTTP 줄에 **Open in Browser**와 **Copy as curl**이 생깁니다. 파일을 저장하면 다시 읽습니다.
+
+![Plugins 뷰](../assets/developer-tools/vscode-plugins.png)
+
+**Plugins**에서 플러그인을 빼면 함께 들어왔던 core 패키지 가운데 남긴 것을 알리고, 소스에 남은 `spakky.plugins.<이름>` import는 직접 지워야 한다고 알립니다. `spakky remove`가 소스 파일을 고치지 않기 때문입니다.
+
+![Spakky: New... 목록](../assets/developer-tools/vscode-generate.png)
+
+**Spakky: New...**는 종류를 고른 뒤 이름을 받습니다. 우클릭한 폴더가 그 종류를 둘 수 있는 곳이면 그 폴더에(`--path`), 아니면 그 종류의 기본 위치에 만들고, 만든 파일을 엽니다. 종류에 필요한 플러그인이 없으면 오류 알림의 **Add Plugin** 버튼으로 넣습니다.
 
 ## 분석을 명령으로 쓰기
 
