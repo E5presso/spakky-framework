@@ -26,7 +26,8 @@
   "categories": [
     "Programming Languages",
     "Linters",
-    "Visualization"
+    "Visualization",
+    "Other"
   ],
   "keywords": [
     "spakky",
@@ -38,7 +39,10 @@
     "event-driven",
     "event flow",
     "codelens",
-    "language server"
+    "language server",
+    "scaffolding",
+    "fastapi",
+    "project generator"
   ],
   "extensionKind": [
     "workspace"
@@ -54,7 +58,8 @@
     }
   },
   "activationEvents": [
-    "onLanguage:python"
+    "onLanguage:python",
+    "workspaceContains:**/pyproject.toml"
   ],
   "main": "./dist/extension.js",
   "contributes": {
@@ -95,6 +100,23 @@
           "default": "inlayHint",
           "scope": "window",
           "markdownDescription": "%setting.injections.display%"
+        },
+        "spakky.run.envFile": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "markdownDescription": "%setting.run.envFile%"
+        },
+        "spakky.run.port": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "default": null,
+          "minimum": 1,
+          "maximum": 65535,
+          "scope": "resource",
+          "markdownDescription": "%setting.run.port%"
         }
       }
     },
@@ -152,6 +174,246 @@
         "title": "%command.openWalkthrough%",
         "category": "Spakky",
         "icon": "$(book)"
+      },
+      {
+        "command": "spakky.newProject",
+        "title": "%command.newProject%",
+        "category": "Spakky",
+        "icon": "$(new-folder)"
+      },
+      {
+        "command": "spakky.refreshProjects",
+        "title": "%command.refreshProjects%",
+        "category": "Spakky",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "spakky.addPlugins",
+        "title": "%command.addPlugins%",
+        "category": "Spakky",
+        "icon": "$(add)"
+      },
+      {
+        "command": "spakky.addPlugin",
+        "title": "%command.addPlugin%",
+        "category": "Spakky",
+        "icon": "$(add)"
+      },
+      {
+        "command": "spakky.removePlugin",
+        "title": "%command.removePlugin%",
+        "category": "Spakky",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "spakky.generate",
+        "title": "%command.generate%",
+        "category": "Spakky",
+        "icon": "$(new-file)"
+      },
+      {
+        "command": "spakky.run",
+        "title": "%command.run%",
+        "category": "Spakky",
+        "icon": "$(play)"
+      },
+      {
+        "command": "spakky.runWatch",
+        "title": "%command.runWatch%",
+        "category": "Spakky",
+        "icon": "$(eye)"
+      },
+      {
+        "command": "spakky.debug",
+        "title": "%command.debug%",
+        "category": "Spakky",
+        "icon": "$(debug-alt)"
+      },
+      {
+        "command": "spakky.stop",
+        "title": "%command.stop%",
+        "category": "Spakky",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "spakky.restart",
+        "title": "%command.restart%",
+        "category": "Spakky",
+        "icon": "$(debug-restart)"
+      },
+      {
+        "command": "spakky.check",
+        "title": "%command.check%",
+        "category": "Spakky",
+        "icon": "$(play)"
+      },
+      {
+        "command": "spakky.test",
+        "title": "%command.test%",
+        "category": "Spakky",
+        "icon": "$(play)"
+      },
+      {
+        "command": "spakky.testWatch",
+        "title": "%command.testWatch%",
+        "category": "Spakky",
+        "icon": "$(eye)"
+      },
+      {
+        "command": "spakky.buildImage",
+        "title": "%command.buildImage%",
+        "category": "Spakky",
+        "icon": "$(play)"
+      },
+      {
+        "command": "spakky.refreshEndpoints",
+        "title": "%command.refreshEndpoints%",
+        "category": "Spakky",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "spakky.filterEndpoints",
+        "title": "%command.filterEndpoints%",
+        "category": "Spakky",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "spakky.clearEndpointFilter",
+        "title": "%command.clearEndpointFilter%",
+        "category": "Spakky",
+        "icon": "$(filter-filled)"
+      },
+      {
+        "command": "spakky.openRouteInBrowser",
+        "title": "%command.openRouteInBrowser%",
+        "category": "Spakky",
+        "icon": "$(link-external)"
+      },
+      {
+        "command": "spakky.copyRouteCurl",
+        "title": "%command.copyRouteCurl%",
+        "category": "Spakky",
+        "icon": "$(copy)"
+      },
+      {
+        "command": "spakky.copyRoutePath",
+        "title": "%command.copyRoutePath%",
+        "category": "Spakky",
+        "icon": "$(clippy)"
+      },
+      {
+        "command": "spakky.openPyproject",
+        "title": "%command.openPyproject%",
+        "category": "Spakky",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "spakky.generate.entity",
+        "title": "%command.generate.entity%",
+        "category": "Spakky",
+        "icon": "$(symbol-class)"
+      },
+      {
+        "command": "spakky.generate.aggregate",
+        "title": "%command.generate.aggregate%",
+        "category": "Spakky",
+        "icon": "$(symbol-namespace)"
+      },
+      {
+        "command": "spakky.generate.value-object",
+        "title": "%command.generate.value-object%",
+        "category": "Spakky",
+        "icon": "$(symbol-struct)"
+      },
+      {
+        "command": "spakky.generate.domain-event",
+        "title": "%command.generate.domain-event%",
+        "category": "Spakky",
+        "icon": "$(symbol-event)"
+      },
+      {
+        "command": "spakky.generate.integration-event",
+        "title": "%command.generate.integration-event%",
+        "category": "Spakky",
+        "icon": "$(broadcast)"
+      },
+      {
+        "command": "spakky.generate.usecase",
+        "title": "%command.generate.usecase%",
+        "category": "Spakky",
+        "icon": "$(play)"
+      },
+      {
+        "command": "spakky.generate.command",
+        "title": "%command.generate.command%",
+        "category": "Spakky",
+        "icon": "$(symbol-method)"
+      },
+      {
+        "command": "spakky.generate.query",
+        "title": "%command.generate.query%",
+        "category": "Spakky",
+        "icon": "$(search)"
+      },
+      {
+        "command": "spakky.generate.event-handler",
+        "title": "%command.generate.event-handler%",
+        "category": "Spakky",
+        "icon": "$(zap)"
+      },
+      {
+        "command": "spakky.generate.task-handler",
+        "title": "%command.generate.task-handler%",
+        "category": "Spakky",
+        "icon": "$(checklist)"
+      },
+      {
+        "command": "spakky.generate.pod",
+        "title": "%command.generate.pod%",
+        "category": "Spakky",
+        "icon": "$(symbol-misc)"
+      },
+      {
+        "command": "spakky.generate.controller",
+        "title": "%command.generate.controller%",
+        "category": "Spakky",
+        "icon": "$(globe)"
+      },
+      {
+        "command": "spakky.generate.grpc-controller",
+        "title": "%command.generate.grpc-controller%",
+        "category": "Spakky",
+        "icon": "$(plug)"
+      },
+      {
+        "command": "spakky.generate.cli-controller",
+        "title": "%command.generate.cli-controller%",
+        "category": "Spakky",
+        "icon": "$(terminal)"
+      },
+      {
+        "command": "spakky.generate.repository",
+        "title": "%command.generate.repository%",
+        "category": "Spakky",
+        "icon": "$(database)"
+      },
+      {
+        "command": "spakky.generate.aspect",
+        "title": "%command.generate.aspect%",
+        "category": "Spakky",
+        "icon": "$(layers)"
+      },
+      {
+        "command": "spakky.generate.configuration",
+        "title": "%command.generate.configuration%",
+        "category": "Spakky",
+        "icon": "$(gear)"
+      },
+      {
+        "command": "spakky.generate.plugin",
+        "title": "%command.generate.plugin%",
+        "category": "Spakky",
+        "icon": "$(extensions)"
       }
     ],
     "viewsContainers": {
@@ -166,17 +428,80 @@
     "views": {
       "spakky": [
         {
+          "id": "spakky.dashboard",
+          "name": "%view.dashboard%",
+          "icon": "images/activity.svg",
+          "contextualTitle": "Spakky"
+        },
+        {
+          "id": "spakky.endpoints",
+          "name": "%view.endpoints%",
+          "icon": "images/activity.svg",
+          "contextualTitle": "Spakky"
+        },
+        {
           "id": "spakky.pods",
           "name": "%view.pods%",
           "icon": "images/activity.svg",
           "contextualTitle": "Spakky"
+        },
+        {
+          "id": "spakky.plugins",
+          "name": "%view.plugins%",
+          "icon": "images/activity.svg",
+          "contextualTitle": "Spakky",
+          "visibility": "collapsed"
         }
       ]
     },
     "viewsWelcome": [
       {
+        "view": "spakky.dashboard",
+        "contents": "%view.dashboard.loading%",
+        "when": "spakky.projects != none && spakky.projects != missing && spakky.projects != some"
+      },
+      {
+        "view": "spakky.dashboard",
+        "contents": "%view.dashboard.none%",
+        "when": "spakky.projects == none"
+      },
+      {
+        "view": "spakky.dashboard",
+        "contents": "%view.projects.missing%",
+        "when": "spakky.projects == missing"
+      },
+      {
+        "view": "spakky.endpoints",
+        "contents": "%view.endpoints.none%",
+        "when": "spakky.projects != some"
+      },
+      {
+        "view": "spakky.endpoints",
+        "contents": "%view.endpoints.empty%",
+        "when": "spakky.projects == some && !spakky.endpointsFiltered"
+      },
+      {
+        "view": "spakky.endpoints",
+        "contents": "%view.endpoints.filtered%",
+        "when": "spakky.projects == some && spakky.endpointsFiltered"
+      },
+      {
         "view": "spakky.pods",
         "contents": "%view.pods.welcome%"
+      },
+      {
+        "view": "spakky.plugins",
+        "contents": "%view.plugins.none%",
+        "when": "spakky.projects != some && spakky.projects != missing"
+      },
+      {
+        "view": "spakky.plugins",
+        "contents": "%view.projects.missing%",
+        "when": "spakky.projects == missing"
+      },
+      {
+        "view": "workbench.explorer.emptyView",
+        "contents": "%view.explorer.empty%"
       }
     ],
     "menus": {
@@ -196,6 +521,106 @@
         {
           "command": "spakky.hideTestPods",
           "when": "spakky.testPodsShown"
+        },
+        {
+          "command": "spakky.addPlugin",
+          "when": "false"
+        },
+        {
+          "command": "spakky.removePlugin",
+          "when": "false"
+        },
+        {
+          "command": "spakky.openRouteInBrowser",
+          "when": "false"
+        },
+        {
+          "command": "spakky.copyRouteCurl",
+          "when": "false"
+        },
+        {
+          "command": "spakky.copyRoutePath",
+          "when": "false"
+        },
+        {
+          "command": "spakky.openPyproject",
+          "when": "false"
+        },
+        {
+          "command": "spakky.generate.entity",
+          "when": "false"
+        },
+        {
+          "command": "spakky.generate.aggregate",
+          "when": "false"
+        },
+        {
+          "command": "spakky.generate.value-object",
+          "when": "false"
+        },
+        {
+          "command": "spakky.generate.domain-event",
+          "when": "false"
+        },
+        {
+          "command": "spakky.generate.integration-event",
+          "when": "false"
+        },
+        {
+          "command": "spakky.generate.usecase",
+          "when": "false"
+        },
+        {
+          "command": "spakky.generate.command",
+          "when": "false"
+        },
+        {
+          "command": "spakky.generate.query",
+          "when": "false"
+        },
+        {
+          "command": "spakky.generate.event-handler",
+          "when": "false"
+        },
+        {
+          "command": "spakky.generate.task-handler",
+          "when": "false"
+        },
+        {
+          "command": "spakky.generate.pod",
+          "when": "false"
+        },
+        {
+          "command": "spakky.generate.controller",
+          "when": "false"
+        },
+        {
+          "command": "spakky.generate.grpc-controller",
+          "when": "false"
+        },
+        {
+          "command": "spakky.generate.cli-controller",
+          "when": "false"
+        },
+        {
+          "command": "spakky.generate.repository",
+          "when": "false"
+        },
+        {
+          "command": "spakky.generate.aspect",
+          "when": "false"
+        },
+        {
+          "command": "spakky.generate.configuration",
+          "when": "false"
+        },
+        {
+          "command": "spakky.generate.plugin",
+          "when": "false"
+        },
+        {
+          "command": "spakky.clearEndpointFilter",
+          "when": "spakky.endpointsFiltered"
         }
       ],
       "view/title": [
@@ -233,6 +658,51 @@
           "command": "spakky.showOutput",
           "when": "view == spakky.pods",
           "group": "2_server@2"
+        },
+        {
+          "command": "spakky.newProject",
+          "when": "view == spakky.dashboard",
+          "group": "navigation@1"
+        },
+        {
+          "command": "spakky.refreshProjects",
+          "when": "view == spakky.dashboard",
+          "group": "navigation@2"
+        },
+        {
+          "command": "spakky.openWalkthrough",
+          "when": "view == spakky.dashboard",
+          "group": "1_help@1"
+        },
+        {
+          "command": "spakky.showOutput",
+          "when": "view == spakky.dashboard",
+          "group": "2_server@1"
+        },
+        {
+          "command": "spakky.filterEndpoints",
+          "when": "view == spakky.endpoints && !spakky.endpointsFiltered",
+          "group": "navigation@1"
+        },
+        {
+          "command": "spakky.clearEndpointFilter",
+          "when": "view == spakky.endpoints && spakky.endpointsFiltered",
+          "group": "navigation@1"
+        },
+        {
+          "command": "spakky.refreshEndpoints",
+          "when": "view == spakky.endpoints",
+          "group": "navigation@2"
+        },
+        {
+          "command": "spakky.addPlugins",
+          "when": "view == spakky.plugins && spakky.projects == some",
+          "group": "navigation@1"
+        },
+        {
+          "command": "spakky.refreshProjects",
+          "when": "view == spakky.plugins",
+          "group": "navigation@2"
         }
       ],
       "view/item/context": [
@@ -240,6 +710,146 @@
           "command": "spakky.showInjections",
           "when": "view == spakky.pods && viewItem == spakky.pod.injected",
           "group": "inline"
+        },
+        {
+          "command": "spakky.run",
+          "when": "view == spakky.dashboard && viewItem =~ /^spakky\\.app\\.(stopped|failed)$/",
+          "group": "inline@1"
+        },
+        {
+          "command": "spakky.debug",
+          "when": "view == spakky.dashboard && viewItem =~ /^spakky\\.app\\.(stopped|failed)$/",
+          "group": "inline@2"
+        },
+        {
+          "command": "spakky.restart",
+          "when": "view == spakky.dashboard && viewItem =~ /^spakky\\.app\\.(starting|running)$/",
+          "group": "inline@1"
+        },
+        {
+          "command": "spakky.stop",
+          "when": "view == spakky.dashboard && viewItem =~ /^spakky\\.app\\.(starting|running)$/",
+          "group": "inline@2"
+        },
+        {
+          "command": "spakky.run",
+          "when": "view == spakky.dashboard && viewItem =~ /^spakky\\.app\\.(stopped|failed)$/",
+          "group": "1_run@1"
+        },
+        {
+          "command": "spakky.runWatch",
+          "when": "view == spakky.dashboard && viewItem =~ /^spakky\\.app\\.(stopped|failed)$/",
+          "group": "1_run@2"
+        },
+        {
+          "command": "spakky.debug",
+          "when": "view == spakky.dashboard && viewItem =~ /^spakky\\.app\\.(stopped|failed)$/",
+          "group": "1_run@3"
+        },
+        {
+          "command": "spakky.restart",
+          "when": "view == spakky.dashboard && viewItem =~ /^spakky\\.app\\.(starting|running)$/",
+          "group": "1_run@1"
+        },
+        {
+          "command": "spakky.stop",
+          "when": "view == spakky.dashboard && viewItem =~ /^spakky\\.app\\.(starting|running)$/",
+          "group": "1_run@2"
+        },
+        {
+          "command": "spakky.openPyproject",
+          "when": "view == spakky.dashboard && viewItem == spakky.app.unconfigured",
+          "group": "inline@1"
+        },
+        {
+          "command": "spakky.check",
+          "when": "view == spakky.dashboard && viewItem == spakky.check",
+          "group": "inline@1"
+        },
+        {
+          "command": "spakky.test",
+          "when": "view == spakky.dashboard && viewItem == spakky.tests",
+          "group": "inline@1"
+        },
+        {
+          "command": "spakky.testWatch",
+          "when": "view == spakky.dashboard && viewItem == spakky.tests",
+          "group": "inline@2"
+        },
+        {
+          "command": "spakky.buildImage",
+          "when": "view == spakky.dashboard && viewItem == spakky.image",
+          "group": "inline@1"
+        },
+        {
+          "command": "spakky.openPyproject",
+          "when": "view == spakky.dashboard && viewItem == spakky.project",
+          "group": "inline@1"
+        },
+        {
+          "command": "spakky.generate",
+          "when": "view == spakky.dashboard && viewItem == spakky.project",
+          "group": "1_project@1"
+        },
+        {
+          "command": "spakky.addPlugins",
+          "when": "view == spakky.dashboard && viewItem == spakky.project",
+          "group": "1_project@2"
+        },
+        {
+          "command": "spakky.check",
+          "when": "view == spakky.dashboard && viewItem == spakky.project",
+          "group": "2_run@1"
+        },
+        {
+          "command": "spakky.test",
+          "when": "view == spakky.dashboard && viewItem == spakky.project",
+          "group": "2_run@2"
+        },
+        {
+          "command": "spakky.buildImage",
+          "when": "view == spakky.dashboard && viewItem == spakky.project",
+          "group": "2_run@3"
+        },
+        {
+          "command": "spakky.openRouteInBrowser",
+          "when": "view == spakky.endpoints && viewItem =~ /\\.browser/",
+          "group": "inline@1"
+        },
+        {
+          "command": "spakky.copyRouteCurl",
+          "when": "view == spakky.endpoints && viewItem =~ /\\.request/",
+          "group": "inline@2"
+        },
+        {
+          "command": "spakky.openRouteInBrowser",
+          "when": "view == spakky.endpoints && viewItem =~ /\\.browser/",
+          "group": "1_route@1"
+        },
+        {
+          "command": "spakky.copyRouteCurl",
+          "when": "view == spakky.endpoints && viewItem =~ /\\.request/",
+          "group": "1_route@2"
+        },
+        {
+          "command": "spakky.copyRoutePath",
+          "when": "view == spakky.endpoints && viewItem =~ /\\.path/",
+          "group": "1_route@3"
+        },
+        {
+          "command": "spakky.addPlugin",
+          "when": "view == spakky.plugins && viewItem == spakky.plugin.available",
+          "group": "inline@1"
+        },
+        {
+          "command": "spakky.removePlugin",
+          "when": "view == spakky.plugins && viewItem == spakky.plugin.installed",
+          "group": "inline@1"
+        },
+        {
+          "command": "spakky.addPlugins",
+          "when": "view == spakky.plugins && viewItem == spakky.plugins.available",
+          "group": "inline@1"
         }
       ],
       "editor/context": [
@@ -247,6 +857,87 @@
           "command": "spakky.showEventFlow",
           "when": "editorLangId == python",
           "group": "navigation@9"
+        }
+      ],
+      "explorer/context": [
+        {
+          "submenu": "spakky.new",
+          "when": "explorerResourceIsFolder && spakky.projects == some",
+          "group": "navigation@20"
+        }
+      ],
+      "spakky.new": [
+        {
+          "command": "spakky.generate.entity",
+          "group": "1_domain@1"
+        },
+        {
+          "command": "spakky.generate.aggregate",
+          "group": "1_domain@2"
+        },
+        {
+          "command": "spakky.generate.value-object",
+          "group": "1_domain@3"
+        },
+        {
+          "command": "spakky.generate.domain-event",
+          "group": "1_domain@4"
+        },
+        {
+          "command": "spakky.generate.integration-event",
+          "group": "1_domain@5"
+        },
+        {
+          "command": "spakky.generate.usecase",
+          "group": "2_application@1"
+        },
+        {
+          "command": "spakky.generate.command",
+          "group": "2_application@2"
+        },
+        {
+          "command": "spakky.generate.query",
+          "group": "2_application@3"
+        },
+        {
+          "command": "spakky.generate.event-handler",
+          "group": "2_application@4"
+        },
+        {
+          "command": "spakky.generate.task-handler",
+          "group": "2_application@5"
+        },
+        {
+          "command": "spakky.generate.pod",
+          "group": "2_application@6"
+        },
+        {
+          "command": "spakky.generate.controller",
+          "group": "3_interfaces@1"
+        },
+        {
+          "command": "spakky.generate.grpc-controller",
+          "group": "3_interfaces@2"
+        },
+        {
+          "command": "spakky.generate.cli-controller",
+          "group": "3_interfaces@3"
+        },
+        {
+          "command": "spakky.generate.repository",
+          "group": "4_infrastructure@1"
+        },
+        {
+          "command": "spakky.generate.aspect",
+          "group": "4_infrastructure@2"
+        },
+        {
+          "command": "spakky.generate.configuration",
+          "group": "4_infrastructure@3"
+        },
+        {
+          "command": "spakky.generate.plugin",
+          "group": "5_plugin@1"
         }
       ]
     },
@@ -257,6 +948,17 @@
         "description": "%walkthrough.description%",
         "steps": [
           {
+            "id": "spakky.create",
+            "title": "%walkthrough.create.title%",
+            "description": "%walkthrough.create.description%",
+            "media": {
+              "markdown": "walkthrough/create.md"
+            },
+            "completionEvents": [
+              "onCommand:spakky.newProject"
+            ]
+          },
+          {
             "id": "spakky.install",
             "title": "%walkthrough.install.title%",
             "description": "%walkthrough.install.description%",
@@ -265,6 +967,42 @@
             },
             "completionEvents": [
               "onCommand:spakky.restartServer"
+            ]
+          },
+          {
+            "id": "spakky.plugins",
+            "title": "%walkthrough.plugins.title%",
+            "description": "%walkthrough.plugins.description%",
+            "media": {
+              "markdown": "walkthrough/plugins.md"
+            },
+            "completionEvents": [
+              "onCommand:spakky.addPlugins",
+              "onView:spakky.plugins"
+            ]
+          },
+          {
+            "id": "spakky.generate",
+            "title": "%walkthrough.generate.title%",
+            "description": "%walkthrough.generate.description%",
+            "media": {
+              "markdown": "walkthrough/generate.md"
+            },
+            "completionEvents": [
+              "onCommand:spakky.generate"
+            ]
+          },
+          {
+            "id": "spakky.run",
+            "title": "%walkthrough.run.title%",
+            "description": "%walkthrough.run.description%",
+            "media": {
+              "markdown": "walkthrough/run.md"
+            },
+            "completionEvents": [
+              "onCommand:spakky.run",
+              "onCommand:spakky.debug",
+              "onView:spakky.dashboard"
             ]
           },
           {
@@ -315,11 +1053,36 @@
           }
         ]
       }
+    ],
+    "submenus": [
+      {
+        "id": "spakky.new",
+        "label": "%submenu.new%",
+        "icon": "$(new-file)"
+      }
+    ],
+    "taskDefinitions": [
+      {
+        "type": "spakky",
+        "required": [
+          "command"
+        ],
+        "properties": {
+          "command": {
+            "type": "string",
+            "description": "%task.command%"
+          },
+          "project": {
+            "type": "string",
+            "description": "%task.project%"
+          }
+        }
+      }
     ]
   },
   "scripts": {
     "compile": "tsc -p . && esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --target=node18",
-    "test:unit": "node --test out/test/server.test.js out/test/podGroups.test.js out/test/text.test.js",
+    "test:unit": "node --test out/test/*.test.js",
     "bundle": "cargo build --release --locked --manifest-path ../spakky-cli/Cargo.toml && mkdir -p bin && cp ../spakky-cli/target/release/spakky bin/",
     "test": "node ./out/test/run.js",
     "screenshots": "node ./out/test/screenshots.js",
