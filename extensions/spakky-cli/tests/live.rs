@@ -461,6 +461,8 @@ fn image_of_a_web_project_expect_an_image_whose_container_answers() {
     let name = format!("spakky-cli-live-{}", std::process::id());
     let port = free_port();
 
+    scratch.write("app/.env.local", "SECRET=local\n");
+    scratch.write("app/.env.production", "SECRET=production\n");
     let built = scratch.spakky(&["image", "--project", "app", "--tag", &tag, "--json"]);
     let started = docker(&[
         "run",
@@ -484,6 +486,13 @@ fn image_of_a_web_project_expect_an_image_whose_container_answers() {
         None
     };
     let user = docker(&["exec", &name, "id", "-un"]);
+    let env_files = docker(&[
+        "exec",
+        &name,
+        "sh",
+        "-c",
+        "ls -A /app | grep '^\\.env' || true",
+    ]);
     docker(&["rm", "--force", &name]);
     // The container is gone, so following its log ends too.
     let _ = logs.wait();
@@ -496,6 +505,8 @@ fn image_of_a_web_project_expect_an_image_whose_container_answers() {
     assert!(answer.starts_with(OK_STATUS), "{answer}");
     assert!(answer.contains("Spakky"), "{answer}");
     assert_eq!(stdout(&user).trim(), "nonroot");
+    // `.env.local` and `.env.production` of the project stay out of the image.
+    assert_eq!(stdout(&env_files).trim(), ".env.example");
 }
 
 /// Starts the entry module of a project the way its run kind does: the

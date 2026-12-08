@@ -2,8 +2,11 @@
 .venv
 
 # Local settings and secrets stay out of the image: pass them when the
-# container starts (`docker run --env-file .env`).
+# container starts (`docker run --env-file .env`). `.env.local`,
+# `.env.production` and the like hold the same kind of values.
 .env
+.env.*
+!.env.example
 
 .git
 __pycache__/

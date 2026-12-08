@@ -67,6 +67,23 @@ fn image_without_build_expect_dockerfile_and_dockerignore_written_and_nothing_st
 }
 
 #[test]
+fn dockerignore_expect_every_env_file_left_out_but_the_example() {
+    let scratch = Scratch::new("image-env-files");
+    project(&scratch, "asgi", "shop.main:api");
+
+    scratch.spakky(&["image", "--no-build"]);
+
+    let ignored = scratch.read(".dockerignore");
+    let lines: Vec<&str> = ignored.lines().collect();
+    let all = lines.iter().position(|line| *line == ".env.*");
+    let example = lines.iter().position(|line| *line == "!.env.example");
+    assert!(lines.contains(&".env"), "{ignored}");
+    assert!(all.is_some(), "{ignored}");
+    // A later pattern wins, so the exception has to come after what it excepts.
+    assert!(example > all, "{ignored}");
+}
+
+#[test]
 fn image_of_celery_and_module_projects_expect_their_commands_and_no_port() {
     for (kind, target, command) in [
         (

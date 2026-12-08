@@ -630,7 +630,7 @@ spakky image --tag registry.example.com/shop:1.0 --push
 - 만드는 `Dockerfile`은 [uv의 Docker 가이드](https://docs.astral.sh/uv/guides/integration/docker/)와 그 예제 저장소 [uv-docker-example](https://github.com/astral-sh/uv-docker-example)의 `multistage.Dockerfile`을 따른 두 단계 빌드입니다. 첫 단계(`ghcr.io/astral-sh/uv:python<버전>-trixie-slim`)는 `uv.lock`과 `pyproject.toml`만 마운트해 `uv sync --locked --no-install-project`로 의존성 레이어를 만들고, 소스를 복사한 뒤 `uv sync --locked`를 한 번 더 합니다. `UV_COMPILE_BYTECODE=1`, `UV_LINK_MODE=copy`, `UV_NO_DEV=1`, `UV_PYTHON_DOWNLOADS=0`을 씁니다. 둘째 단계(`python:<버전>-slim-trixie`)는 `/app`을 복사하고 `nonroot` 사용자로 실행합니다.
 - Python 버전은 `.python-version`, 없으면 `requires-python`의 하한, 그것도 없으면 `3.12`입니다.
 - `CMD`는 실행 종류를 따릅니다. `asgi`는 `["uvicorn", "<target>", "--host", "0.0.0.0", "--port", "8000"]`이고 `EXPOSE 8000`이 붙습니다. `celery`는 `["celery", "-A", "<target>", "worker"]`, `module`은 `["python", "-m", "<target>"]`입니다.
-- `.dockerignore`는 `.venv`, `.env`, `.git`, 캐시 폴더를 뺍니다. `.env`가 이미지에 들어가지 않으므로 환경 변수는 컨테이너를 띄울 때 줍니다(`docker run --env-file .env`).
+- `.dockerignore`는 `.venv`, `.env`와 `.env.*`(`.env.local`, `.env.production`), `.git`, 캐시 폴더를 뺍니다. `.env.example`은 남깁니다. `.env` 파일들이 이미지에 들어가지 않으므로 환경 변수는 컨테이너를 띄울 때 줍니다(`docker run --env-file .env`).
 - 빌드는 프로젝트 폴더에서 `docker build --tag <태그> .`입니다. 엔진의 출력은 stderr로 갑니다. `uv.lock`이 없으면 파일을 만들기 전에 `uv lock`을 먼저 하라고 알리며 끝납니다.
 - 엔진 실행 파일이 없으면 설치 주소와 `--engine`, `--no-build`를 알려 주며 종료 코드 1로 끝납니다. 엔진 실행 파일은 환경 변수 `SPAKKY_DOCKER`로 바꿀 수 있습니다.
 
@@ -781,13 +781,13 @@ cargo test --locked
 | `tests/check.rs` | 8 | `check`의 줄 형식, 요약, 종료 코드, `--strict`, `--json`, 진단이 `pods`의 `findings`와 이벤트 흐름의 진단과 같은지 |
 | `tests/routes.rs` | 16 | `tests/routes/`의 Python 파일에서 읽은 HTTP·WebSocket·gRPC·CLI·이벤트·태스크 엔드포인트, 이름만 같은 데코레이터, `<dynamic>`, actuator 경로 |
 | `tests/info.rs` | 8 | `uv.lock`이 있을 때와 없을 때의 패키지와 버전, 프로젝트 밖에서의 출력, `uv` 버전 |
-| `tests/image.rs` | 15 | `image --no-build`와 `init --docker`가 쓰는 파일, 이미 있는 `Dockerfile`, 가짜 엔진으로 본 `build`·`push`의 인자와 실패 |
+| `tests/image.rs` | 16 | `image --no-build`와 `init --docker`가 쓰는 파일, `.dockerignore`가 `.env.*`를 빼고 `.env.example`을 남기는지, 이미 있는 `Dockerfile`, 가짜 엔진으로 본 `build`·`push`의 인자와 실패 |
 | `tests/manifest.rs` | 6 | `remove --no-sync`가 뺀 줄과 그 줄의 주석만 지우는지(가운데·첫·마지막 원소, 한 줄 배열, 빈 줄로 떨어진 주석) |
 | `tests/envfile.rs` | 6 | `.env.example`에 구간이 없거나 끝 표시가 없을 때 그대로 두는지, `\r\n` 보존, 사용자가 고친 구간 |
 | `tests/naming.rs` | 6 | Python 키워드 이름(`None`, `True`, `import`)을 거부하거나, 만든 파일이 모두 파싱되는지 |
 | `tests/symlinks.rs` | 5 | 끊어진 심볼릭 링크가 있는 자리에 `init --force`, `generate`, `add`, `image`가 쓰지 않는지 (Unix) |
 | `tests/plan.rs` | 13 | 파일 쓰기 계획의 충돌 확인과 되돌리기, `.env.example` 구간, 이름 변환, 한 줄에 들어가는 import·시그니처 합치기 |
-| `tests/live.rs` | 14 (`#[ignore]`), 1 | 실제 `uv`와 PyPI로 템플릿 넷, 플러그인 조합, `generate`의 모든 종류를 만들어 ruff, pyrefly, pytest, `spakky pods`를 돌립니다. `--no-sync`와 `--no-format`으로 만든 파일이 짧은 패키지 이름과 46자 패키지 이름에서 `ruff format --check`, `ruff check`를 통과하는지도 봅니다. `web` 프로젝트에서는 `spakky run`으로 띄운 서버가 `GET /greetings/Spakky`와 `/actuator/health`에 200으로 답하는지, `spakky test`와 `spakky check --strict`가 0으로 끝나는지, `spakky routes`와 `spakky info`가 프로젝트와 `uv.lock`에 맞는지, `spakky image`로 만든 이미지의 컨테이너가 답하는지 봅니다. 시작 검사는 `.env.example`을 `.env`로 복사한 뒤 진입 모듈을 import해 애플리케이션을 시작합니다(`minimal`은 `main()`을 부릅니다). 대상은 템플릿 넷, 루트 `README.md`·`docs/guides/developer-tools.md`·이 문서의 코드 블록에 적힌 모든 `spakky init`·`add`·`remove`, 카탈로그 패키지 하나씩(`needs_service`가 있는 것만 뺍니다), `generate event-handler`가 알려 준 `spakky add event`를 따른 프로젝트, `sqlalchemy`를 넣었다 뺀 프로젝트입니다. 기본 실행에 드는 테스트 하나는 세 문서의 예제에 `needs_service` 패키지가 없는지 봅니다. |
+| `tests/live.rs` | 14 (`#[ignore]`), 1 | 실제 `uv`와 PyPI로 템플릿 넷, 플러그인 조합, `generate`의 모든 종류를 만들어 ruff, pyrefly, pytest, `spakky pods`를 돌립니다. `--no-sync`와 `--no-format`으로 만든 파일이 짧은 패키지 이름과 46자 패키지 이름에서 `ruff format --check`, `ruff check`를 통과하는지도 봅니다. `web` 프로젝트에서는 `spakky run`으로 띄운 서버가 `GET /greetings/Spakky`와 `/actuator/health`에 200으로 답하는지, `spakky test`와 `spakky check --strict`가 0으로 끝나는지, `spakky routes`와 `spakky info`가 프로젝트와 `uv.lock`에 맞는지, `spakky image`로 만든 이미지의 컨테이너가 답하는지, 그 이미지에 `.env.local`과 `.env.production`이 없는지 봅니다. 시작 검사는 `.env.example`을 `.env`로 복사한 뒤 진입 모듈을 import해 애플리케이션을 시작합니다(`minimal`은 `main()`을 부릅니다). 대상은 템플릿 넷, 루트 `README.md`·`docs/guides/developer-tools.md`·이 문서의 코드 블록에 적힌 모든 `spakky init`·`add`·`remove`, 카탈로그 패키지 하나씩(`needs_service`가 있는 것만 뺍니다), `generate event-handler`가 알려 준 `spakky add event`를 따른 프로젝트, `sqlalchemy`를 넣었다 뺀 프로젝트입니다. 기본 실행에 드는 테스트 하나는 세 문서의 예제에 `needs_service` 패키지가 없는지 봅니다. |
 
 테스트가 분석하는 예제 프로젝트는 `tests/library/`, `tests/routes/`, `tests/checks/`에 있습니다. 가짜 실행 파일을 쓰는 테스트(`run`, `test`, `image`)는 셸 스크립트라서 Unix에서만 돕니다.
 
