@@ -25,6 +25,7 @@ from abc import ABC
 from collections.abc import Callable, Mapping
 from contextvars import ContextVar
 from enum import Enum, auto
+from operator import attrgetter
 from reprlib import recursive_repr
 from types import CodeType, FunctionType, get_original_bases
 from typing import (
@@ -44,7 +45,7 @@ from typing import (
 from spakky.core.common.error import AbstractSpakkyFrameworkError
 
 _FIELDS: Final = "__spakky_fields__"
-_REPR_NAMES: Final = "__spakky_repr_names__"
+_REPR: Final = "__spakky_repr__"
 _SCHEMAS_IN_PROGRESS: Final[ContextVar[frozenset[str]]] = ContextVar(
     "spakky_model_schemas_in_progress", default=frozenset()
 )
@@ -436,25 +437,20 @@ class _ModelBuilder:
         if issubclass(cls, Mutable) and issubclass(cls, Immutable):
             raise MixedMutabilityError
         fields = _ModelBuilder.collect_fields(cls)
-        repr_names = tuple(item.name for item in fields.values() if item.repr)
+        shown = tuple(item.name for item in fields.values() if item.repr)
         setattr(cls, _FIELDS, fields)  # 클래스마다 필드 표를 따로 둔다
-        setattr(cls, _REPR_NAMES, repr_names)  # __repr__이 매번 거르지 않게 한다
+        # __repr__이 쓸 서식과, 클래스 이름과 필드 값을 한 번에 읽는 함수를 미리 만든다.
+        # 필드가 없으면 함수는 이름 하나만 돌려주고, 서식의 %s 하나가 그것을 받는다.
+        layout = "%s(" + ", ".join(f"{name}=%r" for name in shown) + ")"
+        setattr(
+            cls, _REPR, (layout, attrgetter("__class__.__qualname__", *shown))
+        )  # 클래스별 서식
         if "__init__" in vars(cls):
             return
         # A class that inherits a hand-written constructor still gets its own:
         # it takes its fields as keyword arguments, as type checkers assume.
         init = _ModelBuilder.constructor_of(cls, fields, frozen)
         setattr(cls, "__init__", init)  # 이 클래스의 필드 표를 잡은 생성자를 단다
-
-    @staticmethod
-    @recursive_repr()
-    def repr_of(instance: object) -> str:
-        names: tuple[str, ...] = getattr(type(instance), _REPR_NAMES)  # _build가 채운다
-        shown = ", ".join(
-            f"{name}={getattr(instance, name)!r}"  # 필드를 이름으로 읽는다
-            for name in names
-        )
-        return f"{type(instance).__qualname__}({shown})"
 
     @staticmethod
     def type_arguments(
@@ -617,7 +613,11 @@ class Mutable:
     """
 
     __spakky_fields__: ClassVar[dict[str, Field]] = {}
-    __spakky_repr_names__: ClassVar[tuple[str, ...]] = ()
+    # Any: attrgetter는 이름 하나면 값 하나를, 여럿이면 튜플을 돌려준다
+    __spakky_repr__: ClassVar[tuple[str, Callable[[object], Any]]] = (
+        "%s()",
+        attrgetter("__class__.__qualname__"),
+    )
 
     @override
     def __init_subclass__(cls) -> None:
@@ -628,8 +628,10 @@ class Mutable:
         """Run after the constructor has set every field."""
 
     @override
+    @recursive_repr()
     def __repr__(self) -> str:
-        return _ModelBuilder.repr_of(self)
+        layout, read = self.__spakky_repr__
+        return layout % read(self)
 
     def __replace__(self, **changes: object) -> "Mutable":
         return replace(self, **changes)
@@ -658,7 +660,11 @@ class Immutable:
     """
 
     __spakky_fields__: ClassVar[dict[str, Field]] = {}
-    __spakky_repr_names__: ClassVar[tuple[str, ...]] = ()
+    # Any: attrgetter는 이름 하나면 값 하나를, 여럿이면 튜플을 돌려준다
+    __spakky_repr__: ClassVar[tuple[str, Callable[[object], Any]]] = (
+        "%s()",
+        attrgetter("__class__.__qualname__"),
+    )
 
     @override
     def __init_subclass__(cls) -> None:
@@ -677,8 +683,10 @@ class Immutable:
         raise FrozenInstanceError(name)
 
     @override
+    @recursive_repr()
     def __repr__(self) -> str:
-        return _ModelBuilder.repr_of(self)
+        layout, read = self.__spakky_repr__
+        return layout % read(self)
 
     def __replace__(self, **changes: object) -> "Immutable":
         return replace(self, **changes)
