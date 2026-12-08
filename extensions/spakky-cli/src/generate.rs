@@ -98,9 +98,12 @@ pub fn generate(
             .filter(|path| path.ends_with(PYTHON_EXTENSION))
             .cloned()
             .collect();
-        // A project without an installed `ruff` keeps the files as the templates wrote them.
+        // A project without an environment or an installed `ruff` keeps the
+        // files as the templates wrote them; `uv` is not started where it
+        // would create an environment only to find no `ruff` in it.
         formatted = options.format
             && kind.name != PLUGIN_KIND
+            && Uv::has_environment(&options.project)
             && uv.tidy(&options.project, &python).is_ok();
     }
     Ok(GenerateReport {

@@ -919,6 +919,7 @@ fn generate_plugin_expect_package_skeleton_with_entry_point() {
 fn generate_with_ruff_available_expect_files_tidied_and_reported_formatted() {
     let scratch = Scratch::new("generate-tidy");
     shop(&scratch);
+    std::fs::create_dir(scratch.path("shop/.venv")).expect("create the environment");
     let uv = scratch.fake_uv(0);
     let failing = scratch.fake_uv(1);
 
@@ -939,6 +940,45 @@ fn generate_with_ruff_available_expect_files_tidied_and_reported_formatted() {
             .path("shop/src/shop/application/services/timer.py")
             .is_file()
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn generate_in_project_without_environment_expect_uv_not_started_and_not_formatted() {
+    let scratch = Scratch::new("generate-no-environment");
+    shop(&scratch);
+    let uv = scratch.fake_uv(0);
+
+    let output = scratch.spakky_with(
+        &["g", "pod", "Clock", "--project", "shop", "--json"],
+        &[("SPAKKY_UV", &uv)],
+    );
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(json(&output)["formatted"], false);
+    assert!(!scratch.path("uv.log").exists(), "uv was started");
+    assert!(!scratch.path("shop/.venv").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn generate_in_workspace_member_expect_environment_of_the_workspace_root_used() {
+    let scratch = Scratch::new("generate-workspace");
+    shop(&scratch);
+    scratch.write(
+        "pyproject.toml",
+        "[tool.uv.workspace]\nmembers = [\"shop\"]\n",
+    );
+    std::fs::create_dir(scratch.path(".venv")).expect("create the workspace environment");
+    let uv = scratch.fake_uv(0);
+
+    let output = scratch.spakky_with(
+        &["g", "pod", "Clock", "--project", "shop", "--json"],
+        &[("SPAKKY_UV", &uv)],
+    );
+
+    assert_eq!(json(&output)["formatted"], true);
+    assert!(scratch.read("uv.log").contains("run --no-sync ruff format"));
 }
 
 /// Answers the questions of `spakky init` from a script.

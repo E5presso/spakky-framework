@@ -6,6 +6,7 @@ use std::path::Path;
 
 use crate::failure::Failure;
 use crate::process::Invocation;
+use crate::source::PROJECT_FILE;
 
 /// Environment variable that names the `uv` executable to start instead of `uv` on `PATH`.
 pub const UV_ENVIRONMENT: &str = "SPAKKY_UV";
@@ -24,6 +25,11 @@ pub const MISSING: &str = "Install uv (https://docs.astral.sh/uv/).";
 /// Keeps `uv run` from installing anything: tidying only uses what is there.
 const NO_SYNC_FLAG: &str = "--no-sync";
 const RUFF_PROGRAM: &str = "ruff";
+/// Where `uv` keeps the environment of a project, and the variable that moves it.
+const ENVIRONMENT_DIRECTORY: &str = ".venv";
+const ENVIRONMENT_VARIABLE: &str = "UV_PROJECT_ENVIRONMENT";
+const TOOL_TABLE: &str = "tool";
+const WORKSPACE_TABLE: &str = "workspace";
 const SORT_IMPORTS: [&str; 5] = ["check", "--select", "I", "--fix", "--quiet"];
 const FORMAT: [&str; 2] = ["format", "--quiet"];
 
@@ -67,6 +73,38 @@ impl Uv {
             self.start(project, &arguments)?;
         }
         Ok(())
+    }
+
+    /// Whether `uv run --no-sync` in `project` would find an environment rather than create one.
+    ///
+    /// `uv` keeps the environment in `.venv` of the project, or of the
+    /// workspace root above it, unless `UV_PROJECT_ENVIRONMENT` names another
+    /// directory. Without one, `uv run --no-sync` creates an empty `.venv`
+    /// before it fails to find the program, which a command that only wanted
+    /// to format a file must not leave behind.
+    pub fn has_environment(project: &Path) -> bool {
+        let configured = std::env::var_os(ENVIRONMENT_VARIABLE).filter(|value| !value.is_empty());
+        if let Some(directory) = configured {
+            return project.join(directory).is_dir();
+        }
+        if project.join(ENVIRONMENT_DIRECTORY).is_dir() {
+            return true;
+        }
+        let absolute = std::path::absolute(project).unwrap_or_else(|_| project.to_path_buf());
+        absolute.ancestors().skip(1).any(|ancestor| {
+            ancestor.join(ENVIRONMENT_DIRECTORY).is_dir()
+                && std::fs::read_to_string(ancestor.join(PROJECT_FILE))
+                    .ok()
+                    .and_then(|text| text.parse::<toml::Table>().ok())
+                    .and_then(|manifest| {
+                        manifest
+                            .get(TOOL_TABLE)?
+                            .get(UV_PROGRAM)?
+                            .get(WORKSPACE_TABLE)
+                            .cloned()
+                    })
+                    .is_some()
+        })
     }
 
     fn change(

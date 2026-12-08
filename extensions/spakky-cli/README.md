@@ -183,7 +183,7 @@ spakky g controller Order --dry-run
 - 필요한 패키지가 `pyproject.toml`의 `dependencies`에도 `uv.lock`에도 없으면, 넣는 명령을 알려 주며 끝납니다(``Run `spakky add fastapi` first.``).
 - `repository Order`는 프로젝트 `src/`에 클래스 `Order`가 있어야 합니다. 없으면 `spakky generate aggregate Order`를 먼저 하라고 알립니다. `event-handler OrderPlaced`도 같은 식으로 클래스 `OrderPlaced`가 있어야 합니다.
 - import, 함수 시그니처, 클래스 머리는 한 줄(88자, 프로젝트에 `[tool.ruff] line-length`가 있으면 그 값)에 들어가면 한 줄로, 넘으면 한 줄에 이름 하나씩 씁니다. `init`이 만드는 파일도 같습니다.
-- 쓴 뒤에 `uv run --no-sync ruff`로 그 파일들의 import 순서와 형식을 맞춥니다. 프로젝트에 ruff가 없으면 건너뛰고 결과의 `formatted`가 `false`가 됩니다. 그때도 만든 파일은 `ruff format --check`를 통과합니다. 예외는 클래스 이름이 아주 길어 호출이나 `assert` 한 줄이 88자를 넘는 경우입니다(32자 이름은 통과하고 44자 이름은 넘습니다). 그 줄은 ruff가 접습니다.
+- 쓴 뒤에 `uv run --no-sync ruff`로 그 파일들의 import 순서와 형식을 맞춥니다. 프로젝트에 가상 환경(`.venv`, uv workspace 멤버면 workspace 루트의 `.venv`, `UV_PROJECT_ENVIRONMENT`를 줬으면 그 폴더)이 없으면 `uv`를 실행하지 않습니다. `--no-sync`로 만든 프로젝트에 빈 `.venv`가 생기지 않게 하기 위해서입니다. 환경이 없거나 그 안에 ruff가 없으면 결과의 `formatted`가 `false`가 됩니다. 그때도 만든 파일은 `ruff format --check`를 통과합니다. 예외는 클래스 이름이 아주 길어 호출이나 `assert` 한 줄이 88자를 넘는 경우입니다(32자 이름은 통과하고 44자 이름은 넘습니다). 그 줄은 ruff가 접습니다.
 - `plugin`은 프로젝트 밖에서도 됩니다. 만든 패키지는 `spakky-<이름>/` 안에서 `uv sync` 뒤에 검사합니다.
 
 ```json
