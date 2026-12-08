@@ -50,3 +50,28 @@ class TransactionSynchronizationNotOpenError(AbstractSpakkyPersistencyError):
     """Raised when after-commit work is used while no transaction is open."""
 
     message = "No transaction is open in the transaction synchronization."
+
+
+class TransactionProviderUnavailableError(AbstractSpakkyPersistencyError):
+    """Raised when a ``@Transactional`` method has no transaction provider.
+
+    ``spakky-data`` only defines the transaction contract. The application
+    starts without a provider as long as nothing is declared transactional;
+    once a Pod declares a ``@Transactional`` method, startup fails with this
+    error unless a Pod implementing the required contract is registered.
+    """
+
+    message = "@Transactional method requires a transaction provider"
+    method: str
+    provider_type: type
+
+    def __init__(self, method: str, provider_type: type) -> None:
+        """Keep the declaring method and the missing contract for diagnostics.
+
+        Args:
+            method: Fully qualified name of the ``@Transactional`` method.
+            provider_type: Transaction contract no registered Pod implements.
+        """
+        self.method = method
+        self.provider_type = provider_type
+        super().__init__()

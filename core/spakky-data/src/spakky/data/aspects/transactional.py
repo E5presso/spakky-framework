@@ -12,6 +12,7 @@ from spakky.core.pod.annotations.order import Order
 from typing import override
 
 from spakky.data.persistency.aggregate_collector import AggregateCollector
+from spakky.data.persistency.error import TransactionProviderUnavailableError
 from spakky.data.persistency.transaction import (
     AbstractAsyncTransaction,
     AbstractTransaction,
@@ -68,13 +69,14 @@ class AsyncTransactionalAspect(IAsyncAspect):
     they are executed within a transaction context.
     """
 
-    _transaction: AbstractAsyncTransaction
+    _transaction: AbstractAsyncTransaction | None
+    """Transaction provider; None when the application registered none."""
     _collector: AggregateCollector
     _synchronization: TransactionSynchronization
 
     def __init__(
         self,
-        transaction: AbstractAsyncTransaction,
+        transaction: AbstractAsyncTransaction | None,
         collector: AggregateCollector,
         synchronization: TransactionSynchronization,
     ) -> None:
@@ -87,14 +89,20 @@ class AsyncTransactionalAspect(IAsyncAspect):
     async def around_async(
         self, joinpoint: AsyncFunc, *args: Any, **kwargs: Any
     ) -> Any:
+        transaction = self._transaction
+        if transaction is None:
+            raise TransactionProviderUnavailableError(
+                f"{joinpoint.__module__}.{joinpoint.__qualname__}",
+                AbstractAsyncTransaction,
+            )
         propagation = Transactional.get(joinpoint).propagation
         owner = False
         try:
-            async with self._transaction.scope(propagation):
+            async with transaction.scope(propagation):
                 # The scope itself tells whether it opened the physical
                 # transaction or joined one, so the buffer always follows the
                 # transaction the scope actually belongs to.
-                frame = self._transaction.current_frame
+                frame = transaction.current_frame
                 owner = frame.owner
                 if owner:
                     self._collector.begin_transaction(frame.transaction)
@@ -118,7 +126,7 @@ class AsyncTransactionalAspect(IAsyncAspect):
             # committed when autocommit is enabled. This is the single
             # "after commit" point of @Transactional.
             self._collector.commit_transaction()
-            if self._transaction.autocommit_enabled:
+            if transaction.autocommit_enabled:
                 self._synchronization.commit_transaction()
             else:
                 self._synchronization.discard_transaction()
@@ -134,13 +142,14 @@ class TransactionalAspect(IAspect):
     they are executed within a transaction context.
     """
 
-    _transaction: AbstractTransaction
+    _transaction: AbstractTransaction | None
+    """Transaction provider; None when the application registered none."""
     _collector: AggregateCollector
     _synchronization: TransactionSynchronization
 
     def __init__(
         self,
-        transaction: AbstractTransaction,
+        transaction: AbstractTransaction | None,
         collector: AggregateCollector,
         synchronization: TransactionSynchronization,
     ) -> None:
@@ -151,14 +160,20 @@ class TransactionalAspect(IAspect):
     @Around(lambda x: Transactional.exists(x) and not iscoroutinefunction(x))
     @override
     def around(self, joinpoint: Func, *args: Any, **kwargs: Any) -> Any:
+        transaction = self._transaction
+        if transaction is None:
+            raise TransactionProviderUnavailableError(
+                f"{joinpoint.__module__}.{joinpoint.__qualname__}",
+                AbstractTransaction,
+            )
         propagation = Transactional.get(joinpoint).propagation
         owner = False
         try:
-            with self._transaction.scope(propagation):
+            with transaction.scope(propagation):
                 # The scope itself tells whether it opened the physical
                 # transaction or joined one, so the buffer always follows the
                 # transaction the scope actually belongs to.
-                frame = self._transaction.current_frame
+                frame = transaction.current_frame
                 owner = frame.owner
                 if owner:
                     self._collector.begin_transaction(frame.transaction)
@@ -182,7 +197,7 @@ class TransactionalAspect(IAspect):
             # committed when autocommit is enabled. This is the single
             # "after commit" point of @Transactional.
             self._collector.commit_transaction()
-            if self._transaction.autocommit_enabled:
+            if transaction.autocommit_enabled:
                 self._synchronization.commit_transaction()
             else:
                 self._synchronization.discard_transaction()

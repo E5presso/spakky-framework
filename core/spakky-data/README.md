@@ -26,6 +26,19 @@ SQLAlchemy 등 영속성 구현 플러그인도 같은 설정으로 비동기 Po
 따라서 동기 전용 드라이버를 사용하는 앱은 비동기 transaction provider 없이 시작할 수 있습니다.
 비동기 트랜잭션을 사용하는 앱은 이 값을 `true`로 두고 비동기 provider를 제공해야 합니다.
 
+## Transaction provider가 없을 때
+
+`spakky-data`만 설치된 앱(예: `spakky-event`나 `spakky-mediator`가 의존성으로 끌어온 경우)은
+transaction provider 없이 시작합니다. provider는 `@Transactional`을 선언한 메서드가 있을 때만 필요합니다.
+
+- Pod의 동기 메서드에 `@Transactional`이 있는데 `AbstractTransaction`을 구현한 Pod가 없으면,
+  `start()`가 `TransactionProviderUnavailableError`로 실패합니다.
+- `async def` 메서드는 `AbstractAsyncTransaction`을 같은 방식으로 요구합니다.
+  `SPAKKY_DATA__SUPPORT_ASYNC_MODE=false`이면 비동기 Aspect를 등록하지 않으므로 이 검사도 하지 않습니다.
+- 오류의 `method`는 선언한 메서드의 전체 이름(`모듈.클래스.메서드`), `provider_type`은 빠진 계약 타입입니다.
+
+이 검사는 `TransactionProviderValidationPostProcessor`(`spakky.data.post_processor`)가 Pod를 만들 때 수행합니다.
+
 이전 `SPAKKY_SQLALCHEMY__SUPPORT_ASYNC_MODE`는 제거됐습니다. 기존 설정은
 `SPAKKY_DATA__SUPPORT_ASYNC_MODE`로 변경하세요. 두 변수의 우선순위나 호환 별칭은 없습니다.
 
@@ -279,6 +292,7 @@ class PaymentServiceProxy(IPaymentProxy):
 | `AggregateCollector` | physical transaction 단위로 저장된 aggregate를 모으는 collector |
 | `TransactionSynchronization` | physical transaction이 실제로 commit된 뒤에 돌릴 작업(`AfterCommitCallback`)을 모으는 framework 내부 장치 |
 | `TransactionSynchronizationNotOpenError` | 열린 transaction 없이 after-commit 작업을 걸거나 닫으려 할 때 발생 |
+| `TransactionProviderUnavailableError` | `@Transactional` 메서드가 있는데 필요한 transaction provider Pod가 없을 때 시작 시점에 발생. `method`와 `provider_type`을 가짐 |
 | `EntityNotFoundError` | entity를 찾지 못했을 때 발생 |
 | `EntityAlreadyExistsError` | 새 aggregate 저장이 이미 있는 유일 키와 부딪혔을 때 발생. `VersionConflictError`와 별개 |
 | `VersionConflictError` | 저장 중 낙관적 lock이 version 충돌을 감지했을 때 발생. `spakky.data.persistency.repository`에서 import |
