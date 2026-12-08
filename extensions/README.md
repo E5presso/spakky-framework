@@ -5,6 +5,7 @@ Spakky 프레임워크 전용 개발 도구 확장을 두는 곳입니다. `core
 | 경로 | 언어 | 하는 일 |
 |------|------|---------|
 | `spakky-cli/` | Rust | Pod 의존 관계와 이벤트 흐름을 분석해 LSP로 답하는 서버입니다(`spakky serve`). 에디터 확장은 이 서버를 씁니다. PyPI에 `spakky-cli`로 올립니다(`uv add --dev spakky-cli`). |
+| `spakky-analyzer/` | — | `spakky-cli`의 옛 PyPI 이름입니다. PyPI는 프로젝트 이름을 바꿀 수 없어서, 코드 없이 `spakky-cli`에 의존하기만 하는 0.3.0을 이 이름으로 한 번 올립니다. 그 뒤로는 버전을 올리지 않습니다. |
 | `vscode/` | TypeScript | `spakky` 실행 파일을 함께 넣어 띄우고 결과를 보여주는 VS Code 확장입니다. 플랫폼마다 `.vsix`를 따로 만들어 GitHub Release, VS Code Marketplace, Open VSX에 올립니다. |
 
 ## 에디터를 더할 때

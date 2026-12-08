@@ -3,6 +3,10 @@ name: Release Developer Tools
 # spakky-cli (PyPI) and the VS Code extension (Marketplace, Open VSX) are
 # developer tools, not framework packages. They share one version of their own,
 # kept in extensions/, and are released here, apart from release.yml.
+#
+# spakky-cli was spakky-analyzer on PyPI until 0.2.2. PyPI cannot rename a
+# project, so extensions/spakky-analyzer is published once more under the old
+# name: it holds no code and depends on spakky-cli.
 
 on:
   workflow_dispatch:
@@ -46,6 +50,13 @@ jobs:
           echo "Cargo.toml=$CARGO pyproject.toml=$WHEEL package.json=$VSIX"
           if [ -z "$CARGO" ] || [ "$CARGO" != "$WHEEL" ] || [ "$CARGO" != "$VSIX" ]; then
             echo "::error::The three version fields under extensions/ must be the same."
+            exit 1
+          fi
+          # The package under the old name is released once and keeps its version.
+          ALIAS=$(sed -n 's/^version = "\(.*\)"/\1/p' extensions/spakky-analyzer/pyproject.toml | head -n 1)
+          echo "spakky-analyzer=$ALIAS"
+          if [ -z "$ALIAS" ]; then
+            echo "::error::extensions/spakky-analyzer/pyproject.toml has no version."
             exit 1
           fi
           if [ "${{ inputs.dry_run }}" != "true" ] && git rev-parse -q --verify "refs/tags/tools-v$CARGO" >/dev/null; then
@@ -117,6 +128,27 @@ jobs:
           path: extensions/spakky-cli/dist/*.tar.gz
           if-no-files-found: error
 
+  analyzer-alias-build:
+    name: Build spakky-analyzer (renamed to spakky-cli)
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Build wheel and sdist
+        working-directory: extensions/spakky-analyzer
+        run: uv build --out-dir dist
+
+      - name: Upload wheel and sdist
+        uses: actions/upload-artifact@v4
+        with:
+          name: analyzer-alias
+          path: extensions/spakky-analyzer/dist/*
+          if-no-files-found: error
+
   extension-package:
     name: Package VS Code extension
     needs: [version, cli-build]
@@ -180,6 +212,27 @@ jobs:
           pattern: cli-*
           path: dist
           merge-multiple: true
+
+      - name: Publish to PyPI (OIDC)
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist
+          print-hash: true
+          skip-existing: true
+
+  analyzer-alias-publish:
+    name: Publish spakky-analyzer to PyPI
+    # After spakky-cli, which this package depends on. The version under the
+    # old name does not change, so later runs find it on PyPI and skip it.
+    needs: [analyzer-alias-build, cli-publish]
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download wheel and sdist
+        uses: actions/download-artifact@v4
+        with:
+          name: analyzer-alias
+          path: dist
 
       - name: Publish to PyPI (OIDC)
         uses: pypa/gh-action-pypi-publish@release/v1

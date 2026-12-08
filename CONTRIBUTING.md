@@ -526,6 +526,8 @@ gh workflow run release-tools.yml --ref <브랜치> -f dry_run=true   # 빌드�
 gh workflow run release-tools.yml --ref main -f dry_run=false      # main에서만 게시합니다
 ```
 
+- **옛 이름 `spakky-analyzer`**: `spakky-cli`는 0.2.2까지 PyPI의 `spakky-analyzer`였습니다. PyPI는 프로젝트 이름을 바꿀 수 없으므로, `extensions/spakky-analyzer/`에 코드 없이 `spakky-cli`에 의존하기만 하는 0.3.0을 두고 `release-tools.yml`이 `spakky-cli` 다음에 올립니다. 이 패키지의 버전은 올리지 않습니다. 이미 올라간 버전은 워크플로가 건너뜁니다. PyPI의 `spakky-analyzer` 프로젝트에는 `release-tools.yml` publisher가 이미 등록되어 있어야 합니다(0.2.2까지 이 워크플로로 올렸습니다).
+
 같은 버전의 태그가 이미 있으면 게시 실행은 시작하자마자 실패합니다. 아래는 처음 한 번 저장소 소유자가 직접 해야 하는 일입니다.
 
 1.  **PyPI pending publisher**: [PyPI publishing 설정](https://pypi.org/manage/account/publishing/)에 pending publisher를 추가합니다. `release-tools.yml`의 첫 실행이 PyPI 프로젝트를 만들므로 등록은 한 번이면 됩니다. 등록하지 않으면 `Publish spakky-cli to PyPI` job이 실패하고 그 뒤의 확장 게시도 실행되지 않습니다.

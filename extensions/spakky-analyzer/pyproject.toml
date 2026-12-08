@@ -1,0 +1,31 @@
+[build-system]
+requires = ["hatchling>=1.27,<2.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "spakky-analyzer"
+version = "0.3.0"
+description = "Renamed to spakky-cli. Installing this package installs spakky-cli."
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+authors = [{ name = "Spakky", email = "sejong418@icloud.com" }]
+keywords = ["spakky", "language-server", "static-analysis"]
+classifiers = [
+  "Development Status :: 7 - Inactive",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+]
+dependencies = ["spakky-cli>=0.3.0"]
+
+[project.urls]
+Repository = "https://github.com/E5presso/spakky-framework"
+Documentation = "https://framework.spakky.com/"
+
+# The package holds no code. It exists so that `spakky-analyzer` keeps
+# resolving on PyPI and brings in `spakky-cli`.
+[tool.hatch.build.targets.wheel]
+bypass-selection = true
+
+[tool.hatch.build.targets.sdist]
+include = ["README.md", "pyproject.toml"]
