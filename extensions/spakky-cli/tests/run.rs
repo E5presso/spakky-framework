@@ -421,6 +421,80 @@ mod with_a_fake_uv {
         assert_eq!(child.wait().expect("wait for spakky").code(), Some(9));
     }
 
+    fn alive(process: &str) -> bool {
+        Command::new("kill")
+            .args(["-0", process])
+            .stderr(Stdio::null())
+            .status()
+            .expect("run kill")
+            .success()
+    }
+
+    fn wait_until_gone(process: &str) {
+        let deadline = Instant::now() + START_TIMEOUT;
+        while alive(process) {
+            assert!(
+                Instant::now() < deadline,
+                "process {process} is still there"
+            );
+            std::thread::sleep(POLL);
+        }
+    }
+
+    /// `uv run` starts the application as a process of its own, and a worker
+    /// that finishes its tasks first does not end when it is asked to. Killing
+    /// `uv` alone would leave it running next to the one started in its place.
+    #[test]
+    fn run_watching_a_program_that_ignores_the_request_to_stop_expect_its_whole_group_killed_before_the_restart()
+     {
+        let scratch = Scratch::new("run-watch-group");
+        project(&scratch, Some(("module", "shop.main")));
+        let uv = scratch.script(
+            "uv",
+            "if [ -e first ]; then\n\
+             trap 'exit 7' TERM\ntouch second\nwhile :; do sleep 0.05; done\nfi\n\
+             touch first\ntrap '' TERM\n\
+             sh -c 'trap \"\" TERM; echo $$ > application.pid; while :; do sleep 0.05; done' &\n\
+             echo $$ > uv.pid\ntouch ready\nwhile :; do sleep 0.05; done\n",
+        );
+        let mut child = Command::new(env!("CARGO_BIN_EXE_spakky"))
+            .args(["run", "--watch"])
+            .current_dir(&scratch.root)
+            .env("SPAKKY_UV", &uv)
+            // The fake never stops when asked; the test does not wait five seconds for that.
+            .env("SPAKKY_STOP_GRACE_MS", "100")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("start spakky");
+        wait_for(&scratch.path("ready"));
+        wait_for(&scratch.path("application.pid"));
+        let leader = scratch.read("uv.pid").trim().to_owned();
+        let application = scratch.read("application.pid").trim().to_owned();
+
+        scratch.write("src/shop/changed.py", "");
+        wait_for(&scratch.path("second"));
+        wait_until_gone(&leader);
+        wait_until_gone(&application);
+        signal(&child, "-TERM");
+
+        assert_eq!(child.wait().expect("wait for spakky").code(), Some(7));
+    }
+
+    /// A watched program is not in the foreground of the terminal, so nothing
+    /// but `spakky` delivers Ctrl+C to it.
+    #[test]
+    fn run_watching_interrupted_expect_the_interrupt_passed_on() {
+        let scratch = Scratch::new("run-watch-int");
+        project(&scratch, Some(("module", "shop.main")));
+        let mut child = start_waiting(&scratch, &["run", "--watch"]);
+
+        signal(&child, "-INT");
+
+        assert_eq!(child.wait().expect("wait for spakky").code(), Some(9));
+    }
+
     #[test]
     fn test_expect_pytest_through_uv_with_arguments_and_its_exit_code() {
         let scratch = Scratch::new("test-fake");

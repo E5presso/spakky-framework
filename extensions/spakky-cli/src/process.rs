@@ -21,8 +21,10 @@ const POLL: Duration = Duration::from_millis(50);
 /// How long the files have to stay unchanged before the program is started again.
 const QUIET: Duration = Duration::from_millis(300);
 /// How long a program that was asked to stop is given before it is killed.
-#[cfg(unix)]
 const GRACE: Duration = Duration::from_secs(5);
+/// Environment variable that sets that time in milliseconds, for an
+/// application that needs longer to finish what it is doing.
+pub const GRACE_ENVIRONMENT: &str = "SPAKKY_STOP_GRACE_MS";
 /// Exit codes of a command that was stopped while no program was running: 128 + the signal.
 const INTERRUPTED_EXIT_CODE: u8 = 130;
 const TERMINATED_EXIT_CODE: u8 = 143;
@@ -83,6 +85,26 @@ impl Invocation {
             .join(" ")
     }
 
+    /// Start the program for [`Invocation::supervise`].
+    ///
+    /// With `grouped`, the program leads a process group of its own (Unix), so
+    /// that it can be ended together with every program it started: `uv run`
+    /// starts Python, and a worker starts its pool. A terminal then sends
+    /// Ctrl+C to this command only, and the program cannot read the terminal;
+    /// only a watched program, which is ended and started again, is grouped.
+    pub fn spawn(&self, grouped: bool) -> io::Result<Child> {
+        let mut command = self.command();
+        #[cfg(unix)]
+        if grouped {
+            use std::os::unix::process::CommandExt;
+
+            command.process_group(0);
+        }
+        #[cfg(not(unix))]
+        let _ = grouped;
+        command.spawn()
+    }
+
     fn command(&self) -> Command {
         let mut command = Command::new(&self.program);
         command.args(&self.arguments).current_dir(&self.directory);
@@ -123,6 +145,8 @@ impl Invocation {
     /// change of a source file under that directory stops the program and
     /// starts it again, and a program that ends by itself is started again at
     /// the next change; the command then ends only when it is asked to stop.
+    /// A watched program runs in a process group of its own (see
+    /// [`Invocation::spawn`]), and stopping it ends the whole group.
     pub fn supervise(&self, watch: Option<&Path>, missing: &str) -> Result<u8, Failure> {
         let (sender, receiver) = mpsc::channel::<Event>();
         listen(sender.clone())?;
@@ -133,9 +157,10 @@ impl Invocation {
             })?),
             None => None,
         };
+        let grouped = watch.is_some();
+        let grace = grace();
         let start = || {
-            self.command()
-                .spawn()
+            self.spawn(grouped)
                 .map_err(|error| self.start_failure(&error, missing))
         };
         let mut child = Some(start()?);
@@ -158,7 +183,7 @@ impl Invocation {
             if restart_at.is_some_and(|at| Instant::now() >= at) && !stopping {
                 restart_at = None;
                 if let Some(mut running) = child.take() {
-                    stop(&mut running).map_err(|error| self.lost(&error))?;
+                    stop(&mut running, grouped, grace).map_err(|error| self.lost(&error))?;
                 }
                 child = Some(start()?);
             }
@@ -166,7 +191,7 @@ impl Invocation {
                 Ok(Event::Stop(reason)) => match child.as_ref() {
                     Some(running) => {
                         stopping = true;
-                        forward(running, reason);
+                        forward(running, reason, grouped);
                     }
                     None => return Ok(reason.exit_code()),
                 },
@@ -249,63 +274,98 @@ fn listen(_sender: Sender<Event>) -> Result<(), Failure> {
     Ok(())
 }
 
+/// How long a program is given to stop: [`GRACE`], or what [`GRACE_ENVIRONMENT`] says.
+fn grace() -> Duration {
+    std::env::var(GRACE_ENVIRONMENT)
+        .ok()
+        .and_then(|value| value.trim().parse::<u64>().ok())
+        .map_or(GRACE, Duration::from_millis)
+}
+
 /// Pass a request to stop on to the program.
 ///
 /// A terminal sends Ctrl+C to every process in the foreground, the program
 /// included; sending it again would be a second Ctrl+C, which many programs
 /// take as "stop at once". So `SIGINT` is passed on only when stdin is not a
-/// terminal, which is how `uv run` decides too. `SIGTERM` and `SIGHUP` reach
-/// this process alone and are always passed on.
+/// terminal, which is how `uv run` decides too. A `grouped` program is not in
+/// the foreground of the terminal and gets nothing from it, so Ctrl+C is
+/// always passed on to it. `SIGTERM` and `SIGHUP` reach this process alone
+/// and are always passed on.
+///
+/// The signal goes to the program alone, not to its group: `uv run` passes
+/// it on to the application, which would otherwise get it twice, and a second
+/// Ctrl+C makes a server or a worker drop what it is doing.
 #[cfg(unix)]
-fn forward(child: &Child, reason: Stop) {
+fn forward(child: &Child, reason: Stop, grouped: bool) {
     use std::io::IsTerminal;
 
     use nix::sys::signal::Signal;
 
     let signal = match reason {
-        Stop::Interrupt if io::stdin().is_terminal() => return,
+        Stop::Interrupt if !grouped && io::stdin().is_terminal() => return,
         Stop::Interrupt => Signal::SIGINT,
         Stop::Terminate => Signal::SIGTERM,
         Stop::Hangup => Signal::SIGHUP,
     };
-    send(child, signal);
+    send(child, signal, false);
 }
 
 /// The console has already delivered Ctrl+C to the program; there is nothing to pass on.
 #[cfg(not(unix))]
-fn forward(_child: &Child, _reason: Stop) {}
+fn forward(_child: &Child, _reason: Stop, _grouped: bool) {}
 
+/// Signal the program, or with `grouped` the process group it leads.
 #[cfg(unix)]
-fn send(child: &Child, signal: nix::sys::signal::Signal) {
-    use nix::sys::signal::kill;
+fn send(child: &Child, signal: nix::sys::signal::Signal, grouped: bool) {
+    use nix::sys::signal::{kill, killpg};
     use nix::unistd::Pid;
 
     if let Ok(id) = i32::try_from(child.id()) {
         // A program that has just ended cannot be signalled, and need not be.
-        let _ = kill(Pid::from_raw(id), signal);
+        let _ = if grouped {
+            killpg(Pid::from_raw(id), signal)
+        } else {
+            kill(Pid::from_raw(id), signal)
+        };
     }
 }
 
-/// End the program before it is started again: ask first, kill after [`GRACE`].
+/// End the program before it is started again: ask first, kill after `grace`.
+///
+/// The request goes to the program, which passes it on as [`forward`] says.
+/// With `grouped`, the kill goes to the whole process group: killing `uv`
+/// alone would leave the application it started running, next to the one
+/// that is started in its place. The group is killed even when its leader
+/// ended in time, so that nothing the leader started stays behind.
 #[cfg(unix)]
-fn stop(child: &mut Child) -> io::Result<()> {
-    send(child, nix::sys::signal::Signal::SIGTERM);
-    let deadline = Instant::now() + GRACE;
-    while Instant::now() < deadline {
-        if child.try_wait()?.is_some() {
-            return Ok(());
+pub fn stop(child: &mut Child, grouped: bool, grace: Duration) -> io::Result<()> {
+    use nix::sys::signal::Signal;
+
+    send(child, Signal::SIGTERM, false);
+    let deadline = Instant::now() + grace;
+    let mut ended = false;
+    while !ended && Instant::now() < deadline {
+        ended = child.try_wait()?.is_some();
+        if !ended {
+            std::thread::sleep(POLL);
         }
-        std::thread::sleep(POLL);
     }
-    child.kill()?;
-    child.wait().map(|_| ())
+    if grouped {
+        send(child, Signal::SIGKILL, true);
+    }
+    if !ended {
+        // A leader that the group kill has ended already is fine.
+        let _ = child.kill();
+        child.wait()?;
+    }
+    Ok(())
 }
 
 /// End the program and the programs it started before it is started again.
 ///
 /// `uv run` starts Python as a process of its own, which ending `uv` alone would leave running.
 #[cfg(windows)]
-fn stop(child: &mut Child) -> io::Result<()> {
+pub fn stop(child: &mut Child, _grouped: bool, _grace: Duration) -> io::Result<()> {
     const TASKKILL: &str = "taskkill";
 
     let ended = Command::new(TASKKILL)
@@ -322,7 +382,7 @@ fn stop(child: &mut Child) -> io::Result<()> {
 }
 
 #[cfg(not(any(unix, windows)))]
-fn stop(child: &mut Child) -> io::Result<()> {
+pub fn stop(child: &mut Child, _grouped: bool, _grace: Duration) -> io::Result<()> {
     child.kill()?;
     child.wait().map(|_| ())
 }
