@@ -59,6 +59,32 @@ pub struct InitOptions {
     pub docker: bool,
 }
 
+/// What `spakky init` asks when someone is there to answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Questions {
+    pub name: bool,
+    pub template: bool,
+    pub plugins: bool,
+}
+
+impl Questions {
+    /// The questions `options` leave open.
+    ///
+    /// The name and the template are asked when they are missing. The plugins
+    /// are offered only in a run that already asks one of those two, and only
+    /// when no `--plugin` was given: `spakky init shop --template web` is a
+    /// complete command and asks nothing.
+    pub fn of(options: &InitOptions) -> Self {
+        let name = options.name.is_none();
+        let template = options.template.is_none();
+        Self {
+            name,
+            template,
+            plugins: (name || template) && options.plugins.is_empty(),
+        }
+    }
+}
+
 /// What `spakky init` did.
 #[derive(Debug, Serialize)]
 pub struct InitReport {
@@ -225,7 +251,7 @@ fn chosen_packages<'a>(
 ) -> Result<Vec<&'a Package>, Failure> {
     let mut chosen: Vec<String> = template.plugins.clone();
     match prompt {
-        Some(prompt) if options.plugins.is_empty() => {
+        Some(prompt) if Questions::of(options).plugins => {
             let offered: Vec<&Package> = catalog
                 .plugins
                 .iter()

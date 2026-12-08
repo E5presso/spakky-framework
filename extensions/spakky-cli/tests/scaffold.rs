@@ -1031,6 +1031,75 @@ fn init_on_a_terminal_with_missing_values_expect_name_template_and_plugins_asked
 }
 
 #[test]
+fn questions_of_init_expect_plugins_offered_only_when_name_or_template_is_asked() {
+    use spakky_cli::init::{InitOptions, Questions};
+
+    let scratch = Scratch::new("init-questions");
+    let given = |name: Option<&str>, template: Option<&str>, plugins: &[&str]| InitOptions {
+        name: name.map(str::to_owned),
+        template: template.map(str::to_owned),
+        plugins: plugins.iter().map(|plugin| (*plugin).to_owned()).collect(),
+        ..init_options(&scratch)
+    };
+    let questions = |name, template, plugins| Questions {
+        name,
+        template,
+        plugins,
+    };
+
+    assert_eq!(
+        Questions::of(&given(Some("shop"), Some("web"), &[])),
+        questions(false, false, false)
+    );
+    assert_eq!(
+        Questions::of(&given(None, None, &[])),
+        questions(true, true, true)
+    );
+    assert_eq!(
+        Questions::of(&given(Some("shop"), None, &[])),
+        questions(false, true, true)
+    );
+    assert_eq!(
+        Questions::of(&given(None, Some("web"), &[])),
+        questions(true, false, true)
+    );
+    assert_eq!(
+        Questions::of(&given(None, None, &["logging"])),
+        questions(true, true, false)
+    );
+}
+
+#[test]
+fn init_on_a_terminal_with_name_and_template_expect_no_plugin_question() {
+    let scratch = Scratch::new("init-complete");
+    let catalog = spakky_cli::catalog::Catalog::load().expect("load the catalog");
+    let templates = spakky_cli::templates::Templates::load().expect("load the templates");
+    let prompt = Scripted {
+        name: "unused",
+        template: 0,
+        plugins: vec![0],
+        asked: Default::default(),
+    };
+    let options = spakky_cli::init::InitOptions {
+        name: Some("shop".to_owned()),
+        template: Some("web".to_owned()),
+        ..init_options(&scratch)
+    };
+
+    let report = spakky_cli::init::init(
+        &options,
+        &catalog,
+        &templates,
+        &spakky_cli::uv::Uv::locate(),
+        Some(&prompt),
+    )
+    .expect("create the project");
+
+    assert!(prompt.asked.borrow().is_empty());
+    assert_eq!(report.plugins, ["fastapi"]);
+}
+
+#[test]
 fn init_on_a_terminal_with_every_value_given_expect_nothing_asked() {
     let scratch = Scratch::new("init-not-asked");
     let catalog = spakky_cli::catalog::Catalog::load().expect("load the catalog");
