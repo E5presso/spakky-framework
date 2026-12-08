@@ -1,5 +1,8 @@
 """cache backend가 없는 애플리케이션의 시작 동작을 검증한다."""
 
+from collections.abc import Callable
+from types import MethodType
+
 import pytest
 
 from spakky.cache import (
@@ -84,6 +87,28 @@ class AsyncEvictingUseCase:
         return product_id
 
 
+class InstanceBoundMethod:
+    """클래스에서 읽으면 자기 자신을, 인스턴스에서 읽으면 bound method를 돌려주는 descriptor."""
+
+    def __init__(self, function: Callable[..., object]) -> None:
+        self.function = function
+
+    def __get__(self, instance: object, owner: type | None = None) -> object:
+        if instance is None:
+            return self
+        return MethodType(self.function, instance)
+
+
+@UseCase()
+class DescriptorCachedUseCase:
+    """@cacheable 메서드를 인스턴스에서만 bound method가 되는 descriptor로 감싼 유스케이스."""
+
+    @InstanceBoundMethod
+    @cacheable("product:{0}")
+    def find(self, product_id: str) -> str:
+        return f"product-{product_id}"
+
+
 def test_cache_plugin_without_backend_and_declaration_expect_start() -> None:
     """backend도 cache 어노테이션도 없으면 Cache 플러그인만으로 시작한다."""
     application = SpakkyApplication(ApplicationContext())
@@ -164,3 +189,18 @@ async def test_async_cache_aspect_without_backend_expect_provider_unavailable_er
         await AsyncCacheAspect(None).around_async(find)
     assert raised.value.provider_type is ICache
     assert calls == []
+
+
+def test_cache_plugin_cacheable_under_instance_bound_descriptor_without_backend_expect_startup_error() -> (
+    None
+):
+    """@cacheable 메서드가 인스턴스에서만 bound method가 되는 descriptor 아래에 있어도 시작 시점에 실패한다."""
+    application = SpakkyApplication(ApplicationContext())
+    initialize(application)
+    application.add(DescriptorCachedUseCase)
+    with pytest.raises(CacheProviderUnavailableError) as raised:
+        application.start()
+    assert raised.value.provider_type is ICache
+    assert raised.value.method == (
+        f"{DescriptorCachedUseCase.__module__}.DescriptorCachedUseCase.find"
+    )

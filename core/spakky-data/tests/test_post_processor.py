@@ -1,5 +1,7 @@
 """transaction provider가 없는 애플리케이션의 시작 동작을 검증한다."""
 
+from collections.abc import Callable
+from types import MethodType
 from typing import override
 
 import pytest
@@ -69,6 +71,28 @@ class AsyncTransactionalUseCase:
 
     @transactional
     async def execute(self) -> str:
+        return "saved"
+
+
+class InstanceBoundMethod:
+    """클래스에서 읽으면 자기 자신을, 인스턴스에서 읽으면 bound method를 돌려주는 descriptor."""
+
+    def __init__(self, function: Callable[..., object]) -> None:
+        self.function = function
+
+    def __get__(self, instance: object, owner: type | None = None) -> object:
+        if instance is None:
+            return self
+        return MethodType(self.function, instance)
+
+
+@UseCase()
+class DescriptorTransactionalUseCase:
+    """@Transactional 메서드를 인스턴스에서만 bound method가 되는 descriptor로 감싼 유스케이스."""
+
+    @InstanceBoundMethod
+    @transactional
+    def execute(self) -> str:
         return "saved"
 
 
@@ -169,3 +193,20 @@ async def test_async_transactional_aspect_without_provider_expect_provider_unava
         await aspect.around_async(execute)
     assert raised.value.provider_type is AbstractAsyncTransaction
     assert calls == []
+
+
+def test_data_plugin_declaration_under_instance_bound_descriptor_without_provider_expect_startup_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """@Transactional 메서드가 인스턴스에서만 bound method가 되는 descriptor 아래에 있어도 시작 시점에 실패한다."""
+    monkeypatch.delenv("SPAKKY_DATA__SUPPORT_ASYNC_MODE", raising=False)
+    application = SpakkyApplication(ApplicationContext())
+    initialize(application)
+    application.add(DescriptorTransactionalUseCase)
+    with pytest.raises(TransactionProviderUnavailableError) as raised:
+        application.start()
+    assert raised.value.provider_type is AbstractTransaction
+    assert raised.value.method == (
+        f"{DescriptorTransactionalUseCase.__module__}"
+        ".DescriptorTransactionalUseCase.execute"
+    )
