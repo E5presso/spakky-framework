@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::catalog::Catalog;
+use crate::catalog::{Catalog, Run};
 use crate::failure::Failure;
 use crate::manifest::{Manifest, RUN_KIND_KEY, RUN_TABLE, RUN_TARGET_KEY, SPAKKY_TABLE};
 use crate::process::Invocation;
@@ -46,10 +46,12 @@ pub struct Launch {
     pub args: Vec<String>,
     /// Absolute path of the file `uv` reads environment variables from, if any.
     pub env_file: Option<String>,
+    /// `[project] name`.
+    pub project: Option<String>,
     /// Absolute path of the project, where the program starts.
-    pub cwd: String,
-    pub kind: String,
-    pub target: String,
+    pub directory: String,
+    /// The run kind and target the command was made from.
+    pub run: Run,
     /// The Python module that is the application's program (`uvicorn`), for a debugger.
     pub module: String,
     /// The arguments of `module`.
@@ -61,12 +63,12 @@ pub struct Launch {
 
 impl Launch {
     pub fn invocation(&self) -> Invocation {
-        Invocation::new(&self.program, self.args.clone(), Path::new(&self.cwd))
+        Invocation::new(&self.program, self.args.clone(), Path::new(&self.directory))
     }
 
     /// The directory to watch, when `spakky` is the one that restarts the program.
     pub fn watched(&self) -> Option<&Path> {
-        self.supervised_watch.then(|| Path::new(&self.cwd))
+        self.supervised_watch.then(|| Path::new(&self.directory))
     }
 
     /// The command line as one would type it.
@@ -129,10 +131,10 @@ pub fn launch(options: &RunOptions, catalog: &Catalog, uv: &Uv) -> Result<Launch
         program: uv.program(),
         args: invocation.arguments,
         env_file,
-        cwd: project.display().to_string(),
-        kind,
+        project: manifest.name(),
+        directory: project.display().to_string(),
         module: run.module_for(&target),
-        target,
+        run: Run { kind, target },
         module_args,
         supervised_watch: options.watch && !serves,
     })

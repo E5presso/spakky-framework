@@ -16,7 +16,7 @@ Spakky VS Code 확장과 `spakky` CLI(0.2.2까지는 `spakky-analyzer`)의 변�
 - `spakky image`가 `Dockerfile`과 `.dockerignore`가 없으면 만들고 `docker build`(또는 `--engine podman`)를 실행합니다. `spakky init --docker`는 프로젝트를 만들 때 같은 파일을 씁니다.
 - `spakky add sqlalchemy`와 `spakky init --plugin sqlalchemy`가 SQLite 드라이버 `aiosqlite`를 함께 넣고, `.env.example`에 프로젝트 폴더의 SQLite 파일에 연결하는 문자열을 적습니다. `.env.example`을 `.env`로 복사하면 데이터베이스 서버 없이 시작합니다. `spakky remove sqlalchemy`는 `aiosqlite`도 뺍니다.
 - `spakky catalog`가 시작할 때 서버에 연결하는 플러그인(`redis`, `rabbitmq`, `kafka`)을 `needs a running redis`처럼 표시하고, `--json`에서는 `needs_service`로 냅니다.
-- `spakky init`, `add`, `remove`, `generate`의 `--json` 출력에서 프로젝트 폴더가 절대 경로입니다.
+- `spakky init`, `add`, `remove`, `generate`, `run --print`, `image`의 `--json` 출력이 프로젝트 이름을 `project`로, 프로젝트 폴더의 절대 경로를 `directory`로 냅니다. `run --print --json`은 `cwd`, `kind`, `target` 대신 `directory`와 `run`(`kind`, `target`)을 냅니다.
 - `spakky init`이 만든 프로젝트의 `README.md`는 `uv run spakky run`, `uv run spakky test`, `uv run spakky check`로 안내하고, 개발 의존성을 `spakky-cli>=0.4.0`으로 적습니다.
 - `spakky --help`, `spakky <명령> --help`, `spakky --version`이 됩니다.
 - `pods`, `events`의 JSON 출력과 `serve`의 동작은 전과 같습니다. `--timings`도 0.3.0처럼 명령 앞(`spakky --timings pods .`)과 뒤(`spakky pods . --timings`) 어디에나 쓸 수 있습니다. 인자가 틀렸을 때 stderr에 쓰는 사용법 문구는 바뀌었습니다.

@@ -135,6 +135,14 @@ impl Manifest {
     }
 
     /// `[project] name`.
+    /// `[project] name` of the project in `directory`; None when the directory
+    /// has no readable `pyproject.toml` or the file gives no name.
+    pub fn name_of(directory: &Path) -> Option<String> {
+        Self::read(directory)
+            .ok()
+            .and_then(|manifest| manifest.name())
+    }
+
     pub fn name(&self) -> Option<String> {
         self.project_text(NAME_KEY)
     }

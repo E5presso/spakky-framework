@@ -26,8 +26,10 @@ pub struct PluginOptions {
 /// What `spakky add` did.
 #[derive(Debug, Serialize)]
 pub struct AddReport {
+    /// `[project] name`; None when `pyproject.toml` gives no name.
+    pub project: Option<String>,
     /// The project directory, from the root of the file system.
-    pub project: String,
+    pub directory: String,
     /// Distributions that became dependencies: the plugins, their core
     /// packages, and what the catalog adds with them (a database driver).
     pub added: Vec<String>,
@@ -41,8 +43,10 @@ pub struct AddReport {
 /// What `spakky remove` did.
 #[derive(Debug, Serialize)]
 pub struct RemoveReport {
+    /// `[project] name`; None when `pyproject.toml` gives no name.
+    pub project: Option<String>,
     /// The project directory, from the root of the file system.
-    pub project: String,
+    pub directory: String,
     /// Distributions that are no longer dependencies: the plugins and what the catalog added with them.
     pub removed: Vec<String>,
     /// Named distributions that were not dependencies.
@@ -111,7 +115,8 @@ pub fn add(options: &PluginOptions, catalog: &Catalog, uv: &Uv) -> Result<AddRep
         return Err(failure);
     }
     Ok(AddReport {
-        project: absolute(&options.project)?.display().to_string(),
+        project: manifest.name(),
+        directory: absolute(&options.project)?.display().to_string(),
         added,
         unchanged,
         env: variables,
@@ -191,7 +196,8 @@ pub fn remove(
         return Err(failure);
     }
     Ok(RemoveReport {
-        project: absolute(&options.project)?.display().to_string(),
+        project: manifest.name(),
+        directory: absolute(&options.project)?.display().to_string(),
         removed: removed_names,
         unchanged: distributions(&unchanged),
         kept_core,

@@ -638,8 +638,9 @@ fn add_and_remove_sqlalchemy_expect_its_driver_added_and_removed_with_it() {
         ["spakky-sqlalchemy", "aiosqlite"]
     );
     for report in [&added, &removed] {
+        assert_eq!(json(report)["project"], "app");
         assert_eq!(
-            json(report)["project"],
+            json(report)["directory"],
             scratch.path("app").display().to_string()
         );
     }
@@ -886,14 +887,42 @@ fn generate_with_path_of_the_package_itself_expect_file_and_test_at_the_top() {
         strings(&json(&output)["files"]),
         ["src/shop/clock.py", "tests/test_clock.py"]
     );
+    assert_eq!(json(&output)["project"], "shop");
     assert_eq!(
-        json(&output)["project"],
+        json(&output)["directory"],
         scratch.path("shop").display().to_string()
     );
     assert!(
         scratch
             .read("shop/tests/test_clock.py")
             .contains("from shop.clock import Clock")
+    );
+}
+
+#[test]
+fn generate_with_backslashes_in_path_expect_files_with_slashes() {
+    let scratch = Scratch::new("generate-backslash");
+    shop(&scratch);
+
+    let output = scratch.spakky(&[
+        "generate",
+        "pod",
+        "Clock",
+        "--project",
+        "shop",
+        "--path",
+        "src\\shop\\things",
+        "--no-format",
+        "--json",
+    ]);
+
+    assert_eq!(
+        strings(&json(&output)["files"]),
+        [
+            "src/shop/things/__init__.py",
+            "src/shop/things/clock.py",
+            "tests/things/test_clock.py"
+        ]
     );
 }
 
@@ -995,6 +1024,8 @@ fn generate_plugin_expect_package_skeleton_with_entry_point() {
 
     assert!(output.status.success(), "{}", stderr(&output));
     assert_eq!(report["name"], "spakky-acme-pay");
+    assert_eq!(report["project"], serde_json::Value::Null);
+    assert_eq!(report["directory"], scratch.root.display().to_string());
     for file in [
         "spakky-acme-pay/pyproject.toml",
         "spakky-acme-pay/README.md",

@@ -57,9 +57,11 @@ pub struct GenerateReport {
     pub kind: String,
     /// The class written, or the distribution name of a plugin.
     pub name: String,
+    /// `[project] name`; None when the directory has no `pyproject.toml` with a name.
+    pub project: Option<String>,
     /// The project directory, from the root of the file system.
-    pub project: String,
-    /// The files, relative to `project`.
+    pub directory: String,
+    /// The files, relative to `directory`, with `/` between the parts.
     pub files: Vec<String>,
     pub dry_run: bool,
     /// Whether the project's `ruff` sorted the imports and formatted the files.
@@ -111,7 +113,8 @@ pub fn generate(
     Ok(GenerateReport {
         kind: kind.name.clone(),
         name,
-        project: absolute(&options.project)?.display().to_string(),
+        project: Manifest::name_of(&options.project),
+        directory: absolute(&options.project)?.display().to_string(),
         files,
         dry_run: options.dry_run,
         formatted,

@@ -126,7 +126,16 @@ spakky init shop --template web --plugin logging
 }
 ```
 
-`directory`는 프로젝트 폴더의 절대 경로입니다. `add`·`remove`·`generate`의 `project`, `info`와 `image`의 `directory`, `run --print --json`의 `cwd`도 절대 경로입니다. 명령을 어느 폴더에서 실행했든 같은 값이어서 에디터가 그대로 씁니다. `init`과 `image`의 `project`는 프로젝트 이름입니다.
+`--json` 출력에서 같은 뜻의 값은 모든 명령이 같은 키로 냅니다.
+
+| 키 | 값 | 내는 명령 |
+|----|-----|-----------|
+| `project` | 프로젝트 이름(`pyproject.toml`의 `[project] name`). 이름이 없으면 `null` | `init`, `add`, `remove`, `generate`, `run --print`, `image` |
+| `directory` | 프로젝트 폴더의 절대 경로. 명령을 어느 폴더에서 실행했든 같은 값입니다 | 위와 같음 |
+| `files` | 그 명령이 만든 파일. `directory` 기준 상대 경로이고 Windows에서도 `/`로 나눕니다 | `init`, `generate`, `image` |
+| `run` | `{"kind": ..., "target": ...}`. `[tool.spakky.run]`과 같은 모양입니다 | `init`, `run --print` |
+
+`info`는 같은 값을 `project` 객체 안에 `name`, `directory`, `run`으로 냅니다. `check`와 `routes`의 `root`는 분석한 폴더를 받은 그대로 낸 것이고(기본은 `.`), 프로젝트 폴더가 아니어도 됩니다.
 
 ### `[tool.spakky]`
 
@@ -157,7 +166,8 @@ spakky remove grpc
 
 ```json
 {
-  "project": "/work/shop",
+  "project": "shop",
+  "directory": "/work/shop",
   "added": [
     "spakky-sqlalchemy",
     "spakky-domain",
@@ -235,7 +245,8 @@ spakky g controller Order --dry-run
 {
   "kind": "aggregate",
   "name": "Order",
-  "project": "/work/shop",
+  "project": "shop",
+  "directory": "/work/shop",
   "files": [
     "src/shop/domain/models/__init__.py",
     "src/shop/domain/models/order.py",
@@ -301,9 +312,12 @@ spakky run --print --json           # 실행하지 않고 명령만 냅니다
     "8080"
   ],
   "env_file": "/work/shop/.env",
-  "cwd": "/work/shop",
-  "kind": "asgi",
-  "target": "shop.main:api",
+  "project": "shop",
+  "directory": "/work/shop",
+  "run": {
+    "kind": "asgi",
+    "target": "shop.main:api"
+  },
   "module": "uvicorn",
   "module_args": [
     "shop.main:api",
@@ -745,7 +759,7 @@ cargo test --locked
 | `tests/projects.rs` | 4 | `pyproject.toml`에서 읽는 프로젝트와 애플리케이션 |
 | `tests/cli.rs` | 10 | `--help`, `--version`, 종료 코드, `pods`·`events`의 출력이 라이브러리의 결과와 같은지, 명령 앞뒤의 `--timings` |
 | `tests/catalog.rs` | 9 | `catalog.toml`이 저장소의 `plugins/*`, `core/*`와 맞는지, 패키지의 `env`와 `env_omitted`가 설정 클래스의 필드 전체와 같고 `required`가 기본값 없는 필드와 같은지, 템플릿의 실행 종류가 목록에 있는지, `needs_service`가 붙은 패키지 |
-| `tests/scaffold.rs` | 36 | `init`, `add`, `remove`, `generate`를 임시 폴더에서 `--no-sync`로 실행한 결과, `init`의 질문, 짧은 패키지 이름과 46자 패키지 이름에서 import가 접히는 자리, 만든 README의 실행 안내, `--path`가 패키지 밖일 때의 거부, 가상 환경이 없을 때 `uv`를 실행하지 않는지, `sqlalchemy`와 함께 들어가고 빠지는 `aiosqlite`, 출력의 절대 경로 |
+| `tests/scaffold.rs` | 37 | `init`, `add`, `remove`, `generate`를 임시 폴더에서 `--no-sync`로 실행한 결과, `init`의 질문, 짧은 패키지 이름과 46자 패키지 이름에서 import가 접히는 자리, 만든 README의 실행 안내, `--path`가 패키지 밖일 때의 거부, 가상 환경이 없을 때 `uv`를 실행하지 않는지, `sqlalchemy`와 함께 들어가고 빠지는 `aiosqlite`, 출력의 `project`(이름)와 `directory`(절대 경로), `--path`에 `\`를 줘도 `files`가 `/`로 나오는지 |
 | `tests/run.rs` | 20 | `run --print`가 실행 종류와 옵션마다 내는 명령, `[tool.spakky.run]`이 없을 때의 오류, 가짜 `uv`로 본 `run`·`test`의 인자와 종료 코드, `SIGTERM`·`SIGINT` 전달, `--watch`의 종료 |
 | `tests/watch.rs` | 5 | 다시 띄우는 파일과 무시하는 경로(`.venv`, `__pycache__`, `.git`, 에디터 임시 파일), 실행 중에 생기면 감시를 더하는 폴더 |
 | `tests/check.rs` | 8 | `check`의 줄 형식, 요약, 종료 코드, `--strict`, `--json`, 진단이 `pods`의 `findings`와 이벤트 흐름의 진단과 같은지 |

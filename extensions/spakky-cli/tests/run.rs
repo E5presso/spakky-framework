@@ -41,9 +41,9 @@ fn run_print_of_an_asgi_project_expect_uvicorn_through_uv() {
             "program": "uv",
             "args": ["run", "uvicorn", "shop.main:api"],
             "env_file": null,
-            "cwd": root(&scratch),
-            "kind": "asgi",
-            "target": "shop.main:api",
+            "project": "shop",
+            "directory": root(&scratch),
+            "run": {"kind": "asgi", "target": "shop.main:api"},
             "module": "uvicorn",
             "module_args": ["shop.main:api"],
         })
@@ -188,7 +188,7 @@ fn run_print_with_kind_and_target_expect_the_table_overridden() {
 }
 
 #[test]
-fn run_print_with_project_option_expect_that_directory_as_cwd() {
+fn run_print_with_project_option_expect_that_directory() {
     let scratch = Scratch::new("run-project");
     scratch.write(
         "services/shop/pyproject.toml",
@@ -199,7 +199,7 @@ fn run_print_with_project_option_expect_that_directory_as_cwd() {
         stdout_json(&scratch.spakky(&["run", "--print", "--json", "--project", "services/shop"]));
 
     assert_eq!(
-        launch["cwd"],
+        launch["directory"],
         scratch.path("services/shop").display().to_string()
     );
 }

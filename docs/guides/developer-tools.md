@@ -184,7 +184,7 @@ uv run spakky test -- -k lend -x        # uv run pytest -k lend -x
 - `--host`와 `--port`는 `asgi`에서만 쓰고 uvicorn에 그대로 넘깁니다.
 - `--watch`는 `asgi`에서는 uvicorn의 `--reload`입니다. `celery`와 `module`에서는 `spakky`가 `*.py`, `pyproject.toml`, `uv.lock`, `.env*`의 변화를 보고 프로세스를 끝낸 뒤 다시 띄웁니다. `.venv` 같은 숨김 폴더와 `__pycache__`는 보지 않습니다.
 - `spakky run`과 `spakky test`의 종료 코드는 띄운 프로그램의 종료 코드입니다. Ctrl+C를 누르면 애플리케이션이 스스로 끝날 때까지 기다립니다.
-- `spakky run --print`는 실행할 명령을 한 줄로 내고 끝납니다. `--print --json`은 `program`, `args`, `env_file`, `cwd`, `kind`, `target`, `module`, `module_args`를 냅니다. 에디터가 실행·디버그 구성을 만들 때 이 출력을 씁니다.
+- `spakky run --print`는 실행할 명령을 한 줄로 내고 끝납니다. `--print --json`은 `program`, `args`, `env_file`, `project`, `directory`, `run`(`kind`, `target`), `module`, `module_args`를 냅니다. `directory`가 프로그램을 시작하는 폴더입니다. 에디터가 실행·디버그 구성을 만들 때 이 출력을 씁니다.
 - `[tool.spakky.run]`이 없으면 적어야 할 표를 보여 주며 끝납니다. `--kind asgi --target library.main:api`처럼 옵션으로 줄 수도 있습니다.
 
 ### 프로젝트 정보
