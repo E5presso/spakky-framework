@@ -1,61 +1,9 @@
-/* Event-flow panel. Colours and fonts come from the editor theme only. */
+/* Event-flow panel. The shared tokens and parts are in base.css. */
 :root {
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
   --card-width: 240px;
-  --code-font: var(--vscode-editor-font-family, monospace);
-}
-
-body {
-  margin: 0;
-  padding: var(--space-4);
-  color: var(--vscode-foreground);
-  font-family: var(--vscode-font-family);
-  font-size: var(--vscode-font-size);
-  font-weight: var(--vscode-font-weight);
-  line-height: 1.4;
-}
-
-h2 {
-  margin: var(--space-4) 0 var(--space-2);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--vscode-descriptionForeground);
-}
-
-h2:first-child {
-  margin-top: 0;
-}
-
-.muted {
-  color: var(--vscode-descriptionForeground);
-}
-
-.code {
-  font-family: var(--code-font);
-}
-
-.codicon {
-  font-size: 14px;
-  vertical-align: text-bottom;
 }
 
 /* Messages above the flow: a cycle, or a result that is not current. */
-.notice {
-  display: flex;
-  gap: var(--space-2);
-  align-items: baseline;
-  margin-bottom: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--vscode-inputValidation-infoBorder, var(--vscode-contrastBorder, transparent));
-  background: var(--vscode-inputValidation-infoBackground, transparent);
-  border-radius: 3px;
-}
-
 .notice.cycle {
   border-color: var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground));
   background: var(--vscode-inputValidation-errorBackground, transparent);
@@ -91,29 +39,6 @@ h2:first-child {
   flex: none;
   margin-top: 30px;
   color: var(--vscode-descriptionForeground);
-}
-
-.card {
-  display: block;
-  box-sizing: border-box;
-  width: 100%;
-  padding: var(--space-2) var(--space-3);
-  text-align: left;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-  background: var(--vscode-editorWidget-background);
-  border: 1px solid var(--vscode-editorWidget-border, var(--vscode-contrastBorder, transparent));
-  border-radius: 4px;
-}
-
-.card:hover {
-  background: var(--vscode-list-hoverBackground);
-}
-
-.card:focus-visible {
-  outline: 1px solid var(--vscode-focusBorder);
-  outline-offset: 1px;
 }
 
 .card.here {
@@ -249,38 +174,4 @@ h2:first-child {
 
 .legend .swatch.cycle {
   background: var(--vscode-errorForeground);
-}
-
-.state {
-  max-width: 420px;
-}
-
-.state p {
-  margin: 0 0 var(--space-2);
-}
-
-.state-title {
-  font-weight: 600;
-}
-
-.link {
-  padding: 0;
-  font: inherit;
-  color: var(--vscode-textLink-foreground);
-  cursor: pointer;
-  background: none;
-  border: 0;
-}
-
-.link:hover {
-  color: var(--vscode-textLink-activeForeground);
-  text-decoration: underline;
-}
-
-.link:focus-visible {
-  outline: 1px solid var(--vscode-focusBorder);
-}
-
-.codicon-modifier-spin {
-  animation: codicon-spin 1.5s steps(30) infinite;
 }
