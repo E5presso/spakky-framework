@@ -10,7 +10,7 @@ Spakky 프레임워크 전용 개발 도구를 두는 곳입니다. `core/`와 `
 
 ## 에디터를 더할 때
 
-분석과 판단은 모두 `spakky-cli`에 있습니다. 프로젝트를 만들거나 코드를 만드는 명령도 에디터에서는 `spakky`를 실행해 `--json` 출력을 읽으면 됩니다. 애플리케이션을 띄우거나 디버그할 때는 `spakky run --print --json`이 내는 명령(`program`, `args`, `env_file`, `cwd`, `module`, `module_args`)을 쓰고, 엔드포인트 목록은 `spakky routes --json`에서 읽습니다. 새 에디터를 지원하려면 그 에디터의 LSP 클라이언트 설정만 `extensions/<에디터>/`에 추가합니다.
+분석과 판단은 모두 `spakky-cli`에 있습니다. 프로젝트를 만들거나 코드를 만드는 명령도 에디터에서는 `spakky`를 실행해 `--json` 출력을 읽으면 됩니다. 애플리케이션을 띄우거나 디버그할 때는 `spakky run --print --json`이 내는 명령(`program`, `args`, `env_file`, `directory`, `module`, `module_args`)을 쓰고, 엔드포인트 목록은 `spakky routes --json`에서 읽습니다. 새 에디터를 지원하려면 그 에디터의 LSP 클라이언트 설정만 `extensions/<에디터>/`에 추가합니다.
 
 - 표준 LSP 요청(`textDocument/implementation`, `textDocument/references`, `textDocument/codeLens`, 진단)은 클라이언트 코드 없이 동작합니다.
 - CodeLens를 누르면 실행되는 `spakky.showLocations`, `spakky.showEventFlow`와 서버 알림 `spakky/analyzed`, 커스텀 요청 `spakky/pods`, `spakky/eventflow/focus`는 에디터마다 화면에 붙이는 코드가 필요합니다. 형식은 `spakky-cli/README.md`에 있습니다.
