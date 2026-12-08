@@ -1,7 +1,7 @@
 import * as path from "path";
 
-export const SERVER_EXECUTABLE = "spakky-analyzer";
-export const INSTALL_COMMAND = "uv add --dev spakky-analyzer";
+export const SERVER_EXECUTABLE = "spakky";
+export const INSTALL_COMMAND = "uv add --dev spakky-cli";
 
 const WINDOWS = "win32";
 const WINDOWS_SUFFIX = ".exe";
@@ -34,7 +34,7 @@ export interface ServerLocation {
 }
 
 /**
- * Finds the spakky-analyzer executable.
+ * Finds the spakky executable.
  *
  * Order: SPAKKY_LANGUAGE_SERVER, the setting spakky.languageServer.command, the
  * virtualenv of a workspace folder, the one packaged with the extension, PATH.

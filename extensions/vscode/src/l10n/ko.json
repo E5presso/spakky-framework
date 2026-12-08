@@ -69,7 +69,7 @@
   "No event flow at the cursor": "커서 위치에 이벤트 흐름이 없습니다",
   "Put the cursor inside an @on_event or @on_fault handler, or inside the run method of a use case that emits an event.": "커서를 @on_event나 @on_fault 핸들러 안, 또는 이벤트를 발행하는 유스케이스의 run 메서드 안에 두세요.",
   "The Spakky server is not running": "Spakky 서버가 실행 중이 아닙니다",
-  "The event flow is read by spakky-analyzer. The Spakky output says why it is not running.": "이벤트 흐름은 spakky-analyzer가 읽습니다. 실행되지 않는 이유는 Spakky 출력에 있습니다.",
+  "The event flow is read by the spakky executable. The Spakky output says why it is not running.": "이벤트 흐름은 spakky 실행 파일이 읽습니다. 실행되지 않는 이유는 Spakky 출력에 있습니다.",
   "Restart Server": "서버 다시 시작",
   "Event Flow": "이벤트 흐름",
   "resolved": "주입됨",

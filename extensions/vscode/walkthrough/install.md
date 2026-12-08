@@ -3,13 +3,13 @@
 Run this in the project, next to its `pyproject.toml`:
 
 ```bash
-uv add --dev spakky-analyzer
+uv add --dev spakky-cli
 ```
 
-The extension looks for `spakky-analyzer` in this order:
+The extension looks for `spakky` in this order:
 
 1. the setting `spakky.languageServer.command`
-2. the workspace folder's virtualenv, `.venv/bin/spakky-analyzer`
+2. the workspace folder's virtualenv, `.venv/bin/spakky`
 3. the executable packaged with the extension
 4. `PATH`
 

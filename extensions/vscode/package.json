@@ -2,7 +2,7 @@
   "name": "spakky",
   "displayName": "Spakky",
   "description": "%description%",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "publisher": "spakky",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -46,11 +46,11 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": false,
-      "description": "Spakky runs the spakky-analyzer executable found in the workspace's virtualenv or named by a workspace setting."
+      "description": "Spakky runs the spakky executable found in the workspace's virtualenv or named by a workspace setting."
     },
     "virtualWorkspaces": {
       "supported": false,
-      "description": "spakky-analyzer reads the project's files from the local disk."
+      "description": "The spakky executable reads the project's files from the local disk."
     }
   },
   "activationEvents": [
@@ -320,7 +320,7 @@
   "scripts": {
     "compile": "tsc -p . && esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --target=node18",
     "test:unit": "node --test out/test/server.test.js out/test/podGroups.test.js out/test/text.test.js",
-    "bundle": "cargo build --release --locked --manifest-path ../spakky-analyzer/Cargo.toml && mkdir -p bin && cp ../spakky-analyzer/target/release/spakky-analyzer bin/",
+    "bundle": "cargo build --release --locked --manifest-path ../spakky-cli/Cargo.toml && mkdir -p bin && cp ../spakky-cli/target/release/spakky bin/",
     "test": "node ./out/test/run.js",
     "screenshots": "node ./out/test/screenshots.js",
     "package": "vsce package --baseContentUrl https://github.com/E5presso/spakky-framework/blob/main/extensions/vscode --baseImagesUrl https://raw.githubusercontent.com/E5presso/spakky-framework/main/extensions/vscode",

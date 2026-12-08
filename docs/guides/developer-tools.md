@@ -1,8 +1,8 @@
 # 개발 도구 (분석기와 VS Code 확장)
 
-> `spakky-analyzer`와 VS Code 확장으로 Pod 주입 관계와 이벤트 흐름을 코드를 실행하지 않고 확인하는 방법을 설명합니다.
+> `spakky` CLI와 VS Code 확장으로 Pod 주입 관계와 이벤트 흐름을 코드를 실행하지 않고 확인하는 방법을 설명합니다.
 
-`spakky-analyzer`는 프로젝트의 `*.py`를 import하지 않고 읽어서 두 가지를 찾습니다.
+`spakky` CLI는 프로젝트의 `*.py`를 import하지 않고 읽어서 두 가지를 찾습니다.
 
 - 생성자 인자마다 컨테이너가 주입할 Pod, 그리고 고를 수 없는 주입과 Pod 순환 의존
 - 유스케이스와 `@on_event` 핸들러가 발행하는 이벤트, 그 이벤트를 받는 핸들러, 이벤트 순환
@@ -11,17 +11,17 @@ VS Code 확장은 이 분석기를 language server로 띄워 결과를 에디터
 
 ## 설치
 
-분석기는 PyPI의 `spakky-analyzer`입니다. wheel에는 Rust로 빌드한 실행 파일만 들어 있어서 Rust가 없어도 설치됩니다(Linux x86_64·aarch64, macOS x86_64·arm64, Windows x64).
+분석기는 PyPI의 `spakky-cli`입니다. wheel에는 Rust로 빌드한 실행 파일만 들어 있어서 Rust가 없어도 설치됩니다(Linux x86_64·aarch64, macOS x86_64·arm64, Windows x64).
 
 ```bash
-uv add --dev spakky-analyzer
+uv add --dev spakky-cli
 ```
 
-VS Code에서는 확장 **Spakky**를 설치합니다. 확장에도 실행 파일이 들어 있지만, 워크스페이스의 `.venv`에 `spakky-analyzer`가 있으면 그것을 먼저 씁니다. 그래서 프로젝트에 설치해 두면 팀이 같은 버전의 분석기를 씁니다. 실행 파일을 찾는 순서는 다음과 같습니다.
+VS Code에서는 확장 **Spakky**를 설치합니다. 확장에도 실행 파일이 들어 있지만, 워크스페이스의 `.venv`에 `spakky`가 있으면 그것을 먼저 씁니다. 그래서 프로젝트에 설치해 두면 팀이 같은 버전의 분석기를 씁니다. 실행 파일을 찾는 순서는 다음과 같습니다.
 
 1. 환경 변수 `SPAKKY_LANGUAGE_SERVER`
 2. 설정 `spakky.languageServer.command`
-3. 워크스페이스 폴더의 `.venv/bin/spakky-analyzer` (Windows는 `.venv\Scripts\spakky-analyzer.exe`)
+3. 워크스페이스 폴더의 `.venv/bin/spakky` (Windows는 `.venv\Scripts\spakky.exe`)
 4. 확장에 들어 있는 실행 파일
 5. `PATH`
 
@@ -107,11 +107,11 @@ class ReminderHandler:
 ## 명령으로 쓰기
 
 ```bash
-spakky-analyzer pods .
+spakky pods .
 ```
 
 ```bash
-spakky-analyzer events .
+spakky events .
 ```
 
 | 명령 | 출력(JSON)의 키 |

@@ -3,13 +3,13 @@
 프로젝트의 `pyproject.toml`이 있는 폴더에서 실행하세요:
 
 ```bash
-uv add --dev spakky-analyzer
+uv add --dev spakky-cli
 ```
 
-확장은 `spakky-analyzer`를 이 순서로 찾습니다:
+확장은 `spakky`를 이 순서로 찾습니다:
 
 1. 설정 `spakky.languageServer.command`
-2. 워크스페이스 폴더의 가상 환경 `.venv/bin/spakky-analyzer`
+2. 워크스페이스 폴더의 가상 환경 `.venv/bin/spakky`
 3. 확장에 들어 있는 실행 파일
 4. `PATH`
 

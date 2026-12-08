@@ -10,7 +10,7 @@ import { runTests } from "@vscode/test-electron";
  * time, and saves what the editor window renders through the Chrome DevTools Protocol.
  *
  * SPAKKY_TEST_EDITOR: path of the editor executable. Unset: downloads VS Code.
- * SPAKKY_LANGUAGE_SERVER: path of the spakky-analyzer executable. Unset: the one in `bin/`.
+ * SPAKKY_LANGUAGE_SERVER: path of the spakky executable. Unset: the one in `bin/`.
  * SPAKKY_SCREENSHOT_THEME: colour theme of the editor. Unset: "Default Dark Modern".
  * SPAKKY_SCREENSHOT_DIRECTORY: where the pictures go. Unset: `images/`.
  * SPAKKY_LANGUAGE: language of the extension's own words, such as `ko`. Unset: the editor's display language.

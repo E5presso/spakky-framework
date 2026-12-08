@@ -12,7 +12,7 @@ use common::{
 };
 use lsp_server::{Connection, Message, Notification, Request, RequestId};
 use serde_json::{Value, json};
-use spakky_analyzer::server::{file_uri, serve};
+use spakky_cli::server::{file_uri, serve};
 
 const TIMEOUT: Duration = Duration::from_secs(20);
 const PODS_REQUEST: &str = "spakky/pods";
@@ -793,7 +793,7 @@ fn korean_locale_expect_lenses_hints_hover_and_diagnostics_in_korean() {
 
 #[test]
 fn language_of_locale_expect_korean_only_for_ko() {
-    use spakky_analyzer::text::Language;
+    use spakky_cli::text::Language;
 
     assert_eq!(Language::of("ko"), Language::Korean);
     assert_eq!(Language::of("KO_kr"), Language::Korean);

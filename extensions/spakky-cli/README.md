@@ -1,26 +1,28 @@
-# spakky-analyzer
+# spakky-cli
 
 Spakky 프로젝트의 소스를 import하지 않고 읽어서 Pod 주입 관계와 이벤트 흐름을 찾는 Rust 분석 엔진이자 language server입니다. 파서는 ruff가 쓰는 `ruff_python_parser`이고, LSP 통신은 `lsp-server`입니다.
 
-`extensions/vscode`는 이 실행 파일을 `spakky-analyzer serve`로 띄웁니다.
+`extensions/vscode`는 이 실행 파일을 `spakky serve`로 띄웁니다.
 
 ## 설치
 
-PyPI의 `spakky-analyzer` wheel에는 실행 파일만 들어 있습니다(ruff와 같은 방식, maturin `bindings = "bin"`). 프로젝트의 개발 의존성으로 넣으면 `.venv/bin/spakky-analyzer`가 생깁니다.
+PyPI의 `spakky-cli` wheel에는 실행 파일만 들어 있습니다(ruff와 같은 방식, maturin `bindings = "bin"`). 프로젝트의 개발 의존성으로 넣으면 `.venv/bin/spakky`가 생깁니다.
 
 ```bash
-uv add --dev spakky-analyzer
+uv add --dev spakky-cli
 ```
+
+이 패키지는 0.2.2까지 PyPI의 `spakky-analyzer`였고, 0.3.0부터 `spakky-cli`로 옮겼습니다. PyPI의 `spakky-analyzer`는 0.2.2가 마지막입니다.
 
 wheel은 Linux x86_64·aarch64, macOS x86_64·arm64, Windows x64용으로 올립니다. 그 밖의 플랫폼은 sdist에서 빌드하므로 Rust가 필요합니다. 이 패키지는 uv workspace 멤버가 아니어서 저장소 루트의 `uv sync`는 Rust 없이 동작합니다. 버전은 프레임워크 패키지의 버전과 따로이고 VS Code 확장과 같습니다. 올릴 때는 `pyproject.toml`, `Cargo.toml`, `Cargo.lock`을 PR에서 함께 고칩니다.
 
 ## 실행
 
 ```bash
-spakky-analyzer serve
+spakky serve
 ```
 
-소스에서 실행할 때는 `cargo run --release -- serve`처럼 `spakky-analyzer` 자리에 `cargo run --release --`를 씁니다.
+소스에서 실행할 때는 `cargo run --release -- serve`처럼 `spakky` 자리에 `cargo run --release --`를 씁니다.
 
 `serve`는 표준 입출력으로 LSP를 말합니다. 에디터가 연결될 때와 파일을 저장할 때 워크스페이스 전체를 다시 분석하고, 파싱되지 않는 파일이 있으면 직전 결과로 답합니다.
 
@@ -54,11 +56,11 @@ spakky-analyzer serve
 분석 결과만 JSON으로 받으려면 아래 두 명령을 씁니다.
 
 ```bash
-spakky-analyzer pods <root>
+spakky pods <root>
 ```
 
 ```bash
-spakky-analyzer events <root>
+spakky events <root>
 ```
 
 - `pods`: `{"pods": [...], "findings": [...]}`. `pods`는 language server의 `spakky/pods` 응답과 같은 모양입니다.

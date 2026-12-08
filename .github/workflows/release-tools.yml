@@ -1,6 +1,6 @@
 name: Release Developer Tools
 
-# spakky-analyzer (PyPI) and the VS Code extension (Marketplace, Open VSX) are
+# spakky-cli (PyPI) and the VS Code extension (Marketplace, Open VSX) are
 # developer tools, not framework packages. They share one version of their own,
 # kept in extensions/, and are released here, apart from release.yml.
 
@@ -40,8 +40,8 @@ jobs:
       - name: Read and check the version
         id: read
         run: |
-          CARGO=$(sed -n 's/^version = "\(.*\)"/\1/p' extensions/spakky-analyzer/Cargo.toml | head -n 1)
-          WHEEL=$(sed -n 's/^version = "\(.*\)"/\1/p' extensions/spakky-analyzer/pyproject.toml | head -n 1)
+          CARGO=$(sed -n 's/^version = "\(.*\)"/\1/p' extensions/spakky-cli/Cargo.toml | head -n 1)
+          WHEEL=$(sed -n 's/^version = "\(.*\)"/\1/p' extensions/spakky-cli/pyproject.toml | head -n 1)
           VSIX=$(jq -r .version extensions/vscode/package.json)
           echo "Cargo.toml=$CARGO pyproject.toml=$WHEEL package.json=$VSIX"
           if [ -z "$CARGO" ] || [ "$CARGO" != "$WHEEL" ] || [ "$CARGO" != "$VSIX" ]; then
@@ -54,8 +54,8 @@ jobs:
           fi
           echo "version=$CARGO" >> "$GITHUB_OUTPUT"
 
-  analyzer-build:
-    name: Build spakky-analyzer (${{ matrix.vsce_target }})
+  cli-build:
+    name: Build spakky-cli (${{ matrix.vsce_target }})
     needs: version
     runs-on: ${{ matrix.runner }}
     strategy:
@@ -87,17 +87,17 @@ jobs:
           target: ${{ matrix.target }}
           manylinux: auto
           args: --release --locked --out dist
-          working-directory: extensions/spakky-analyzer
+          working-directory: extensions/spakky-cli
 
       - name: Upload wheel
         uses: actions/upload-artifact@v4
         with:
-          name: analyzer-wheel-${{ matrix.vsce_target }}
-          path: extensions/spakky-analyzer/dist/*.whl
+          name: cli-wheel-${{ matrix.vsce_target }}
+          path: extensions/spakky-cli/dist/*.whl
           if-no-files-found: error
 
-  analyzer-sdist:
-    name: Build spakky-analyzer (sdist)
+  cli-sdist:
+    name: Build spakky-cli (sdist)
     needs: version
     runs-on: ubuntu-latest
     steps:
@@ -108,18 +108,18 @@ jobs:
         with:
           command: sdist
           args: --out dist
-          working-directory: extensions/spakky-analyzer
+          working-directory: extensions/spakky-cli
 
       - name: Upload sdist
         uses: actions/upload-artifact@v4
         with:
-          name: analyzer-sdist
-          path: extensions/spakky-analyzer/dist/*.tar.gz
+          name: cli-sdist
+          path: extensions/spakky-cli/dist/*.tar.gz
           if-no-files-found: error
 
   extension-package:
     name: Package VS Code extension
-    needs: [version, analyzer-build]
+    needs: [version, cli-build]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -142,7 +142,7 @@ jobs:
       - name: Download wheels
         uses: actions/download-artifact@v4
         with:
-          pattern: analyzer-wheel-*
+          pattern: cli-wheel-*
           path: wheels
 
       - name: Package one .vsix per platform
@@ -153,7 +153,7 @@ jobs:
             # The wheel holds only the executable, under <name>-<version>.data/scripts/.
             rm -rf bin
             mkdir bin
-            unzip -j -o "$GITHUB_WORKSPACE"/wheels/analyzer-wheel-"$TARGET"/*.whl '*.data/scripts/*' -d bin
+            unzip -j -o "$GITHUB_WORKSPACE"/wheels/cli-wheel-"$TARGET"/*.whl '*.data/scripts/*' -d bin
             chmod +x bin/*
             ls -l bin
             npm run package -- --target "$TARGET" --out "$GITHUB_WORKSPACE/vsix/"
@@ -167,17 +167,17 @@ jobs:
           path: vsix/*.vsix
           if-no-files-found: error
 
-  analyzer-publish:
-    name: Publish spakky-analyzer to PyPI
+  cli-publish:
+    name: Publish spakky-cli to PyPI
     # Waits for the .vsix files too, so nothing is published from a run that cannot finish.
-    needs: [version, analyzer-build, analyzer-sdist, extension-package]
+    needs: [version, cli-build, cli-sdist, extension-package]
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest
     steps:
       - name: Download wheels and sdist
         uses: actions/download-artifact@v4
         with:
-          pattern: analyzer-*
+          pattern: cli-*
           path: dist
           merge-multiple: true
 
@@ -190,7 +190,7 @@ jobs:
 
   extension-publish:
     name: Publish VS Code extension
-    needs: [version, analyzer-publish]
+    needs: [version, cli-publish]
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest
     env:
@@ -230,7 +230,7 @@ jobs:
             echo ""
             echo "---"
             echo ""
-            echo "- \`spakky-analyzer==$VERSION\` (PyPI)"
+            echo "- \`spakky-cli==$VERSION\` (PyPI)"
             echo "- Spakky VS Code extension $VERSION (attached \`.vsix\` files, one per platform)"
           } >> release_notes.md
 

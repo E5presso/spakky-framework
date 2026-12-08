@@ -3,10 +3,10 @@
 use std::fs;
 use std::path::PathBuf;
 
-use spakky_analyzer::events::{EventFlow, NodeKind};
-use spakky_analyzer::pods::{DependencyState, PodGraph};
-use spakky_analyzer::source::load;
-use spakky_analyzer::symbols::SymbolTable;
+use spakky_cli::events::{EventFlow, NodeKind};
+use spakky_cli::pods::{DependencyState, PodGraph};
+use spakky_cli::source::load;
+use spakky_cli::symbols::SymbolTable;
 
 const CONTRACTS: &str = r#"
 from abc import ABC, abstractmethod
@@ -74,7 +74,7 @@ class StockHandler:
 "#;
 
 fn project(name: &str) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("spakky-analyzer-{name}-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("spakky-cli-{name}-{}", std::process::id()));
     fs::create_dir_all(&root).expect("create the project directory");
     fs::write(root.join("contracts.py"), CONTRACTS).expect("write contracts.py");
     fs::write(root.join("shop.py"), SHOP).expect("write shop.py");

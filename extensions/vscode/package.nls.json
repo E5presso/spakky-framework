@@ -1,7 +1,7 @@
 {
   "description": "Pod injection and event flow of a Spakky (Python DI framework) project: inlay hints, CodeLens, navigation, diagnostics, pod tree and event-flow panel.",
-  "setting.languageServer.command": "Path of the `spakky-analyzer` executable. Leave empty to look in this order: the workspace folder's virtualenv (`.venv/bin/spakky-analyzer`, on Windows `.venv\\Scripts\\spakky-analyzer.exe`), the executable packaged with the extension, then `PATH`. The environment variable `SPAKKY_LANGUAGE_SERVER` overrides this setting.",
-  "setting.trace.server": "Writes the messages exchanged with `spakky-analyzer` to the **Spakky** output channel.",
+  "setting.languageServer.command": "Path of the `spakky` executable. Leave empty to look in this order: the workspace folder's virtualenv (`.venv/bin/spakky`, on Windows `.venv\\Scripts\\spakky.exe`), the executable packaged with the extension, then `PATH`. The environment variable `SPAKKY_LANGUAGE_SERVER` overrides this setting.",
+  "setting.trace.server": "Writes the messages exchanged with `spakky serve` to the **Spakky** output channel.",
   "setting.injections.display": "Where the editor writes the pod each constructor parameter of a pod receives. Inlay hints need `#editor.inlayHints.enabled#`, CodeLens needs `#editor.codeLens#`.",
   "setting.injections.display.inlayHint": "After the parameter, as an inlay hint: `clock: IClock ← SystemClock`.",
   "setting.injections.display.codeLens": "On a line above the parameter, as a CodeLens: `clock ← SystemClock`.",
@@ -21,7 +21,7 @@
   "walkthrough.title": "Get Started with Spakky",
   "walkthrough.description": "See which pod is injected where, find a pod, and follow an event through its handlers.",
   "walkthrough.install.title": "Install the analyzer",
-  "walkthrough.install.description": "The extension reads your project through the spakky-analyzer executable. Add it to the project, then restart the server.\n[Restart Server](command:spakky.restartServer)\n[Show Output](command:spakky.showOutput)",
+  "walkthrough.install.description": "The extension reads your project through the spakky executable. Add it to the project, then restart the server.\n[Restart Server](command:spakky.restartServer)\n[Show Output](command:spakky.showOutput)",
   "walkthrough.injection.title": "See which pod is injected",
   "walkthrough.injection.description": "Open a pod. After each constructor parameter the editor writes the pod it receives. Hover the parameter for the reason, or Ctrl/Cmd-click the name to open that pod.\n[Choose How It Is Shown](command:workbench.action.openSettings?%22spakky.injections.display%22)",
   "walkthrough.pods.title": "Find a pod",

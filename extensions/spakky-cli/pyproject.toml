@@ -3,8 +3,8 @@ requires = ["maturin>=1.9,<2.0"]
 build-backend = "maturin"
 
 [project]
-name = "spakky-analyzer"
-version = "0.2.2"
+name = "spakky-cli"
+version = "0.3.0"
 description = "Static analyzer and language server for Spakky projects: pod injection and event flow"
 readme = "README.md"
 requires-python = ">=3.12"
