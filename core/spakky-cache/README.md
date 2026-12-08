@@ -65,6 +65,8 @@ profiles.load_profile("42")
 
 `spakky-cache` 플러그인을 로드한 뒤 서비스 메서드에 어노테이션을 붙입니다. 이 플러그인은 `CacheAspect`, `AsyncCacheAspect`를 등록하며, 실제 저장소 backend는 `spakky-redis` 같은 plugin이 `ICache` Pod로 제공합니다.
 
+backend 없이 `spakky-cache`만 로드한 앱도 시작합니다. `@cacheable`이나 `@cache_evict`를 선언한 메서드가 있는데 `ICache`를 구현한 Pod가 없으면, `start()`가 `CacheProviderUnavailableError`로 실패합니다. 오류의 `method`는 선언한 메서드의 전체 이름, `provider_type`은 `ICache`입니다.
+
 ```python
 from datetime import timedelta
 

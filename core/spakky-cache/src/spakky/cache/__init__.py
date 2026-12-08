@@ -8,6 +8,7 @@ from spakky.cache.error import (
     AbstractSpakkyCacheError,
     CacheBackendCapabilityError,
     CacheKeyGenerationError,
+    CacheProviderUnavailableError,
     InvalidCacheTTLError,
 )
 from spakky.cache.interfaces.cache import (
@@ -33,6 +34,7 @@ __all__ = [
     "CacheKeyGenerationError",
     "CacheMetricsSnapshot",
     "CacheMiss",
+    "CacheProviderUnavailableError",
     "CacheResult",
     "CacheTTL",
     "CacheAspect",

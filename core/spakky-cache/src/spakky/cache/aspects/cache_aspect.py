@@ -9,7 +9,11 @@ from spakky.core.common.types import AsyncFunc, Func
 from spakky.core.pod.annotations.order import Order
 
 from spakky.cache.annotation import CacheEvict, Cacheable
-from spakky.cache.error import CacheBackendCapabilityError, CacheKeyGenerationError
+from spakky.cache.error import (
+    CacheBackendCapabilityError,
+    CacheKeyGenerationError,
+    CacheProviderUnavailableError,
+)
 from spakky.cache.interfaces.cache import ICache, IStampedeProtectedCache, ITaggedCache
 from spakky.cache.result import CacheHit
 
@@ -49,9 +53,10 @@ def _key_from_call(
 class CacheAspect(IAspect):
     """Aspect that applies cacheable and cache eviction annotations."""
 
-    _cache: ICache[object]
+    _cache: ICache[object] | None
+    """Cache backend; None when the application registered none."""
 
-    def __init__(self, cache: ICache[object]) -> None:
+    def __init__(self, cache: ICache[object] | None) -> None:
         self._cache = cache
 
     @Around(_matches_sync)
@@ -61,46 +66,52 @@ class CacheAspect(IAspect):
         *args: object,
         **kwargs: object,
     ) -> object:
+        cache = self._cache
+        if cache is None:
+            raise CacheProviderUnavailableError(
+                f"{joinpoint.__module__}.{joinpoint.__qualname__}",
+                ICache,
+            )
         evict = CacheEvict.get_or_none(joinpoint)
         if evict is not None:
             result = joinpoint(*args, **kwargs)
             if evict.key is not None:
-                self._cache.delete(_key_from_call(joinpoint, evict.key, args, kwargs))
+                cache.delete(_key_from_call(joinpoint, evict.key, args, kwargs))
             if evict.tags:
-                if not isinstance(self._cache, ITaggedCache):
+                if not isinstance(cache, ITaggedCache):
                     raise CacheBackendCapabilityError()
-                self._cache.evict_tags(*evict.tags)
+                cache.evict_tags(*evict.tags)
             return result
 
         cacheable = Cacheable.get(joinpoint)
         key = _key_from_call(joinpoint, cacheable.key, args, kwargs)
-        if isinstance(self._cache, IStampedeProtectedCache):
-            return self._cache.get_or_set(
+        if isinstance(cache, IStampedeProtectedCache):
+            return cache.get_or_set(
                 key,
                 lambda: joinpoint(*args, **kwargs),
                 ttl=cacheable.ttl,
                 tags=cacheable.tags,
             )
         if cacheable.tags:
-            if not isinstance(self._cache, ITaggedCache):
+            if not isinstance(cache, ITaggedCache):
                 raise CacheBackendCapabilityError()
-            cached = self._cache.get(key)
+            cached = cache.get(key)
             if isinstance(cached, CacheHit):
                 return cached.value
             result = joinpoint(*args, **kwargs)
-            self._cache.set_with_tags(
+            cache.set_with_tags(
                 key,
                 result,
                 tags=cacheable.tags,
                 ttl=cacheable.ttl,
             )
             return result
-        cached = self._cache.get(key)
+        cached = cache.get(key)
         if isinstance(cached, CacheHit):
             return cached.value
 
         result = joinpoint(*args, **kwargs)
-        self._cache.set(key, result, ttl=cacheable.ttl)
+        cache.set(key, result, ttl=cacheable.ttl)
         return result
 
 
@@ -109,9 +120,10 @@ class CacheAspect(IAspect):
 class AsyncCacheAspect(IAsyncAspect):
     """Async aspect that applies cacheable and cache eviction annotations."""
 
-    _cache: ICache[object]
+    _cache: ICache[object] | None
+    """Cache backend; None when the application registered none."""
 
-    def __init__(self, cache: ICache[object]) -> None:
+    def __init__(self, cache: ICache[object] | None) -> None:
         self._cache = cache
 
     @Around(_matches_async)
@@ -121,46 +133,52 @@ class AsyncCacheAspect(IAsyncAspect):
         *args: object,
         **kwargs: object,
     ) -> object:
+        cache = self._cache
+        if cache is None:
+            raise CacheProviderUnavailableError(
+                f"{joinpoint.__module__}.{joinpoint.__qualname__}",
+                ICache,
+            )
         evict = CacheEvict.get_or_none(joinpoint)
         if evict is not None:
             result = await joinpoint(*args, **kwargs)
             if evict.key is not None:
-                await self._cache.delete_async(
+                await cache.delete_async(
                     _key_from_call(joinpoint, evict.key, args, kwargs)
                 )
             if evict.tags:
-                if not isinstance(self._cache, ITaggedCache):
+                if not isinstance(cache, ITaggedCache):
                     raise CacheBackendCapabilityError()
-                await self._cache.evict_tags_async(*evict.tags)
+                await cache.evict_tags_async(*evict.tags)
             return result
 
         cacheable = Cacheable.get(joinpoint)
         key = _key_from_call(joinpoint, cacheable.key, args, kwargs)
-        if isinstance(self._cache, IStampedeProtectedCache):
-            return await self._cache.get_or_set_async(
+        if isinstance(cache, IStampedeProtectedCache):
+            return await cache.get_or_set_async(
                 key,
                 lambda: joinpoint(*args, **kwargs),
                 ttl=cacheable.ttl,
                 tags=cacheable.tags,
             )
         if cacheable.tags:
-            if not isinstance(self._cache, ITaggedCache):
+            if not isinstance(cache, ITaggedCache):
                 raise CacheBackendCapabilityError()
-            cached = await self._cache.get_async(key)
+            cached = await cache.get_async(key)
             if isinstance(cached, CacheHit):
                 return cached.value
             result = await joinpoint(*args, **kwargs)
-            await self._cache.set_with_tags_async(
+            await cache.set_with_tags_async(
                 key,
                 result,
                 tags=cacheable.tags,
                 ttl=cacheable.ttl,
             )
             return result
-        cached = await self._cache.get_async(key)
+        cached = await cache.get_async(key)
         if isinstance(cached, CacheHit):
             return cached.value
 
         result = await joinpoint(*args, **kwargs)
-        await self._cache.set_async(key, result, ttl=cacheable.ttl)
+        await cache.set_async(key, result, ttl=cacheable.ttl)
         return result
