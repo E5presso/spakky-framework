@@ -72,6 +72,9 @@ export SPAKKY_DATA__SUPPORT_ASYNC_MODE="true"
 `postgresql+psycopg://` URL은 `psycopg` driver가 필요합니다. `spakky[database]`와
 `spakky[sqlalchemy]`는 특정 DB driver를 강제로 설치하지 않습니다. PostgreSQL을 쓴다면
 `spakky[database-postgres]`를 선택하거나 프로젝트 의존성에 `psycopg[binary]`를 직접 추가하세요.
+`spakky-sqlalchemy`는 `sqlalchemy[asyncio]`를 의존성으로 두므로 SQLAlchemy asyncio 확장이 요구하는
+`greenlet`은 따로 설치하지 않아도 됩니다. URL이 가리키는 driver가 없으면 애플리케이션 시작이
+`ModuleNotFoundError: No module named 'psycopg'`처럼 빠진 모듈 이름을 담은 오류로 실패합니다.
 
 애플리케이션은 플러그인을 로드한 뒤 도메인, ORM table, Repository, UseCase가 들어 있는
 패키지를 scan해야 합니다.

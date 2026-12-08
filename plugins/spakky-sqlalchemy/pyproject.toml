@@ -9,7 +9,7 @@ authors = [{ name = "Spakky", email = "sejong418@icloud.com" }]
 dependencies = [
     "spakky-data>=16.0.0",
     "pydantic-settings>=2.13.1",
-    "sqlalchemy>=2.0.49",
+    "sqlalchemy[asyncio]>=2.0.49",
 ]
 
 [project.optional-dependencies]
