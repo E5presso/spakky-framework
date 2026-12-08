@@ -20,6 +20,7 @@ from spakky.data.persistency.error import (
     AggregateBufferNotOpenError,
     TransactionAlreadyFinishedError,
     TransactionNotActiveError,
+    TransactionProviderUnavailableError,
     TransactionRollbackOnlyError,
     TransactionSynchronizationNotOpenError,
 )
@@ -62,6 +63,7 @@ __all__ = [
     "AggregateBufferNotOpenError",
     "TransactionAlreadyFinishedError",
     "TransactionNotActiveError",
+    "TransactionProviderUnavailableError",
     "TransactionRollbackOnlyError",
     "TransactionSynchronizationNotOpenError",
 ]
