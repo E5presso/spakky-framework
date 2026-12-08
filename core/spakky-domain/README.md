@@ -26,7 +26,12 @@ pip install spakky-domain
 ```python
 from uuid import UUID, uuid4
 
+from spakky.domain.error import AbstractDomainValidationError
 from spakky.domain.models.entity import AbstractEntity
+
+
+class EmailRequiredError(AbstractDomainValidationError):
+    message = "Email is required"
 
 
 class User(AbstractEntity[UUID]):
@@ -39,7 +44,7 @@ class User(AbstractEntity[UUID]):
 
     def validate(self) -> None:
         if not self.email:
-            raise ValueError("Email is required")
+            raise EmailRequiredError()
 ```
 
 엔티티는 비즈니스 필드가 바뀔 때마다 `version`(UUID v7)과 `updated_at`을 스스로 갱신합니다.
@@ -64,7 +69,12 @@ user.persisted_version  # user.version과 같음
 값 객체는 불변이며 속성 값으로 비교됩니다.
 
 ```python
+from spakky.domain.error import AbstractDomainValidationError
 from spakky.domain.models.value_object import AbstractValueObject
+
+
+class NegativeAmountError(AbstractDomainValidationError):
+    message = "Amount cannot be negative"
 
 
 class Money(AbstractValueObject):
@@ -73,7 +83,7 @@ class Money(AbstractValueObject):
 
     def validate(self) -> None:
         if self.amount < 0:
-            raise ValueError("Amount cannot be negative")
+            raise NegativeAmountError()
 ```
 
 ### 애그리거트 루트
@@ -84,8 +94,13 @@ class Money(AbstractValueObject):
 from typing import Self
 from uuid import UUID, uuid4
 
+from spakky.domain.error import AbstractDomainValidationError
 from spakky.domain.models.aggregate_root import AbstractAggregateRoot
 from spakky.domain.models.event import AbstractDomainEvent
+
+
+class NegativeTotalError(AbstractDomainValidationError):
+    message = "Total cannot be negative"
 
 
 class OrderCreatedEvent(AbstractDomainEvent):
@@ -103,7 +118,7 @@ class Order(AbstractAggregateRoot[UUID]):
 
     def validate(self) -> None:
         if self.total < 0:
-            raise ValueError("Total cannot be negative")
+            raise NegativeTotalError()
 
     @classmethod
     def create(cls, customer_id: UUID, total: int) -> Self:

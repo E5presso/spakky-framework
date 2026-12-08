@@ -17,7 +17,8 @@ paths:
 
 ## Entity / AggregateRoot
 
-- `next_id()` 클래스 메서드 필수 구현
+- `next_id()` 클래스 메서드 필수 구현 (추상 메서드)
+- `validate()`는 불변식이 있을 때 재정의한다 (추상 메서드 아님)
 - 이벤트: `add_event(event)` 로 등록 (루트에서만)
 
 - 데코레이터 없이 기반 클래스만 상속한다. 필드 설정은 `spakky.core.common.mutability.field`
@@ -36,7 +37,8 @@ class Order(AbstractAggregateRoot[UUID]):
 
 ## ValueObject
 
-- `validate()` 필수 구현 (`__post_init__` 자동 호출)
+- `validate()`는 불변식이 있을 때 재정의한다. 추상 메서드가 아니며 기본 구현은 아무것도 하지 않는다 (`__post_init__`이 자동 호출)
+- 불변식 위반은 `spakky.domain.error.AbstractDomainValidationError`를 상속한 오류로 알린다 (빌트인 예외 직접 `raise` 금지)
 - 모든 필드는 hashable (mutable 컨테이너 금지 — `tuple` 사용)
 
 ## Event

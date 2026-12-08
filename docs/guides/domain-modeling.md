@@ -11,7 +11,11 @@ Spakky Domain은 DDD(Domain-Driven Design)의 빌딩 블록을 제공합니다.
 **값으로 동등성을 판단**하는 불변 객체입니다. ID가 없고, 모든 속성이 같으면 같은 객체입니다.
 
 ```python
+from spakky.domain.error import AbstractDomainValidationError
 from spakky.domain.models.value_object import AbstractValueObject
+
+class NegativeMoneyError(AbstractDomainValidationError):
+    message = "금액은 0 이상이어야 합니다"
 
 class Money(AbstractValueObject):
     amount: float
@@ -19,7 +23,7 @@ class Money(AbstractValueObject):
 
     def validate(self) -> None:
         if self.amount < 0:
-            raise ValueError("금액은 0 이상이어야 합니다")
+            raise NegativeMoneyError()
 
 # 값이 같으면 동일
 price_a = Money(amount=1000, currency="KRW")
@@ -41,7 +45,11 @@ assert price_a == price_c
 ```python
 from typing import Self
 from uuid import UUID, uuid4
+from spakky.domain.error import AbstractDomainValidationError
 from spakky.domain.models.entity import AbstractEntity
+
+class EmptyUserNameError(AbstractDomainValidationError):
+    message = "이름은 필수입니다"
 
 class User(AbstractEntity[UUID]):
     name: str
@@ -49,7 +57,7 @@ class User(AbstractEntity[UUID]):
 
     def validate(self) -> None:
         if not self.name:
-            raise ValueError("이름은 필수입니다")
+            raise EmptyUserNameError()
 
     @classmethod
     def next_id(cls) -> UUID:
@@ -100,8 +108,12 @@ Entity를 확장하여 **도메인 이벤트 발행** 기능을 갖춘 루트 �
 from typing import Self
 from uuid import UUID, uuid4
 
+from spakky.domain.error import AbstractDomainValidationError
 from spakky.domain.models.aggregate_root import AbstractAggregateRoot
 from spakky.domain.models.event import AbstractDomainEvent
+
+class NonPositiveOrderAmountError(AbstractDomainValidationError):
+    message = "주문 금액은 0보다 커야 합니다"
 
 class Order(AbstractAggregateRoot[UUID]):
     customer_name: str
@@ -110,7 +122,7 @@ class Order(AbstractAggregateRoot[UUID]):
 
     def validate(self) -> None:
         if self.total_amount <= 0:
-            raise ValueError("주문 금액은 0보다 커야 합니다")
+            raise NonPositiveOrderAmountError()
 
     # 내부 도메인 이벤트 정의
     class Created(AbstractDomainEvent):
