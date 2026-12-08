@@ -131,6 +131,7 @@ flowchart TD
   AbstractSpakkyCacheError --> CacheBackendCapabilityError
   AbstractSpakkyCacheError --> CacheProviderUnavailableError
   AbstractSpakkyCacheError --> AbstractSpakkyRedisError
+  AbstractSpakkyOutboxError --> OutboxProviderUnavailableError
   AbstractSpakkyRedisError --> RedisCacheOperationError
   AbstractSpakkyRedisError --> RedisCacheSerializationError
   AbstractSpakkyRedisError --> RedisCacheLockTimeoutError
@@ -926,12 +927,16 @@ from spakky.plugins.policy.error import (
 Transactional Outbox 관련 에러입니다.
 
 ```python
-from spakky.outbox.error import AbstractSpakkyOutboxError
+from spakky.outbox.error import (
+    AbstractSpakkyOutboxError,
+    OutboxProviderUnavailableError,
+)
 ```
 
 | 에러                        | 설명                        |
 | --------------------------- | --------------------------- |
 | `AbstractSpakkyOutboxError` | Outbox 에러 기반 클래스     |
+| `OutboxProviderUnavailableError` | storage나 transport 계약을 구현한 Pod가 없어 Outbox가 시작할 수 없음. 빠진 계약은 `provider_types` |
 
 ### spakky-opentelemetry
 

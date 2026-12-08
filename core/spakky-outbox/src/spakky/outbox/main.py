@@ -7,6 +7,7 @@ from spakky.outbox.bus.outbox_event_bus import (
     OutboxEventBus,
 )
 from spakky.outbox.common.config import OutboxConfig
+from spakky.outbox.post_processor import OutboxProviderValidationPostProcessor
 from spakky.outbox.relay.relay import (
     AsyncOutboxRelayBackgroundService,
     OutboxRelayBackgroundService,
@@ -21,6 +22,7 @@ def initialize(app: SpakkyApplication) -> None:
         app: The Spakky application instance.
     """
     app.add(OutboxConfig)
+    app.add(OutboxProviderValidationPostProcessor)
     app.add(OutboxRelayWakeup)
     app.add(OutboxEventBus)
     app.add(AsyncOutboxEventBus)
