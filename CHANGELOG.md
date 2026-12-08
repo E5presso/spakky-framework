@@ -1,3 +1,21 @@
+## v16.0.0 (2026-12-08)
+
+### BREAKING CHANGE
+
+- spakky.core.common.mutability의 mutable, immutable,
+IDataclass를 삭제했습니다. 데코레이터를 지우고, 도메인 기반 클래스를 상속하지
+않는 클래스는 Mutable이나 Immutable을 상속하세요. 필드 설정은 같은 모듈의
+field()로 하고, dataclasses.fields()/replace()/asdict()/is_dataclass() 대신
+같은 모듈의 fields()와 replace()를 쓰세요. 불변 인스턴스에 대입하면
+dataclasses.FrozenInstanceError 대신 같은 모듈의 FrozenInstanceError가 납니다.
+pydantic 직렬화에는 생성자가 받는 필드만 들어갑니다.
+
+### Feat
+
+- **extensions**: 개발 도구의 실행 파일을 spakky로, PyPI 패키지를 spakky-cli로 바꾸고 0.3.0으로 올립니다 (#603)
+- **core**: @mutable과 @immutable을 기반 클래스 Mutable과 Immutable로 바꿉니다 (#602)
+- Python 3.15를 지원합니다 (#601)
+
 ## v15.0.0 (2026-12-08)
 
 ### BREAKING CHANGE

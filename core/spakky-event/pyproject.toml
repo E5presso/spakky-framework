@@ -1,15 +1,15 @@
 [project]
 name = "spakky-event"
-version = "15.0.0"
+version = "16.0.0"
 description = "Event handling stereotype for Spakky Framework (@EventHandler, @on_event)"
 readme = "README.md"
 authors = [{ name = "Spakky", email = "sejong418@icloud.com" }]
 requires-python = ">=3.12"
 dependencies = [
-    "spakky-domain>=15.0.0",
-    "spakky-data>=15.0.0",
-    "spakky-auth>=15.0.0",
-    "spakky-tracing>=15.0.0",
+    "spakky-domain>=16.0.0",
+    "spakky-data>=16.0.0",
+    "spakky-auth>=16.0.0",
+    "spakky-tracing>=16.0.0",
     "pydantic>=2.12.5",
 ]
 

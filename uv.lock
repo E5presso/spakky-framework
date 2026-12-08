@@ -3860,7 +3860,7 @@ wheels = [
 
 [[package]]
 name = "spakky"
-version = "15.0.0"
+version = "16.0.0"
 source = { editable = "core/spakky" }
 dependencies = [
     { name = "uuid7" },
@@ -4183,7 +4183,7 @@ provides-extras = ["minimal", "domain", "data", "event", "task", "agent-core", "
 
 [[package]]
 name = "spakky-a2a"
-version = "15.0.0"
+version = "16.0.0"
 source = { editable = "plugins/spakky-a2a" }
 dependencies = [
     { name = "a2a-sdk", extra = ["http-server"] },
@@ -4226,7 +4226,7 @@ dev = [
 
 [[package]]
 name = "spakky-actuator"
-version = "15.0.0"
+version = "16.0.0"
 source = { editable = "core/spakky-actuator" }
 dependencies = [
     { name = "pydantic-settings" },
@@ -4241,7 +4241,7 @@ requires-dist = [
 
 [[package]]
 name = "spakky-agent"
-version = "15.0.0"
+version = "16.0.0"
 source = { editable = "core/spakky-agent" }
 dependencies = [
     { name = "pydantic" },
@@ -4268,7 +4268,7 @@ dev = [
 
 [[package]]
 name = "spakky-agui"
-version = "15.0.0"
+version = "16.0.0"
 source = { editable = "plugins/spakky-agui" }
 dependencies = [
     { name = "ag-ui-protocol" },
@@ -4289,7 +4289,7 @@ requires-dist = [
 
 [[package]]
 name = "spakky-auth"
-version = "15.0.0"
+version = "16.0.0"
 source = { editable = "core/spakky-auth" }
 dependencies = [
     { name = "pydantic-settings" },
@@ -4304,7 +4304,7 @@ requires-dist = [
 
 [[package]]
 name = "spakky-cache"
-version = "15.0.0"
+version = "16.0.0"
 source = { editable = "core/spakky-cache" }
 dependencies = [
     { name = "spakky" },
@@ -4315,7 +4315,7 @@ requires-dist = [{ name = "spakky", editable = "core/spakky" }]
 
 [[package]]
 name = "spakky-celery"
-version = "15.0.0"
+version = "16.0.0"
 source = { editable = "plugins/spakky-celery" }
 dependencies = [
     { name = "celery" },
@@ -4354,7 +4354,7 @@ dev = [
 
 [[package]]
 name = "spakky-cryptography"
-version = "15.0.0"
+version = "16.0.0"
 source = { editable = "plugins/spakky-cryptography" }
 dependencies = [
     { name = "argon2-cffi" },
@@ -4377,7 +4377,7 @@ requires-dist = [
 
 [[package]]
 name = "spakky-data"
-version = "15.0.0"
+version = "16.0.0"
 source = { editable = "core/spakky-data" }
 dependencies = [
     { name = "pydantic-settings" },
@@ -4392,7 +4392,7 @@ requires-dist = [
 
 [[package]]
 name = "spakky-domain"
-version = "15.0.0"
+version = "16.0.0"
 source = { editable = "core/spakky-domain" }
 dependencies = [
     { name = "spakky" },
@@ -4403,7 +4403,7 @@ requires-dist = [{ name = "spakky", editable = "core/spakky" }]
 
 [[package]]
 name = "spakky-event"
-version = "15.0.0"
+version = "16.0.0"
 source = { editable = "core/spakky-event" }
 dependencies = [
     { name = "pydantic" },
@@ -4424,7 +4424,7 @@ requires-dist = [
 
 [[package]]
 name = "spakky-fastapi"
-version = "15.0.0"
+version = "16.0.0"
 source = { editable = "plugins/spakky-fastapi" }
 dependencies = [
     { name = "fastapi", extra = ["standard"] },
@@ -4451,7 +4451,7 @@ requires-dist = [
 
 [[package]]
 name = "spakky-framework"
-version = "15.0.0"
+version = "16.0.0"
 source = { virtual = "." }
 
 [package.dev-dependencies]
@@ -4496,7 +4496,7 @@ dev = [
 
 [[package]]
 name = "spakky-grpc"
-version = "15.0.0"
+version = "16.0.0"
 source = { editable = "plugins/spakky-grpc" }
 dependencies = [
     { name = "grpcio" },
@@ -4543,7 +4543,7 @@ dev = [
 
 [[package]]
 name = "spakky-kafka"
-version = "15.0.0"
+version = "16.0.0"
 source = { editable = "plugins/spakky-kafka" }
 dependencies = [
     { name = "aiokafka" },
@@ -4582,7 +4582,7 @@ dev = [
 
 [[package]]
 name = "spakky-llm"
-version = "15.0.0"
+version = "16.0.0"
 source = { editable = "plugins/spakky-llm" }
 dependencies = [
     { name = "anthropic" },
@@ -4613,7 +4613,7 @@ requires-dist = [
 
 [[package]]
 name = "spakky-logging"
-version = "15.0.0"
+version = "16.0.0"
 source = { editable = "plugins/spakky-logging" }
 dependencies = [
     { name = "pydantic-settings" },
@@ -4628,7 +4628,7 @@ requires-dist = [
 
 [[package]]
 name = "spakky-mcp"
-version = "15.0.0"
+version = "16.0.0"
 source = { editable = "plugins/spakky-mcp" }
 dependencies = [
     { name = "httpx" },
@@ -4649,7 +4649,7 @@ requires-dist = [
 
 [[package]]
 name = "spakky-mediator"
-version = "15.0.0"
+version = "16.0.0"
 source = { editable = "plugins/spakky-mediator" }
 dependencies = [
     { name = "spakky-event" },
@@ -4668,7 +4668,7 @@ dev = [{ name = "spakky-saga", editable = "core/spakky-saga" }]
 
 [[package]]
 name = "spakky-oauth"
-version = "15.0.0"
+version = "16.0.0"
 source = { editable = "plugins/spakky-oauth" }
 dependencies = [
     { name = "httpx" },
@@ -4685,7 +4685,7 @@ requires-dist = [
 
 [[package]]
 name = "spakky-oidc"
-version = "15.0.0"
+version = "16.0.0"
 source = { editable = "plugins/spakky-oidc" }
 dependencies = [
     { name = "pydantic-settings" },
@@ -4704,7 +4704,7 @@ requires-dist = [
 
 [[package]]
 name = "spakky-openfga"
-version = "15.0.0"
+version = "16.0.0"
 source = { editable = "plugins/spakky-openfga" }
 dependencies = [
     { name = "openfga-sdk" },
@@ -4723,7 +4723,7 @@ requires-dist = [
 
 [[package]]
 name = "spakky-opentelemetry"
-version = "15.0.0"
+version = "16.0.0"
 source = { editable = "plugins/spakky-opentelemetry" }
 dependencies = [
     { name = "opentelemetry-api" },
@@ -4773,7 +4773,7 @@ dev = [
 
 [[package]]
 name = "spakky-outbox"
-version = "15.0.0"
+version = "16.0.0"
 source = { editable = "core/spakky-outbox" }
 dependencies = [
     { name = "pydantic" },
@@ -4794,7 +4794,7 @@ requires-dist = [
 
 [[package]]
 name = "spakky-policy"
-version = "15.0.0"
+version = "16.0.0"
 source = { editable = "plugins/spakky-policy" }
 dependencies = [
     { name = "pydantic-settings" },
@@ -4821,7 +4821,7 @@ dev = [{ name = "types-pyyaml", specifier = ">=6.0.12.20260518" }]
 
 [[package]]
 name = "spakky-rabbitmq"
-version = "15.0.0"
+version = "16.0.0"
 source = { editable = "plugins/spakky-rabbitmq" }
 dependencies = [
     { name = "aio-pika" },
@@ -4862,7 +4862,7 @@ dev = [
 
 [[package]]
 name = "spakky-redis"
-version = "15.0.0"
+version = "16.0.0"
 source = { editable = "plugins/spakky-redis" }
 dependencies = [
     { name = "pydantic-settings" },
@@ -4889,7 +4889,7 @@ dev = [{ name = "fakeredis", specifier = ">=2.32.1" }]
 
 [[package]]
 name = "spakky-saga"
-version = "15.0.0"
+version = "16.0.0"
 source = { editable = "core/spakky-saga" }
 dependencies = [
     { name = "pydantic" },
@@ -4908,7 +4908,7 @@ requires-dist = [
 
 [[package]]
 name = "spakky-sqlalchemy"
-version = "15.0.0"
+version = "16.0.0"
 source = { editable = "plugins/spakky-sqlalchemy" }
 dependencies = [
     { name = "pydantic-settings" },
@@ -4964,7 +4964,7 @@ dev = [
 
 [[package]]
 name = "spakky-task"
-version = "15.0.0"
+version = "16.0.0"
 source = { editable = "core/spakky-task" }
 dependencies = [
     { name = "spakky" },
@@ -4983,7 +4983,7 @@ dev = [{ name = "spakky-auth", editable = "core/spakky-auth" }]
 
 [[package]]
 name = "spakky-tracing"
-version = "15.0.0"
+version = "16.0.0"
 source = { editable = "core/spakky-tracing" }
 dependencies = [
     { name = "spakky" },
@@ -4994,7 +4994,7 @@ requires-dist = [{ name = "spakky", editable = "core/spakky" }]
 
 [[package]]
 name = "spakky-typer"
-version = "15.0.0"
+version = "16.0.0"
 source = { editable = "plugins/spakky-typer" }
 dependencies = [
     { name = "pydantic-settings" },
