@@ -76,6 +76,11 @@ export SPAKKY_DATA__SUPPORT_ASYNC_MODE="true"
 `greenlet`은 따로 설치하지 않아도 됩니다. URL이 가리키는 driver가 없으면 애플리케이션 시작이
 `ModuleNotFoundError: No module named 'psycopg'`처럼 빠진 모듈 이름을 담은 오류로 실패합니다.
 
+`POOL_SIZE`, `POOL_MAX_OVERFLOW`, `POOL_TIMEOUT`은 URL의 기본 pool 클래스가 받는 것만 엔진에 넘깁니다.
+파일 SQLite와 PostgreSQL은 `QueuePool`을 쓰므로 셋 다 적용됩니다. 인메모리 SQLite는 다릅니다.
+`sqlite:///:memory:`는 `SingletonThreadPool`이라 `POOL_SIZE`만 적용되고,
+`sqlite+aiosqlite:///:memory:`는 `StaticPool`이라 셋 다 적용되지 않습니다.
+
 애플리케이션은 플러그인을 로드한 뒤 도메인, ORM table, Repository, UseCase가 들어 있는
 패키지를 scan해야 합니다.
 

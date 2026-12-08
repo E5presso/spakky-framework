@@ -262,3 +262,75 @@ def test_connection_manager_explicit_sqlite_sync_driver_expect_real_sync_query(
             assert connection.scalar(text("SELECT 1")) == 1
     finally:
         manager.dispose()
+
+
+def test_connection_manager_in_memory_sqlite_expect_real_sync_query(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """인메모리 SQLite 주소로 sync 엔진을 만들고 실제 질의를 수행한다."""
+    monkeypatch.setenv("SPAKKY_SQLALCHEMY__CONNECTION_STRING", "sqlite:///:memory:")
+    monkeypatch.delenv("SPAKKY_SQLALCHEMY__SYNC_CONNECTION_STRING", raising=False)
+    manager = ConnectionManager(SQLAlchemyConnectionConfig())
+    try:
+        with manager.connection.connect() as connection:
+            assert connection.scalar(text("SELECT 1")) == 1
+    finally:
+        manager.dispose()
+
+
+@pytest.mark.parametrize(
+    ("connection_string", "expected"),
+    [
+        ("sqlite:///:memory:", {"pool_size"}),
+        ("sqlite://", {"pool_size"}),
+        ("sqlite+aiosqlite:///:memory:", set[str]()),
+        ("sqlite:///app.db", {"pool_size", "max_overflow", "pool_timeout"}),
+        (
+            "postgresql+psycopg://localhost/db",
+            {"pool_size", "max_overflow", "pool_timeout"},
+        ),
+    ],
+)
+def test_connection_manager_pool_sizing_expect_only_arguments_pool_accepts(
+    monkeypatch: pytest.MonkeyPatch,
+    connection_string: str,
+    expected: set[str],
+) -> None:
+    """sync 엔진에는 주소의 기본 pool 클래스가 받는 크기 인자만 넘긴다."""
+    monkeypatch.setenv("SPAKKY_SQLALCHEMY__CONNECTION_STRING", connection_string)
+    monkeypatch.delenv("SPAKKY_SQLALCHEMY__SYNC_CONNECTION_STRING", raising=False)
+    with patch(
+        "spakky.plugins.sqlalchemy.persistency.connection_manager.create_engine"
+    ) as create:
+        ConnectionManager(SQLAlchemyConnectionConfig())
+    sizing = {"pool_size", "max_overflow", "pool_timeout"}
+    assert sizing & create.call_args.kwargs.keys() == expected
+    assert {"pool_recycle", "pool_pre_ping"} <= create.call_args.kwargs.keys()
+
+
+@pytest.mark.parametrize(
+    ("connection_string", "expected"),
+    [
+        ("sqlite+aiosqlite:///:memory:", set[str]()),
+        ("sqlite+aiosqlite:///app.db", {"pool_size", "max_overflow", "pool_timeout"}),
+        (
+            "postgresql+psycopg://localhost/db",
+            {"pool_size", "max_overflow", "pool_timeout"},
+        ),
+    ],
+)
+def test_async_connection_manager_pool_sizing_expect_only_arguments_pool_accepts(
+    monkeypatch: pytest.MonkeyPatch,
+    connection_string: str,
+    expected: set[str],
+) -> None:
+    """async 엔진에는 주소의 기본 pool 클래스가 받는 크기 인자만 넘긴다."""
+    monkeypatch.setenv("SPAKKY_SQLALCHEMY__CONNECTION_STRING", connection_string)
+    monkeypatch.delenv("SPAKKY_SQLALCHEMY__ASYNC_POOL_MODE", raising=False)
+    with patch(
+        "spakky.plugins.sqlalchemy.persistency.connection_manager.create_async_engine"
+    ) as create:
+        AsyncConnectionManager(SQLAlchemyConnectionConfig())
+    sizing = {"pool_size", "max_overflow", "pool_timeout"}
+    assert sizing & create.call_args.kwargs.keys() == expected
+    assert {"pool_recycle", "pool_pre_ping"} <= create.call_args.kwargs.keys()
