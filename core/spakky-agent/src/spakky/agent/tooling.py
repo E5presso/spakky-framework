@@ -9,6 +9,10 @@ from inspect import Parameter, Signature, isclass, signature
 from types import FunctionType, NoneType, UnionType
 from typing import get_args, get_origin, get_type_hints
 
+from spakky.core.common.mutability import MISSING as MODEL_MISSING
+from spakky.core.common.mutability import Immutable, Mutable
+from spakky.core.common.mutability import fields as model_fields
+
 from spakky.agent.error import AgentDefinitionError, AgentToolBindingError
 from spakky.agent.safety import (
     ContextExposurePolicy,
@@ -805,6 +809,11 @@ def _schema_for_annotation(
             schema=_enum_schema(annotation),
             sensitive_fields=annotated_sensitive_fields,
         )
+    if isclass(annotation) and issubclass(annotation, (Mutable, Immutable)):
+        return _merge_annotated_fields(
+            _model_schema(annotation, label, path),
+            annotated_sensitive_fields,
+        )
     if isclass(annotation) and is_dataclass(annotation):
         return _merge_annotated_fields(
             _dataclass_schema(annotation, label, path),
@@ -965,6 +974,38 @@ def _dataclass_schema(
         properties[item.name] = extracted.schema
         sensitive_fields.extend(extracted.sensitive_fields)
         if item.default is MISSING and item.default_factory is MISSING:
+            required.append(item.name)
+    schema: dict[str, JsonValue] = {
+        "type": "object",
+        "properties": properties,
+        "additionalProperties": False,
+    }
+    if required:
+        schema["required"] = required
+    return _SchemaExtraction(schema=schema, sensitive_fields=tuple(sensitive_fields))
+
+
+def _model_schema(
+    annotation: type[Mutable] | type[Immutable],
+    label: str,
+    path: tuple[str, ...],
+) -> _SchemaExtraction:
+    """Schema of a `Mutable` or `Immutable` class: the fields its constructor accepts."""
+    type_hints = _resolve_dataclass_hints(annotation, label)
+    properties: dict[str, JsonValue] = {}
+    required: list[str] = []
+    sensitive_fields: list[SensitiveFieldDescriptor] = []
+    for item in model_fields(annotation):
+        if not item.init:
+            continue
+        extracted = _schema_for_annotation(
+            type_hints[item.name],
+            f"{label}.{item.name}",
+            (*path, item.name),
+        )
+        properties[item.name] = extracted.schema
+        sensitive_fields.extend(extracted.sensitive_fields)
+        if item.default is MODEL_MISSING and item.default_factory is MODEL_MISSING:
             required.append(item.name)
     schema: dict[str, JsonValue] = {
         "type": "object",

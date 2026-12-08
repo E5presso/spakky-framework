@@ -20,6 +20,7 @@ The standard `dataclasses` module is not involved.
 import sys
 from abc import ABC
 from collections.abc import Callable, Mapping
+from contextvars import ContextVar
 from enum import Enum, auto
 from reprlib import recursive_repr
 from types import get_original_bases
@@ -41,6 +42,10 @@ from spakky.core.common.error import AbstractSpakkyFrameworkError
 
 _FIELDS: Final = "__spakky_fields__"
 _REPR_NAMES: Final = "__spakky_repr_names__"
+_SCHEMAS_IN_PROGRESS: Final[ContextVar[frozenset[str]]] = ContextVar(
+    "spakky_model_schemas_in_progress", default=frozenset()
+)
+"""References of the classes whose pydantic schema is being built right now."""
 
 
 class _Missing(Enum):
@@ -295,28 +300,31 @@ class _ModelBuilder:
     def compile_init(
         cls: type, fields: dict[str, Field], frozen: bool
     ) -> Callable[..., None]:
-        scope: dict[str, object] = {"_MISSING": MISSING}
+        scope: dict[str, object] = {"_spakky_missing_": MISSING}
         parameters: list[str] = []
         body: list[str] = []
         if frozen:
             # Immutable.__setattr__ always raises, so the constructor writes past it.
-            scope["_set"] = object.__setattr__
+            scope["_spakky_set_"] = object.__setattr__
         for index, item in enumerate(fields.values()):
             name = item.name
             if item.default_factory is not MISSING:
-                scope[f"_f{index}"] = item.default_factory
+                scope[f"_spakky_factory_{index}_"] = item.default_factory
                 if item.init:
-                    parameters.append(f"{name}=_MISSING")
-                    value = f"_f{index}() if {name} is _MISSING else {name}"
+                    parameters.append(f"{name}=_spakky_missing_")
+                    value = (
+                        f"_spakky_factory_{index}_() "
+                        f"if {name} is _spakky_missing_ else {name}"
+                    )
                 else:
-                    value = f"_f{index}()"
+                    value = f"_spakky_factory_{index}_()"
             elif item.default is not MISSING:
-                scope[f"_d{index}"] = item.default
+                scope[f"_spakky_default_{index}_"] = item.default
                 if item.init:
-                    parameters.append(f"{name}=_d{index}")
+                    parameters.append(f"{name}=_spakky_default_{index}_")
                     value = name
                 else:
-                    value = f"_d{index}"
+                    value = f"_spakky_default_{index}_"
             elif item.init:
                 parameters.append(name)
                 value = name
@@ -324,7 +332,7 @@ class _ModelBuilder:
                 # No default and not accepted by the constructor: the class sets it.
                 continue
             if frozen:
-                body.append(f"    _set(self, {name!r}, {value})")
+                body.append(f"    _spakky_set_(self, {name!r}, {value})")
             else:
                 body.append(f"    self.{name} = {value}")
         post_init = getattr(cls, "__post_init__")  # 기반 클래스에 항상 있다
@@ -353,6 +361,8 @@ class _ModelBuilder:
             cls, _REPR_NAMES, tuple(item.name for item in fields.values() if item.repr)
         )
         if "__init__" not in cls.__dict__:
+            # A subclass gets its own constructor even when a parent wrote one
+            # by hand: that is also what type checkers assume for it.
             setattr(cls, "__init__", _ModelBuilder.compile_init(cls, fields, frozen))
 
     @staticmethod
@@ -418,47 +428,71 @@ class _ModelBuilder:
         from pydantic_core import core_schema
 
         origin: type[Mutable] | type[Immutable] = get_origin(source) or source
-        arguments = _ModelBuilder.type_arguments(source)
-        hints = get_type_hints(origin, include_extras=True)
-        names: list[str] = []
-        items: dict[str, Any] = {}  # Any: pydantic_core의 TypedDictField
-        for item in origin.__spakky_fields__.values():
-            if not item.init:
-                continue
-            names.append(item.name)
-            inner = handler.generate_schema(
-                _ModelBuilder.substitute(hints[item.name], arguments)
-            )
-            required = True
-            if item.default_factory is not MISSING:
-                required = False
-                inner = core_schema.with_default_schema(
-                    inner, default_factory=item.default_factory
+        reference = (
+            f"{origin.__module__}.{origin.__qualname__}:{id(origin)}"
+            f"{get_args(source)!r}"
+        )
+        building = _SCHEMAS_IN_PROGRESS.get()
+        if reference in building:
+            # A field refers back to the class being described (a tree node).
+            return core_schema.definition_reference_schema(reference)
+        token = _SCHEMAS_IN_PROGRESS.set(building | {reference})
+        try:
+            arguments = _ModelBuilder.type_arguments(source)
+            hints = get_type_hints(origin, include_extras=True)
+            items: dict[str, Any] = {}  # Any: pydantic_core의 TypedDictField
+            for item in origin.__spakky_fields__.values():
+                if not item.init:
+                    continue
+                inner = handler.generate_schema(
+                    _ModelBuilder.substitute(hints[item.name], arguments)
                 )
-            elif item.default is not MISSING:
-                required = False
-                inner = core_schema.with_default_schema(inner, default=item.default)
-            items[item.name] = core_schema.typed_dict_field(inner, required=required)
+                required = True
+                if item.default_factory is not MISSING:
+                    required = False
+                    inner = core_schema.with_default_schema(
+                        inner, default_factory=item.default_factory
+                    )
+                elif item.default is not MISSING:
+                    required = False
+                    inner = core_schema.with_default_schema(inner, default=item.default)
+                items[item.name] = core_schema.typed_dict_field(
+                    inner, required=required
+                )
+        finally:
+            _SCHEMAS_IN_PROGRESS.reset(token)
+        names = tuple(items)
         shape = core_schema.typed_dict_schema(items, cls_name=origin.__name__)
 
-        def construct(values: dict[str, object]) -> object:
-            return origin(**values)
+        def construct(
+            value: object,
+            validate: Callable[[object], dict[str, object]],
+        ) -> object:
+            if isinstance(value, origin):
+                return value
+            return origin(**validate(value))
 
-        def dump(instance: object) -> dict[str, object]:
-            return {
-                name: getattr(instance, name)  # 필드를 이름으로 읽는다
-                for name in names
-            }
+        def dump(
+            instance: object,
+            serialize: Callable[[dict[str, object]], object],
+        ) -> object:
+            # The inner serializer applies include/exclude to the field dict.
+            return serialize(
+                {
+                    name: getattr(instance, name)  # 필드를 이름으로 읽는다
+                    for name in names
+                }
+            )
 
-        build = core_schema.no_info_after_validator_function(construct, shape)
-        return core_schema.json_or_python_schema(
-            json_schema=build,
-            python_schema=core_schema.union_schema(
-                [core_schema.is_instance_schema(origin), build],
-                mode="left_to_right",
-            ),
-            serialization=core_schema.plain_serializer_function_ser_schema(
-                dump, return_schema=shape
+        # pydantic이 검증 오류의 제목에 이 함수의 이름을 쓴다.
+        construct.__name__ = origin.__name__
+        construct.__qualname__ = origin.__qualname__
+        return core_schema.no_info_wrap_validator_function(
+            construct,
+            shape,
+            ref=reference,
+            serialization=core_schema.wrap_serializer_function_ser_schema(
+                dump, schema=shape
             ),
         )
 

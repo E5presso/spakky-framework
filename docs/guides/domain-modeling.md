@@ -271,5 +271,7 @@ replace(price, amount=2000)             # 새 Price. price는 그대로입니다
 - 필드 설정은 `spakky.core.common.mutability.field()`로 합니다. `default`, `default_factory`, `init`, `repr`을 받습니다. `dataclasses.field()`를 쓰면 클래스를 정의할 때 `ForeignFieldError`가 납니다.
 - `Immutable` 인스턴스의 필드에 대입하면 `FrozenInstanceError`가 납니다. `AttributeError`의 하위 클래스입니다.
 - 표준 `dataclasses` 모듈을 쓰지 않으므로 `dataclasses.fields()`, `dataclasses.replace()`, `dataclasses.asdict()`는 동작하지 않습니다. `fields()`와 `replace()`는 위 모듈의 것을 씁니다.
+- 하위 클래스가 부모의 필드를 기본값 없이 다시 선언하면(`currency: str`) 그 필드는 필수 인자가 됩니다. 타입 검사기가 보는 생성자와 같습니다.
+- 클래스에 `__init__`을 직접 쓰면 그 클래스에서는 그것을 씁니다. 그 하위 클래스는 필드로 만든 생성자를 다시 받습니다.
 - 도메인 모델이 아닌 클래스도 `Mutable`이나 `Immutable`을 직접 상속하면 같은 방식으로 동작합니다.
 - pydantic의 `TypeAdapter`와 `BaseModel` 필드로 그대로 쓸 수 있습니다. 검증은 생성자를 거치므로 `validate()`가 실행되고, 직렬화에는 생성자가 받는 필드만 들어갑니다.

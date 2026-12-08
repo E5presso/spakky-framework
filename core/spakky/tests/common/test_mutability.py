@@ -3,10 +3,11 @@ import dataclasses
 import pickle
 import sys
 import typing
-from typing import ClassVar
+from typing import Annotated, ClassVar, Literal
 
 import pytest
 from pydantic import BaseModel, TypeAdapter, ValidationError
+from pydantic import Field as PydanticField
 
 from spakky.core.common.mutability import (
     MISSING,
@@ -50,6 +51,20 @@ class MoneyEnvelope(Envelope[Money]):
 
 class Shelf[ItemT](Immutable):
     items: list[ItemT]
+
+
+class TreeNode(Immutable):
+    name: str
+    children: tuple["TreeNode", ...] = ()
+
+
+class CardPayment(Immutable):
+    kind: Literal["card"] = "card"
+    number: str = ""
+
+
+class CashPayment(Immutable):
+    kind: Literal["cash"] = "cash"
 
 
 class Recursive(Mutable):
@@ -485,3 +500,105 @@ def test_pydantic_model_field_expect_nested_validation() -> None:
 
     assert order.price.amount == 2
     assert order.model_dump() == {"price": {"amount": 2, "currency": "KRW"}}
+
+
+def test_redeclared_field_without_value_expect_required() -> None:
+    """하위 클래스가 기본값 없이 어노테이션만 다시 쓰면 그 필드는 필수 인자가 된다.
+
+    타입 검사기가 보는 생성자와 같다.
+    """
+
+    class Dollar(Money):
+        currency: str
+
+    with pytest.raises(TypeError):
+        Dollar(amount=1)  # type: ignore[call-arg] - 필수가 된 인자 누락을 확인한다
+    assert Dollar(amount=1, currency="USD").currency == "USD"
+
+
+def test_explicit_init_in_parent_expect_subclass_gets_generated_init() -> None:
+    """부모가 직접 쓴 __init__은 그 클래스에만 남고, 하위 클래스는 필드로 만든 생성자를 받는다.
+
+    타입 검사기가 보는 생성자와 같다.
+    """
+
+    class Parsed(Mutable):
+        value: int
+
+        def __init__(self, raw: str) -> None:
+            self.value = int(raw)
+
+    class Child(Parsed): ...
+
+    assert Parsed("7").value == 7
+    assert Child(value=7).value == 7
+
+
+def test_field_named_like_generated_helper_expect_no_clash() -> None:
+    """필드 이름이 생성자 안의 이름과 비슷해도 기본값 처리가 그대로다."""
+
+    class Odd(Immutable):
+        _set: int = 1
+        _MISSING: list[int] = field(default_factory=list)
+
+    odd = Odd()
+
+    assert (odd._set, odd._MISSING) == (1, [])
+
+
+def test_pydantic_self_referencing_type_expect_nested_instances() -> None:
+    """자기 자신을 필드 타입으로 쓰는 클래스도 검증하고 직렬화한다."""
+    adapter = TypeAdapter(TreeNode)
+
+    tree = adapter.validate_python({"name": "a", "children": [{"name": "b"}]})
+
+    assert tree.children[0].name == "b"
+    assert adapter.dump_json(tree) == (
+        b'{"name":"a","children":[{"name":"b","children":[]}]}'
+    )
+
+
+def test_pydantic_include_and_exclude_expect_applied() -> None:
+    """직렬화의 include와 exclude가 필드에, 그리고 중첩된 필드에 적용된다."""
+
+    class Order(Immutable):
+        price: Money
+        memo: str = ""
+
+    money = TypeAdapter(Money)
+    order = TypeAdapter(Order)
+
+    assert money.dump_python(Money(amount=1), exclude={"currency"}) == {"amount": 1}
+    assert money.dump_python(Money(amount=1), include={"currency"}) == {
+        "currency": "KRW"
+    }
+    assert order.dump_python(
+        Order(price=Money(amount=1)), exclude={"price": {"currency"}}
+    ) == {"price": {"amount": 1}, "memo": ""}
+
+
+def test_pydantic_exclude_defaults_expect_default_fields_left_out() -> None:
+    """exclude_defaults는 기본값과 같은 필드를 뺀다."""
+    assert TypeAdapter(Money).dump_python(Money(amount=1), exclude_defaults=True) == {
+        "amount": 1
+    }
+
+
+def test_pydantic_discriminated_union_expect_variant_chosen_by_tag() -> None:
+    """구분자 필드가 있는 유니온에서 태그에 맞는 클래스로 만든다."""
+    adapter = TypeAdapter(
+        Annotated[CardPayment | CashPayment, PydanticField(discriminator="kind")]
+    )
+
+    assert isinstance(adapter.validate_python({"kind": "cash"}), CashPayment)
+    assert isinstance(
+        adapter.validate_json(b'{"kind":"card","number":"1"}'), CardPayment
+    )
+
+
+def test_pydantic_validation_error_expect_class_name_in_title() -> None:
+    """검증 오류의 제목에 클래스 이름이 들어간다."""
+    with pytest.raises(ValidationError) as raised:
+        TypeAdapter(Money).validate_python({"amount": "many"})
+
+    assert "Money" in raised.value.title

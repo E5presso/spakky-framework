@@ -12,6 +12,8 @@ from pydantic import BaseModel
 import spakky.agent.runner as runner_module
 from spakky.agent.content import model_content_text
 
+from spakky.core.common.mutability import Immutable, field
+
 from spakky.agent import (
     Agent,
     AgentContext,
@@ -1813,6 +1815,20 @@ async def test_agent_runner_expect_durable_agent_missing_repository_raises() -> 
 async def test_agent_runner_expect_dataclass_tool_result_serialized() -> None:
     """dataclass 도구 결과는 JSON 호환 매핑으로 직렬화된다."""
     result = _serialize_tool_result(EchoRecord(value="rec"))
+
+    assert result == {"value": "rec"}
+
+
+class EchoValue(Immutable):
+    """Immutable tool result with one field the constructor does not accept."""
+
+    value: str
+    hits: int = field(init=False, default=0)
+
+
+async def test_agent_runner_expect_immutable_tool_result_serialized() -> None:
+    """Immutable 도구 결과는 생성자가 받는 필드의 JSON 호환 매핑으로 직렬화된다."""
+    result = _serialize_tool_result(EchoValue(value="rec"))
 
     assert result == {"value": "rec"}
 

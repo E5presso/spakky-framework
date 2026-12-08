@@ -9,6 +9,8 @@ from typing import NotRequired, TypedDict, cast
 import pytest
 from pydantic import BaseModel, ConfigDict, Field
 
+from spakky.core.common.mutability import Immutable
+
 from spakky.agent import (
     AgentDefinitionError,
     AgentExecutionSpec,
@@ -44,6 +46,13 @@ class DataclassAnswer:
     note: str = "default-note"
 
 
+class ImmutableAnswer(Immutable):
+    """Immutable output with a schema-valid default."""
+
+    value: int
+    note: str = "default-note"
+
+
 class TypedDictAnswer(TypedDict):
     """TypedDict output with one optional field."""
 
@@ -61,6 +70,7 @@ class CollectionAnswer(BaseModel):
     [
         (ModelAnswer, {"nested": {"value": 1}}, ModelAnswer),
         (DataclassAnswer, {"value": 1}, DataclassAnswer),
+        (ImmutableAnswer, {"value": 1}, ImmutableAnswer),
         (TypedDictAnswer, {"value": 1}, dict),
     ],
 )
