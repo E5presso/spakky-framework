@@ -16,7 +16,9 @@ export interface PluginCategory {
 }
 
 export interface PluginSections {
-  installed: PluginCategory[];
+  /** What the project has, in one list: its plugins first, the core packages after them. */
+  installed: PluginRow[];
+  /** What it can add, by category. */
   available: PluginCategory[];
   installedCount: number;
   availableCount: number;
@@ -36,8 +38,8 @@ function byCategory(rows: PluginRow[]): PluginCategory[] {
 }
 
 /**
- * Sorts the packages of the catalog into what the project has and what it can add, each by
- * category in the order of the catalog: the plugins first, the core packages last.
+ * Sorts the packages of the catalog into what the project has and what it can add, in the
+ * order of the catalog: the plugins first, the core packages last. What it can add is by category.
  */
 export function pluginSections(catalog: Catalog, project: InfoProject): PluginSections {
   const packages = new Map(project.packages.map((item) => [item.name, item]));
@@ -53,7 +55,7 @@ export function pluginSections(catalog: Catalog, project: InfoProject): PluginSe
   const installed = rows.filter((row) => row.installed);
   const available = rows.filter((row) => !row.installed);
   return {
-    installed: byCategory(installed),
+    installed,
     available: byCategory(available),
     installedCount: installed.length,
     availableCount: available.length,

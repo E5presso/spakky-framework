@@ -9,6 +9,10 @@ export interface RunTarget {
 export interface CatalogTemplate {
   name: string;
   description: string;
+  /** What the template makes, in a few words. Absent before spakky-cli 0.4.0's catalog had it. */
+  title?: string;
+  /** The code the project starts with, as one sentence. */
+  example?: string;
   /** Codicon name. */
   icon: string;
   plugins: string[];
@@ -46,6 +50,8 @@ export interface CatalogKind {
 export interface CatalogRunKind {
   kind: string;
   description: string;
+  /** How a project of this kind runs, in a few words (`Served by uvicorn`). */
+  summary?: string;
   command: string[];
   /** The port an `asgi` application listens on unless told otherwise. */
   port?: number;

@@ -5,6 +5,10 @@ import { NameProblem, nameProblem } from "./names";
 export interface PluginChoice {
   name: string;
   description: string;
+  /** Distribution name on PyPI (`spakky-redis`). */
+  package: string;
+  /** Core packages that come with it. */
+  core: string[];
   /** The server an application with it needs running, if any. */
   needsService?: string;
 }
@@ -17,14 +21,17 @@ export interface PluginGroup {
 
 export interface TemplateChoice {
   name: string;
-  description: string;
+  /** What the template makes, in a few words (`HTTP API with FastAPI`). */
+  title: string;
+  /** The code the project starts with, as one sentence; empty when the catalog has none. */
+  example: string;
   icon: string;
   /** Plugins the template brings; the form shows them selected and locked. */
   plugins: string[];
   /** `asgi`, `celery` or `module`. */
   runKind: string;
-  /** The program that kind starts, such as `uvicorn`. */
-  runProgram: string;
+  /** How a project of that kind runs, in the words of the catalog (`Served by uvicorn`). */
+  runSummary: string;
 }
 
 /** What the new-project page draws its choices from. */
@@ -46,20 +53,28 @@ export function formModel(catalog: Catalog): FormModel {
   }
   const templates = catalog.templates.map((template) => {
     const kind = catalog.run.find((candidate) => candidate.kind === template.run.kind);
+    // A catalog older than these words still has a description of the template and of the run kind.
     return {
       name: template.name,
-      description: template.description,
+      title: template.title ?? template.description,
+      example: template.example ?? "",
       icon: template.icon,
       plugins: template.plugins,
       runKind: template.run.kind,
-      runProgram: kind?.command[0] ?? template.run.kind,
+      runSummary: kind?.summary ?? kind?.description ?? template.run.kind,
     };
   });
   return { templates, groups };
 }
 
 function choice(plugin: CatalogPackage): PluginChoice {
-  return { name: plugin.name, description: plugin.description, needsService: plugin.needs_service };
+  return {
+    name: plugin.name,
+    description: plugin.description,
+    package: plugin.package,
+    core: plugin.core,
+    needsService: plugin.needs_service,
+  };
 }
 
 /** One row of the preview of the files a project will hold. */
@@ -75,9 +90,19 @@ interface Folder {
   files: string[];
 }
 
+/** The file that only marks a folder as a Python package. */
+export const PACKAGE_MARKER = "__init__.py";
+
+/** The paths of `files` without the package markers, and how many markers there were. */
+export function withoutMarkers(files: readonly string[]): { files: string[]; markers: number } {
+  const kept = files.filter((file) => file.split("/").pop() !== PACKAGE_MARKER);
+  return { files: kept, markers: files.length - kept.length };
+}
+
 /**
  * Turns the paths of `spakky init --dry-run` into the rows of a file tree: folders before
  * files, each by name, and a folder that only holds one folder joined with it (`src/shop`).
+ * A path that ends with `/` is a folder without a file to show.
  */
 export function fileRows(files: readonly string[]): FileRow[] {
   const root: Folder = { folders: new Map(), files: [] };
@@ -92,7 +117,10 @@ export function fileRows(files: readonly string[]): FileRow[] {
       }
       folder = next;
     }
-    folder.files.push(parts[parts.length - 1]);
+    const name = parts[parts.length - 1];
+    if (name) {
+      folder.files.push(name);
+    }
   }
   const rows: FileRow[] = [];
   const walk = (folder: Folder, depth: number): void => {
@@ -122,21 +150,30 @@ export interface Preview {
   directory: string;
   python: string;
   run: string;
+  /** The tree without the package markers, which would be half of its rows. */
   files: FileRow[];
   fileCount: number;
+  /** How many `__init__.py` files the tree leaves out. */
+  markerCount: number;
   dependencies: string[];
   devDependencies: string[];
 }
 
 export function preview(plan: InitReport): Preview {
+  const shown = withoutMarkers(plan.files);
+  // A folder that held nothing but its marker is still a folder of the project.
+  const folders = plan.files
+    .filter((file) => !shown.files.includes(file))
+    .map((file) => file.slice(0, file.length - PACKAGE_MARKER.length));
   return {
     project: plan.project,
     package: plan.package,
     directory: plan.directory,
     python: plan.python,
     run: `${plan.run.kind} · ${plan.run.target}`,
-    files: fileRows(plan.files),
+    files: fileRows([...shown.files, ...folders]),
     fileCount: plan.files.length,
+    markerCount: shown.markers,
     dependencies: plan.dependencies,
     devDependencies: plan.dev_dependencies,
   };

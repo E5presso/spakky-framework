@@ -22,9 +22,17 @@ export function codiconRoot(extensionUri: vscode.Uri): vscode.Uri {
   return vscode.Uri.joinPath(extensionUri, "node_modules", "@vscode", "codicons", "dist");
 }
 
+/** Folder of the Spakky mark the pages draw next to their title. */
+export function imageRoot(extensionUri: vscode.Uri): vscode.Uri {
+  return vscode.Uri.joinPath(extensionUri, "images");
+}
+
 /** The folders a page may load from, and nothing else. */
 export function pageOptions(extensionUri: vscode.Uri): vscode.WebviewOptions {
-  return { enableScripts: true, localResourceRoots: [mediaRoot(extensionUri), codiconRoot(extensionUri)] };
+  return {
+    enableScripts: true,
+    localResourceRoots: [mediaRoot(extensionUri), codiconRoot(extensionUri), imageRoot(extensionUri)],
+  };
 }
 
 export interface Page {
@@ -40,7 +48,7 @@ export interface Page {
 /**
  * The HTML every Spakky page starts from.
  *
- * Nothing loads but the extension's own styles, the icon font and the one script that
+ * Nothing loads but the extension's own styles, images, the icon font and the one script that
  * carries the nonce; the page gets its content as messages and its words as an attribute.
  */
 export function pageShell(webview: vscode.Webview, extensionUri: vscode.Uri, page: Page): string {
@@ -54,7 +62,7 @@ export function pageShell(webview: vscode.Webview, extensionUri: vscode.Uri, pag
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource}; font-src ${webview.cspSource}; script-src 'nonce-${script}';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource}; font-src ${webview.cspSource}; img-src ${webview.cspSource}; script-src 'nonce-${script}';">
   <link rel="stylesheet" href="${uri(codiconRoot(extensionUri), CODICON_STYLE)}">
   <link rel="stylesheet" href="${uri(media, BASE_STYLE)}">
   <link rel="stylesheet" href="${uri(media, page.style)}">

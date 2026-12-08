@@ -21,6 +21,9 @@ const WARNING_COLOR = "list.warningForeground";
 const ERROR_COLOR = "list.errorForeground";
 const RUNNING_COLOR = "testing.iconPassed";
 const MUTED_COLOR = "descriptionForeground";
+const FOCUS_PLUGINS_COMMAND = "spakky.plugins.focus";
+const PYPI_PROJECT = "https://pypi.org/project/";
+const CORE_CATEGORY = "core";
 
 function plugins(count: number): string {
   return count === 1 ? t("{0} plugin", count) : t("{0} plugins", count);
@@ -65,23 +68,27 @@ const APP_STATES: Record<AppStatus["state"], { icon: string; color?: string; wor
 /** English words of the application states; `t` receives them through `APP_STATES`. */
 export const APP_STATE_WORDS = Object.values(APP_STATES).map((state) => state.words);
 
-function appRow(project: Project, status: AppStatus): ViewRow {
+function appRows(project: Project, status: AppStatus): ViewRow[] {
   const id = `project:${project.directory}/app`;
   const run = project.info.run;
   if (!run) {
-    return new Row<RowData>(
-      id,
-      t("Application"),
-      [],
-      {
-        description: t("pyproject.toml has no [tool.spakky.run]"),
-        icon: "warning",
-        color: WARNING_COLOR,
-        context: "spakky.app.unconfigured",
-        tooltip: t("Add [tool.spakky.run] with kind and target to pyproject.toml to start the application from here."),
-      },
-      { project },
-    );
+    return [
+      new Row<RowData>(
+        id,
+        t("Application"),
+        [],
+        {
+          description: t("not set up"),
+          icon: "warning",
+          color: WARNING_COLOR,
+          context: "spakky.app.unconfigured",
+          tooltip: t(
+            "pyproject.toml has no [tool.spakky.run]. Add it with kind and target to start the application from here.",
+          ),
+        },
+        { project },
+      ),
+    ];
   }
   const state = APP_STATES[status.state];
   const notes = [t(state.words)];
@@ -94,20 +101,36 @@ function appRow(project: Project, status: AppStatus): ViewRow {
   if (status.state !== "stopped" && status.watch) {
     notes.push(t("watching"));
   }
-  if (status.state === "running" && status.url) {
-    notes.push(status.url);
-  }
+  // The address has a row of its own below: next to the state it would be cut off.
   notes.push(run.kind);
   const tooltip = new vscode.MarkdownString(
     [`**${run.target}** — \`${run.kind}\``, notes.slice(0, -1).join(" · ")].join("\n\n"),
   );
-  return new Row<RowData>(
-    id,
-    run.target,
-    [],
-    { description: notes.join(" · "), icon: state.icon, color: state.color, context: `spakky.app.${status.state}`, tooltip },
-    { project },
-  );
+  return [
+    new Row<RowData>(
+      id,
+      run.target,
+      [],
+      { description: notes.join(" · "), icon: state.icon, color: state.color, context: `spakky.app.${status.state}`, tooltip },
+      { project },
+    ),
+    ...addressRows(id, status),
+  ];
+}
+
+/** The address of a running application, as a row that opens it in a browser. */
+function addressRows(id: string, status: AppStatus): ViewRow[] {
+  if (status.state !== "running" || !status.url) {
+    return [];
+  }
+  return [
+    new Row<RowData>(`${id}/address`, status.url, [], {
+      icon: "link-external",
+      color: "textLink.foreground",
+      context: "spakky.app.address",
+      tooltip: t("Open {0} in a browser", status.url),
+    }).runs("vscode.open", t("Open in Browser"), vscode.Uri.parse(status.url)),
+  ];
 }
 
 const SEVERITY_ICONS: Record<string, { icon: string; color?: string }> = {
@@ -165,6 +188,49 @@ function checkRow(project: Project, report: CheckReport | undefined, checking: b
   );
 }
 
+/** What the project is built on, one fact a row: next to the project's name they would be cut off. */
+function factRows(id: string, project: Project): ViewRow[] {
+  const info = project.info;
+  const python = info.python.pinned ?? info.python.requires;
+  const spakky = frameworkVersion(info);
+  const rows: ViewRow[] = [];
+  if (python) {
+    rows.push(
+      new Row<RowData>(`${id}/python`, "Python", [], {
+        description: python,
+        icon: "code",
+        color: MUTED_COLOR,
+        tooltip: info.python.pinned ? t("Pinned by .python-version") : t("requires-python of pyproject.toml"),
+      }),
+    );
+  }
+  if (spakky) {
+    rows.push(
+      new Row<RowData>(`${id}/spakky`, "Spakky", [], {
+        description: spakky,
+        icon: "versions",
+        color: MUTED_COLOR,
+        tooltip: info.packages_from ? t("Version from {0}", info.packages_from) : undefined,
+      }),
+    );
+  }
+  rows.push(
+    new Row<RowData>(
+      `${id}/plugins`,
+      t("Plugins"),
+      [],
+      {
+        description: info.plugins.length > 0 ? info.plugins.join(", ") : t("none"),
+        icon: "extensions",
+        color: MUTED_COLOR,
+        tooltip: t("Open the Plugins view"),
+      },
+      { project },
+    ).runs(FOCUS_PLUGINS_COMMAND, t("Open the Plugins view")),
+  );
+  return rows;
+}
+
 function projectRow(project: Project, status: AppStatus, report: CheckReport | undefined, checking: boolean): ViewRow {
   const id = `project:${project.directory}`;
   const info = project.info;
@@ -184,7 +250,7 @@ function projectRow(project: Project, status: AppStatus, report: CheckReport | u
   const image = [info.name, info.version].filter(Boolean).join(":");
   const children = [
     ...warnings,
-    appRow(project, status),
+    ...appRows(project, status),
     checkRow(project, report, checking),
     new Row<RowData>(
       `${id}/tests`,
@@ -205,14 +271,10 @@ function projectRow(project: Project, status: AppStatus, report: CheckReport | u
       },
       { project },
     ),
+    ...factRows(id, project),
   ];
   const tooltip = new vscode.MarkdownString(
-    [
-      `**${project.name}**${info.version ? ` ${info.version}` : ""}`,
-      `\`${project.directory}\``,
-      summary,
-      info.plugins.length > 0 ? info.plugins.join(", ") : "",
-    ]
+    [`**${project.name}**${info.version ? ` ${info.version}` : ""}`, `\`${project.directory}\``, summary]
       .filter(Boolean)
       .join("\n\n"),
   );
@@ -220,7 +282,7 @@ function projectRow(project: Project, status: AppStatus, report: CheckReport | u
     id,
     project.name,
     children,
-    { description: summary, icon: "folder-library", context: "spakky.project", expanded: true, tooltip },
+    { description: info.version ?? undefined, icon: "folder-library", context: "spakky.project", expanded: true, tooltip },
     { project },
   );
 }
@@ -240,7 +302,7 @@ export function dashboardRows(
 /** Icon and colour of an HTTP method; the colours are the chart colours of the theme. */
 const METHODS: Record<string, { icon: string; color: string }> = {
   GET: { icon: "arrow-down", color: "charts.green" },
-  HEAD: { icon: "arrow-down", color: "charts.green" },
+  HEAD: { icon: "eye", color: "charts.foreground" },
   OPTIONS: { icon: "question", color: "charts.purple" },
   POST: { icon: "add", color: "charts.blue" },
   PUT: { icon: "replace", color: "charts.orange" },
@@ -252,8 +314,15 @@ function routeRow(project: Project, route: Route, index: number, running: boolea
   const id = `routes:${project.directory}/${route.kind}/${index}:${route.method ?? ""}:${titleOf(route)}`;
   const title = titleOf(route);
   const method = route.method ?? "";
-  const label = method && route.path ? `${method} ${title}` : title;
-  const notes = [route.path ? handlerOf(route) : "", route.detail ?? "", route.resolved ? "" : t("path not a literal")];
+  // A row without a path is named by its method, with its class after it: the two together would be cut off.
+  const named = !route.path && route.controller && route.handler ? route.handler : title;
+  const label = method && route.path ? `${method} ${title}` : named;
+  // The whole handler is in the tooltip; the row has room for the method's name.
+  const notes = [
+    route.path ? (route.handler ?? "") : named === title ? "" : (route.controller ?? ""),
+    route.detail ?? "",
+    route.resolved ? "" : t("path not a literal"),
+  ];
   const look = METHODS[method] ?? { icon: route.file ? "symbol-method" : "package", color: undefined };
   const context = ["spakky.route"];
   if (running && opensInBrowser(route)) {
@@ -266,6 +335,7 @@ function routeRow(project: Project, route: Route, index: number, running: boolea
     context.push("path");
   }
   const where = route.file ? `${route.file}:${route.line}` : t("Registered by {0}", route.provided_by ?? "");
+  const lines = [`**${[method, title].filter(Boolean).join(" ")}**`, `\`${handlerOf(route)}\``, route.detail ?? "", where];
   const row = new Row<RowData>(
     id,
     label,
@@ -273,9 +343,9 @@ function routeRow(project: Project, route: Route, index: number, running: boolea
     {
       description: notes.filter(Boolean).join(" · "),
       icon: look.icon,
-      color: route.file ? look.color : MUTED_COLOR,
+      color: look.color,
       context: context.join("."),
-      tooltip: new vscode.MarkdownString(`**${[method, title].filter(Boolean).join(" ")}**\n\n${handlerOf(route)}\n\n\`${where}\``),
+      tooltip: new vscode.MarkdownString(lines.filter(Boolean).join("\n\n")),
     },
     { project, route },
   );
@@ -290,29 +360,37 @@ export function endpointRows(
 ): ViewRow[] {
   const several = projects.length > 1;
   const rows = projects.map((project) => {
-    const groups = groupRoutes(project.routes, filter).map(
-      (group) =>
-        new Row<RowData>(
-          `routes:${project.directory}/${group.kind.kind}`,
-          t(group.kind.label),
-          group.routes.map((route, index) => routeRow(project, route, index, isRunning(project.directory))),
-          { description: `${group.routes.length}`, icon: group.kind.icon, expanded: true },
-          { project },
-        ),
+    const running = isRunning(project.directory);
+    const groups = groupRoutes(project.routes, filter).map((group) => {
+      const base = `routes:${project.directory}/${group.kind.kind}`;
+      // What a plugin registers goes below the project's own routes, closed unless a filter is looking for it.
+      const provided = group.provided.map(
+        (plugin) =>
+          new Row<RowData>(
+            `${base}/provided:${plugin.by}`,
+            t("Provided by {0}", plugin.by),
+            plugin.routes.map((route, index) => routeRow(project, route, index, running)),
+            { description: `${plugin.routes.length}`, icon: "package", color: MUTED_COLOR, expanded: filter !== "" },
+            { project },
+          ),
+      );
+      return new Row<RowData>(
+        base,
+        t(group.kind.label),
+        [...group.routes.map((route, index) => routeRow(project, route, index, running)), ...provided],
+        { description: `${group.routes.length}`, icon: group.kind.icon, expanded: true },
+        { project },
+      );
+    });
+    const count = groupRoutes(project.routes, filter).reduce(
+      (total, group) => total + group.routes.length + group.provided.reduce((sum, plugin) => sum + plugin.routes.length, 0),
+      0,
     );
     return new Row<RowData>(
       `routes:${project.directory}`,
       project.name,
       groups,
-      {
-        description: counted(
-          groups.reduce((total, group) => total + group.children.length, 0),
-          "{0} entry point",
-          "{0} entry points",
-        ),
-        icon: "folder-library",
-        expanded: true,
-      },
+      { description: counted(count, "{0} entry point", "{0} entry points"), icon: "folder-library", expanded: true },
       { project },
     );
   });
@@ -321,21 +399,27 @@ export function endpointRows(
 
 function pluginRow(project: Project, row: PluginRow): ViewRow {
   const item = row.package;
-  const notes = [
-    row.version ?? "",
-    row.transitive ? t("with another package") : "",
-    item.needs_service ? t("needs a running {0}", item.needs_service) : "",
+  const core = item.category === CORE_CATEGORY;
+  // A row of what the project has says its version; a row of what it can add says what it is.
+  const description = row.installed
+    ? [row.version ?? "", row.transitive ? t("transitive") : ""].filter(Boolean).join(" · ")
+    : item.description;
+  const lines = [
+    `**${item.name}**${row.version ? ` \`${row.version}\`` : ""}`,
     item.description,
+    `$(package) [${item.package}](${PYPI_PROJECT}${item.package}/)`,
   ];
-  const lines = [`**${item.name}** — \`${item.package}\`${row.version ? ` ${row.version}` : ""}`, item.description];
+  if (row.transitive) {
+    lines.push(`$(indent) ${t("Installed because another package needs it; pyproject.toml does not name it.")}`);
+  }
   if (item.needs_service) {
-    lines.push(`$(warning) ${t("An application with this plugin connects to {0} when it starts.", item.needs_service)}`);
+    lines.push(`$(server) ${t("An application with this plugin connects to {0} when it starts.", item.needs_service)}`);
   }
   if (item.core.length > 0) {
-    lines.push(t("Comes with: {0}", item.core.join(", ")));
+    lines.push(`$(add) ${t("Comes with: {0}", item.core.join(", "))}`);
   }
   if (item.env.length > 0) {
-    lines.push(item.env.map((variable) => `\`${variable.name}\``).join("  \n"));
+    lines.push(`**${t("Environment variables")}**\n\n${item.env.map((variable) => `- \`${variable.name}\``).join("\n")}`);
   }
   const context = row.installed ? (row.transitive ? "spakky.plugin.transitive" : "spakky.plugin.installed") : "spakky.plugin.available";
   return new Row<RowData>(
@@ -343,9 +427,10 @@ function pluginRow(project: Project, row: PluginRow): ViewRow {
     item.name,
     [],
     {
-      description: notes.filter(Boolean).join(" · "),
-      icon: item.needs_service ? "server" : categoryIcon(item.category),
-      color: row.installed ? undefined : MUTED_COLOR,
+      description,
+      icon: row.transitive ? "indent" : item.needs_service ? "server" : categoryIcon(item.category),
+      // The plugins the project chose stand out; what came along with them, and what it does not have, is dimmed.
+      color: row.installed && !core && !row.transitive ? undefined : MUTED_COLOR,
       context,
       tooltip: new vscode.MarkdownString(lines.join("\n\n"), true),
     },
@@ -353,35 +438,39 @@ function pluginRow(project: Project, row: PluginRow): ViewRow {
   );
 }
 
-/** Rows of the Plugins view: what a project has and what it can add, by category. */
+/** Rows of the Plugins view: what a project has in one list, and what it can add by category. */
 export function pluginRows(projects: readonly Project[], catalog: Parameters<typeof pluginSections>[0]): ViewRow[] {
   const several = projects.length > 1;
   const rows = projects.map((project) => {
     const sections = pluginSections(catalog, project.info);
-    const section = (key: "installed" | "available", title: string, icon: string, count: number, open: boolean) =>
-      new Row<RowData>(
-        `plugins:${project.directory}/${key}`,
-        t(title),
-        sections[key].map(
-          (category) =>
-            new Row<RowData>(
-              `plugins:${project.directory}/${key}/category:${category.category}`,
-              t(categoryTitle(category.category)),
-              category.rows.map((row) => pluginRow(project, row)),
-              { description: `${category.rows.length}`, icon: categoryIcon(category.category), expanded: open },
-              { project },
-            ),
-        ),
-        { description: `${count}`, icon, expanded: true, context: `spakky.plugins.${key}` },
-        { project },
-      );
+    const base = `plugins:${project.directory}`;
+    const installed = new Row<RowData>(
+      `${base}/installed`,
+      t("Installed"),
+      sections.installed.map((row) => pluginRow(project, row)),
+      { description: `${sections.installedCount}`, icon: "pass", expanded: true, context: "spakky.plugins.installed" },
+      { project },
+    );
+    const available = new Row<RowData>(
+      `${base}/available`,
+      t("Available"),
+      sections.available.map(
+        (category) =>
+          new Row<RowData>(
+            `${base}/available/category:${category.category}`,
+            t(categoryTitle(category.category)),
+            category.rows.map((row) => pluginRow(project, row)),
+            { description: `${category.rows.length}`, icon: categoryIcon(category.category), expanded: false },
+            { project },
+          ),
+      ),
+      { description: `${sections.availableCount}`, icon: "cloud-download", expanded: true, context: "spakky.plugins.available" },
+      { project },
+    );
     return new Row<RowData>(
-      `plugins:${project.directory}`,
+      base,
       project.name,
-      [
-        section("installed", "Installed", "pass", sections.installedCount, true),
-        section("available", "Available", "cloud-download", sections.availableCount, false),
-      ],
+      [installed, available],
       { description: plugins(project.info.plugins.length), icon: "folder-library", expanded: true },
       { project },
     );

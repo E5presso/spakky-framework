@@ -429,18 +429,21 @@
       "spakky": [
         {
           "id": "spakky.dashboard",
+          "initialSize": 3,
           "name": "%view.dashboard%",
           "icon": "images/activity.svg",
           "contextualTitle": "Spakky"
         },
         {
           "id": "spakky.endpoints",
+          "initialSize": 4,
           "name": "%view.endpoints%",
           "icon": "images/activity.svg",
           "contextualTitle": "Spakky"
         },
         {
           "id": "spakky.pods",
+          "initialSize": 4,
           "name": "%view.pods%",
           "icon": "images/activity.svg",
           "contextualTitle": "Spakky"

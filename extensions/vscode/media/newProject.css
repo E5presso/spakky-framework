@@ -20,18 +20,40 @@ h1 {
   line-height: 28px;
 }
 
+/* The Spakky mark and the title; every state of the page starts with it. */
 .page-head {
-  margin-bottom: var(--space-4);
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  margin-bottom: var(--space-5);
 }
 
 .page-head p {
   margin: var(--space-1) 0 0;
 }
 
+.brand {
+  flex: none;
+  box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+  padding: 8px;
+  background: var(--vscode-button-background);
+  border: 1px solid var(--vscode-contrastBorder, transparent);
+  border-radius: 10px;
+}
+
+.brand-mark {
+  width: 100%;
+  height: 100%;
+  background: var(--vscode-button-foreground);
+  mask: url("../images/activity.svg") center / contain no-repeat;
+}
+
 .layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--preview-width);
-  gap: calc(var(--space-4) + var(--space-2));
+  gap: var(--space-5);
   align-items: start;
 }
 
@@ -39,12 +61,47 @@ h1 {
   min-width: 0;
 }
 
+/* The three steps of the form, each under a numbered title, the same distance apart. */
 .section {
-  margin-bottom: calc(var(--space-4) + var(--space-1));
+  margin-bottom: var(--space-6);
 }
 
-.section h2 {
-  margin-top: 0;
+.step {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin: 0 0 var(--space-3);
+  font-size: 13px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--vscode-foreground);
+}
+
+.step-number {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  font-size: 11px;
+  color: var(--vscode-badge-foreground);
+  background: var(--vscode-badge-background);
+  border: 1px solid var(--vscode-contrastBorder, transparent);
+  border-radius: 50%;
+}
+
+.subhead {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--vscode-descriptionForeground);
 }
 
 .section-head {
@@ -55,20 +112,17 @@ h1 {
   margin-bottom: var(--space-2);
 }
 
-.section-head h2 {
-  margin: 0;
-}
-
 .names {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-3);
+  margin-bottom: var(--space-2);
 }
 
 /* Templates: one card each, chosen like a radio button. */
 .templates {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
   gap: var(--space-2);
 }
 
@@ -76,19 +130,21 @@ h1 {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  min-height: 104px;
+  min-height: 112px;
+  padding: var(--space-3);
 }
 
 .template .card-head {
   display: flex;
   gap: var(--space-2);
   align-items: center;
+  color: var(--vscode-descriptionForeground);
 }
 
 .template .card-name {
   flex: 1;
   font-family: var(--code-font);
-  font-weight: 600;
+  font-size: 12px;
 }
 
 .template .mark {
@@ -96,8 +152,16 @@ h1 {
   color: var(--vscode-focusBorder);
 }
 
+.template.here .card-head {
+  color: var(--vscode-foreground);
+}
+
 .template.here .mark {
   visibility: visible;
+}
+
+.template-title {
+  font-weight: 600;
 }
 
 .template-text {
@@ -106,14 +170,19 @@ h1 {
   color: var(--vscode-descriptionForeground);
 }
 
-.badge {
-  align-self: flex-start;
-  padding: 0 var(--space-1);
+.template-run {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  margin-top: var(--space-1);
+  padding-top: var(--space-2);
   font-size: 11px;
-  line-height: 16px;
   color: var(--vscode-descriptionForeground);
-  border: 1px solid var(--vscode-editorWidget-border, var(--vscode-contrastBorder, transparent));
-  border-radius: 3px;
+  border-top: 1px solid var(--vscode-widget-border, var(--vscode-editorWidget-border, transparent));
+}
+
+.template-run .codicon {
+  font-size: 12px;
 }
 
 /* Plugins: chips by category. */
@@ -167,8 +236,10 @@ h1 {
   display: none;
 }
 
-.chip:hover {
+.chip:hover,
+.chip.pointed {
   background: var(--vscode-list-hoverBackground);
+  border-color: var(--vscode-contrastActiveBorder, var(--vscode-focusBorder));
 }
 
 .chip:focus-visible {
@@ -191,18 +262,62 @@ h1 {
   cursor: default;
 }
 
-.none,
-.detail {
+.none {
   margin: var(--space-2) 0 0;
   font-size: 12px;
 }
 
+/* What the plugin under the pointer or the focus adds. Two lines high whatever it says, so nothing below moves. */
 .detail {
-  min-height: 17px;
+  box-sizing: border-box;
+  min-height: 52px;
+  margin-top: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  font-size: 12px;
+  background: var(--vscode-editorWidget-background);
+  border: 1px solid var(--vscode-editorWidget-border, var(--vscode-contrastBorder, transparent));
+  border-radius: 4px;
+}
+
+.detail.empty {
+  display: flex;
+  align-items: center;
+  color: var(--vscode-descriptionForeground);
 }
 
 .detail-name {
-  color: var(--vscode-foreground);
+  font-weight: 600;
+}
+
+.detail-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin-top: var(--space-1);
+  color: var(--vscode-descriptionForeground);
+}
+
+.detail-fact {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.detail-fact .codicon,
+.legend .codicon {
+  font-size: 12px;
+}
+
+.legend {
+  margin-top: var(--space-2);
+  padding-top: 0;
+  border-top: 0;
+}
+
+.legend-entry {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
 }
 
 .services {
@@ -214,12 +329,16 @@ h1 {
 }
 
 /* Options. */
+.services + .subhead {
+  margin-top: var(--space-5);
+  margin-bottom: var(--space-2);
+}
+
 .options {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-3) calc(var(--space-4) + var(--space-2));
+  gap: var(--space-3) var(--space-5);
   align-items: flex-start;
-  margin-bottom: var(--space-2);
 }
 
 .python {
@@ -283,7 +402,7 @@ h1 {
   flex: none;
 }
 
-/* The button stays in sight however long the form is. */
+/* The button stays in sight however long the form is; what scrolls under it fades out above it. */
 .footer {
   position: sticky;
   bottom: 0;
@@ -293,7 +412,19 @@ h1 {
   align-items: center;
   padding: var(--space-3) 0;
   background: var(--vscode-editor-background);
-  border-top: 1px solid var(--vscode-widget-border, var(--vscode-editorWidget-border, transparent));
+  border-top: 1px solid var(--vscode-contrastBorder, transparent);
+}
+
+.footer::before {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  left: 0;
+  height: var(--space-6);
+  margin-bottom: 1px;
+  pointer-events: none;
+  content: "";
+  background: linear-gradient(to bottom, transparent, var(--vscode-editor-background));
 }
 
 .footer-status {
@@ -360,6 +491,34 @@ h1 {
   list-style: none;
 }
 
+.markers {
+  margin: var(--space-1) 0 0;
+  font-size: 12px;
+}
+
+/* What a change of the form added to the preview is lit for a moment. */
+.fresh {
+  animation: fresh 1.8s ease-out;
+}
+
+@keyframes fresh {
+  from {
+    background: var(--vscode-diffEditor-insertedTextBackground, var(--vscode-editor-findMatchHighlightBackground));
+    outline: 1px solid var(--vscode-contrastActiveBorder, transparent);
+  }
+
+  to {
+    background: transparent;
+    outline: 1px solid transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fresh {
+    animation: none;
+  }
+}
+
 .tree li {
   display: flex;
   gap: var(--space-1);
@@ -382,21 +541,26 @@ h1 {
   text-overflow: ellipsis;
 }
 
+.packages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
 .packages li {
-  line-height: 20px;
+  padding: 0 var(--space-2);
+  font-size: 11px;
+  line-height: 18px;
   overflow-wrap: anywhere;
+  border: 1px solid var(--vscode-editorWidget-border, var(--vscode-contrastBorder, transparent));
+  border-radius: 9px;
 }
 
-/* Creating, created, failed. */
-.stage {
-  max-width: 720px;
-}
-
+/* Creating, created, failed: the same two columns as the form. */
 .stage-title {
   display: flex;
   gap: var(--space-2);
   align-items: center;
-  margin-bottom: var(--space-2);
 }
 
 .stage-title .codicon {
@@ -411,8 +575,49 @@ h1 {
   color: var(--vscode-errorForeground);
 }
 
-.stage p {
+.stage .form > p {
   margin: 0 0 var(--space-3);
+}
+
+.stage .form > h2 {
+  margin-top: var(--space-5);
+}
+
+.stage .next-hint {
+  font-size: 12px;
+}
+
+/* What to do with the project next: one tile each, with the button that does it. */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--space-2);
+  margin-bottom: var(--space-5);
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  align-items: flex-start;
+  padding: var(--space-3);
+  background: var(--vscode-editorWidget-background);
+  border: 1px solid var(--vscode-editorWidget-border, var(--vscode-contrastBorder, transparent));
+  border-radius: 4px;
+}
+
+.tile-head {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  font-weight: 600;
+}
+
+.tile-text {
+  flex: 1;
+  margin: 0 0 var(--space-2);
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground);
 }
 
 .actions {
@@ -440,16 +645,6 @@ h1 {
 
 .log:focus-visible {
   outline: 1px solid var(--vscode-focusBorder);
-}
-
-.next {
-  margin: 0 0 var(--space-3);
-  padding-left: var(--space-4);
-  font-size: 12px;
-}
-
-.next li {
-  line-height: 20px;
 }
 
 .output summary {

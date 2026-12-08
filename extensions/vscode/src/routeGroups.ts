@@ -20,9 +20,37 @@ export const ROUTE_KINDS: readonly RouteKind[] = [
 
 const OTHER: RouteKind = { kind: "other", label: "Other", icon: "symbol-misc" };
 
+/** The routes one plugin registers, which no file of the project declares. */
+export interface ProvidedRoutes {
+  by: string;
+  routes: Route[];
+}
+
 export interface RouteGroup {
   kind: RouteKind;
+  /** The routes the project's own code declares. */
   routes: Route[];
+  /** The routes plugins register, by plugin. */
+  provided: ProvidedRoutes[];
+}
+
+/** Whether a plugin registers the route, not a file of the project. */
+export function isProvided(route: Route): boolean {
+  return route.file === null;
+}
+
+function byPlugin(routes: readonly Route[]): ProvidedRoutes[] {
+  const groups: ProvidedRoutes[] = [];
+  for (const route of routes) {
+    const by = route.provided_by ?? "";
+    let group = groups.find((candidate) => candidate.by === by);
+    if (!group) {
+      group = { by, routes: [] };
+      groups.push(group);
+    }
+    group.routes.push(route);
+  }
+  return groups.sort((left, right) => left.by.localeCompare(right.by));
 }
 
 /** `GreetingController.greet`, or the plugin that registers the route. */
@@ -49,25 +77,27 @@ export function matches(route: Route, filter: string): boolean {
 }
 
 /**
- * Sorts the routes into kinds, each by path then method, with the routes a plugin registers
- * after the project's own. Only the routes that match `filter` are kept.
+ * Sorts the routes into kinds, each by path then method. The routes a plugin registers are
+ * kept apart from the project's own, by plugin. Only the routes that match `filter` are kept.
  */
 export function groupRoutes(routes: readonly Route[], filter = ""): RouteGroup[] {
   const known = new Set(ROUTE_KINDS.map((kind) => kind.kind));
   const kept = routes.filter((route) => matches(route, filter));
   return [...ROUTE_KINDS, OTHER]
-    .map((kind) => ({
-      kind,
-      routes: kept
+    .map((kind) => {
+      const sorted = kept
         .filter((route) => (kind === OTHER ? !known.has(route.kind) : route.kind === kind.kind))
         .sort(
           (left, right) =>
-            Number(left.file === null) - Number(right.file === null) ||
-            titleOf(left).localeCompare(titleOf(right)) ||
-            (left.method ?? "").localeCompare(right.method ?? ""),
-        ),
-    }))
-    .filter((group) => group.routes.length > 0);
+            titleOf(left).localeCompare(titleOf(right)) || (left.method ?? "").localeCompare(right.method ?? ""),
+        );
+      return {
+        kind,
+        routes: sorted.filter((route) => !isProvided(route)),
+        provided: byPlugin(sorted.filter(isProvided)),
+      };
+    })
+    .filter((group) => group.routes.length > 0 || group.provided.length > 0);
 }
 
 const HTTP = "http";

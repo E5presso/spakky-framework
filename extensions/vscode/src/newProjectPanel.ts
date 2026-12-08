@@ -5,6 +5,7 @@ import { Cli, CliError, InitRequest } from "./cli";
 import { Catalog, InitReport } from "./cliModel";
 import { CONFIGURATION_SECTION, SERVER_SETTING } from "./locate";
 import { NAME_PROBLEMS } from "./names";
+import { NEXT_STEPS, NextStep, PendingStep } from "./nextStep";
 import { categoryTitle } from "./pluginGroups";
 import { formModel, formProblem, FormValues, preview, readFormValues } from "./projectForm";
 import { t } from "./text";
@@ -15,21 +16,29 @@ const TITLE = "New Spakky Project";
 /** Global state: the folder the last project was created in. */
 const DIRECTORY_STATE = "spakky.newProjectDirectory";
 const SELECT = "Select Folder";
+/** Global state: what to do with a created project once it is in the workspace. */
+export const PENDING_STEP_STATE = "spakky.pendingStep";
 /** English words of `media/newProject.js`; the page receives them in the editor's display language. */
 const PAGE_WORDS = [
   "New Spakky Project",
   "Choose a template and plugins. The preview shows what spakky init will write.",
+  "Basics",
   "Project name",
   "Python package",
   "Template",
-  "Started by spakky run as: {0}",
+  "Plugins and options",
   "Plugins",
   "Filter plugins",
   "No plugin matches the filter.",
-  "{0} plugin selected.",
-  "{0} plugins selected.",
-  "Point at a plugin to read what it adds.",
-  "Comes with the {0} template.",
+  "{0} plugin selected",
+  "{0} plugins selected",
+  "Point at a plugin, or move to it with the arrow keys, to read what it adds.",
+  "Comes with {0}",
+  "Needs a running {0}",
+  "Required by the {0} template",
+  "Selected",
+  "Required by the template",
+  "Needs a running server",
   "{0} connects to {1} when the application starts, so it needs one running.",
   "Options",
   "Python version",
@@ -37,7 +46,6 @@ const PAGE_WORDS = [
   "Also write a Dockerfile and a .dockerignore for spakky image.",
   "Location",
   "Browse…",
-  "The project folder will be {0}",
   "Create Project",
   "Checking…",
   "Enter a project name first.",
@@ -51,6 +59,8 @@ const PAGE_WORDS = [
   "Package",
   "Starts",
   "Files",
+  "+ {0} __init__.py",
+  "+ {0} __init__.py files",
   "Runtime dependencies",
   "Development dependencies",
   "Output of spakky init and uv",
@@ -69,9 +79,17 @@ const PAGE_WORDS = [
   "Open in New Window",
   "Open in This Window",
   "Add to Workspace",
-  "Spakky: Run Application starts it with {0}.",
-  "Spakky: New... adds a use case, an entity or a controller.",
-  "The Plugins view adds what the project needs later.",
+  "Next steps",
+  "Each of these opens the project in this window first.",
+  "Run it",
+  "spakky run starts {0}.",
+  "Run Application",
+  "Add a class",
+  "A use case, an entity, a controller, and more kinds.",
+  "New...",
+  "Add plugins",
+  "A database, messaging, security, tracing.",
+  "Open Plugins",
   "{0} is ready",
   "Back to the Form",
   "Creating {0} was cancelled",
@@ -108,6 +126,8 @@ export class NewProjectPanel implements vscode.Disposable {
   lastMessage: { type: string; [key: string]: unknown } | undefined;
   /** How a created project is opened; the extension's own tests replace it. */
   open: (how: OpenHow, directory: string) => Thenable<unknown> = openProject;
+  /** Does a step that is due; the extension sets it. Returns whether the project was there to do it with. */
+  doStep: (step: PendingStep) => Promise<boolean> = () => Promise.resolve(false);
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -147,13 +167,16 @@ export class NewProjectPanel implements vscode.Disposable {
     });
   }
 
-  /** Sets values of the form and the folder; the extension's own tests and pictures use it. */
-  fill(values: Partial<FormValues>, directory?: string, filter?: string): void {
+  /**
+   * Sets values of the form and the folder; the extension's own tests and pictures use it.
+   * `point` names the plugin the page describes as if the pointer were on its chip.
+   */
+  fill(values: Partial<FormValues>, directory?: string, filter?: string, point?: string): void {
     if (directory) {
       this.directory = directory;
       this.post({ type: "directory", directory });
     }
-    this.post({ type: "fill", values, filter });
+    this.post({ type: "fill", values, filter, point });
   }
 
   private post(message: { type: string; [key: string]: unknown }): void {
@@ -184,6 +207,8 @@ export class NewProjectPanel implements vscode.Disposable {
           await this.open(record.how as OpenHow, this.created.directory);
         }
         return;
+      case "next":
+        return typeof record.step === "string" && NEXT_STEPS.includes(record.step) ? this.next(record.step as NextStep) : undefined;
       case "output":
         this.output.show();
         return;
@@ -266,7 +291,8 @@ export class NewProjectPanel implements vscode.Disposable {
           project: report.project,
           directory: report.directory,
           fileCount: report.files.length,
-          run: `${report.run.kind} · ${report.run.target}`,
+          target: report.run.target,
+          preview: preview(report),
         },
       });
       this.createdEmitter.fire(report);
@@ -276,6 +302,24 @@ export class NewProjectPanel implements vscode.Disposable {
     } finally {
       this.running = undefined;
     }
+  }
+
+  /**
+   * Does one of the next steps of the created project. A project that is not in the workspace
+   * is opened first; that restarts the extension, so the step is stored and done once the
+   * project is there.
+   */
+  private async next(step: NextStep): Promise<void> {
+    if (!this.created) {
+      return;
+    }
+    const pending: PendingStep = { directory: this.created.directory, step, at: Date.now() };
+    if (await this.doStep(pending)) {
+      return;
+    }
+    await this.context.globalState.update(PENDING_STEP_STATE, pending);
+    const folders = vscode.workspace.workspaceFolders?.length ?? 0;
+    await this.open(folders === 0 ? "current" : "add", pending.directory);
   }
 
   private async browse(): Promise<void> {

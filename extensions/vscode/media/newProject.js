@@ -60,6 +60,10 @@
     filter: "",
     /** `idle`: no name yet. `loading`, `ok` with `preview`, `error` with `message` and maybe `field`. */
     plan: { status: "idle" },
+    /** The last preview that was drawn, to mark what a change of the form added to it. */
+    drawn: undefined,
+    /** The plugin whose chip has the pointer or the focus. */
+    pointed: undefined,
     turn: 0,
     timer: undefined,
     log: [],
@@ -171,9 +175,13 @@
     const head = element("div", "card-head");
     head.append(icon(choice.icon), element("span", "card-name", choice.name), icon("check"));
     head.lastChild.classList.add("mark");
-    const badge = element("div", "badge code", `${choice.runProgram} · ${choice.runKind}`);
-    badge.title = t("Started by spakky run as: {0}", choice.runProgram);
-    card.append(head, element("div", "template-text", choice.description), badge);
+    const run = element("div", "template-run");
+    run.append(icon("play"), element("span", "", choice.runSummary));
+    card.append(head, element("div", "template-title", choice.title));
+    if (choice.example) {
+      card.append(element("div", "template-text", choice.example));
+    }
+    card.append(run);
     card.addEventListener("click", () => chooseTemplate(choice.name));
     return card;
   }
@@ -194,13 +202,13 @@
     const node = element("button", "chip");
     node.type = "button";
     node.dataset.name = plugin.name;
-    node.dataset.search = `${plugin.name} ${plugin.description} ${plugin.needsService ?? ""}`.toLowerCase();
+    node.dataset.search = `${plugin.name} ${plugin.package} ${plugin.description} ${plugin.needsService ?? ""}`.toLowerCase();
+    node.setAttribute("aria-describedby", "plugin-detail");
     node.append(icon("check"), element("span", "code", plugin.name));
     node.firstChild.classList.add("mark");
     if (plugin.needsService) {
       node.append(icon("server"));
     }
-    node.title = plugin.description;
     node.addEventListener("click", () => {
       if (locked(plugin.name)) {
         return;
@@ -211,33 +219,78 @@
       updatePlugins();
       changed();
     });
-    const describe = () => showPluginDetail(plugin);
+    const describe = () => {
+      state.pointed = plugin;
+      showPluginDetail();
+    };
     node.addEventListener("focus", describe);
     node.addEventListener("mouseenter", describe);
     return node;
   }
 
-  function showPluginDetail(plugin) {
+  function chosenPlugins() {
+    return state.model.groups.flatMap((group) => group.plugins).filter((item) => selected(item.name));
+  }
+
+  /** One fact of a plugin below its description: an icon and a few words. */
+  function detailFact(iconName, ...parts) {
+    const fact = element("span", "detail-fact");
+    fact.append(icon(iconName), ...parts);
+    return fact;
+  }
+
+  /** Says what the plugin under the pointer or the focus adds; without one, how to find out. */
+  function showPluginDetail() {
+    const plugin = state.pointed;
     form.detail.replaceChildren();
+    form.detail.classList.toggle("empty", !plugin);
     if (!plugin) {
-      const count = state.model.groups.flatMap((group) => group.plugins).filter((item) => selected(item.name)).length;
       form.detail.append(
-        count === 1 ? t("{0} plugin selected.", count) : t("{0} plugins selected.", count),
-        " ",
-        t("Point at a plugin to read what it adds."),
+        element("div", "", t("Point at a plugin, or move to it with the arrow keys, to read what it adds.")),
       );
       return;
     }
-    form.detail.append(element("span", "code detail-name", plugin.name), ` — ${plugin.description}`);
-    if (locked(plugin.name)) {
-      form.detail.append(" ", t("Comes with the {0} template.", state.values.template));
+    const first = element("div", "detail-text");
+    first.append(element("span", "code detail-name", plugin.name), ` — ${plugin.description}`);
+    const facts = element("div", "detail-facts");
+    facts.append(detailFact("package", element("span", "code", plugin.package)));
+    if (plugin.core.length > 0) {
+      facts.append(detailFact("add", t("Comes with {0}", plugin.core.join(", "))));
     }
+    if (plugin.needsService) {
+      facts.append(detailFact("server", t("Needs a running {0}", plugin.needsService)));
+    }
+    if (locked(plugin.name)) {
+      facts.append(detailFact("lock", t("Required by the {0} template", state.values.template)));
+    }
+    form.detail.append(first, facts);
+  }
+
+  /** The heading of one of the three steps of the form. */
+  function stepTitle(number, text, id) {
+    const title = element("h2", "step");
+    title.id = id;
+    const mark = element("span", "step-number", String(number));
+    mark.setAttribute("aria-hidden", "true");
+    title.append(mark, element("span", "", text));
+    return title;
+  }
+
+  /** The Spakky mark and the name of the page. */
+  function pageHead(title, ...below) {
+    const header = element("header", "page-head");
+    const mark = element("div", "brand");
+    mark.setAttribute("aria-hidden", "true");
+    mark.append(element("div", "brand-mark"));
+    const text = element("div", "page-head-text");
+    text.append(title, ...below);
+    header.append(mark, text);
+    return header;
   }
 
   function buildForm() {
     const page = element("div", "page");
-    const header = element("header", "page-head");
-    header.append(
+    const header = pageHead(
       element("h1", "", t("New Spakky Project")),
       element("p", "muted", t("Choose a template and plugins. The preview shows what spakky init will write.")),
     );
@@ -250,16 +303,28 @@
       create();
     });
 
-    // Name
-    const names = element("section", "section names");
+    // 1. Basics: what the project is called and where it goes.
+    const basics = element("section", "section");
+    basics.setAttribute("aria-labelledby", "basics-title");
+    const names = element("div", "names");
     const name = field("name", t("Project name"), "shop", "name");
     const pack = field("package", t("Python package"), "", "package");
     names.append(name.wrap, pack.wrap);
+    const location = element("div", "field location");
+    const locationLabel = element("label", "", t("Location"));
+    locationLabel.htmlFor = "location";
+    const locationRow = element("div", "location-row");
+    const path = element("input", "input code");
+    path.id = "location";
+    path.readOnly = true;
+    const browse = button(t("Browse…"), "button secondary", () => send({ type: "browse" }), "folder-opened");
+    locationRow.append(path, browse);
+    location.append(locationLabel, locationRow);
+    basics.append(stepTitle(1, t("Basics"), "basics-title"), names, location);
 
-    // Template
+    // 2. Template
     const templates = element("section", "section");
-    const templateTitle = element("h2", "", t("Template"));
-    templateTitle.id = "template-title";
+    const templateTitle = stepTitle(2, t("Template"), "template-title");
     const cards = element("div", "templates");
     cards.setAttribute("role", "radiogroup");
     cards.setAttribute("aria-labelledby", templateTitle.id);
@@ -267,11 +332,14 @@
     roving(cards, ".template", (card) => chooseTemplate(card.dataset.name));
     templates.append(templateTitle, cards);
 
-    // Plugins
+    // 3. Plugins and options
     const plugins = element("section", "section");
+    plugins.setAttribute("aria-labelledby", "extras-title");
     const pluginHead = element("div", "section-head");
-    const pluginTitle = element("h2", "", t("Plugins"));
+    const pluginTitle = element("h3", "subhead", t("Plugins"));
     pluginTitle.id = "plugin-title";
+    const count = element("span", "count");
+    pluginTitle.append(count);
     const search = element("input", "input search");
     search.type = "search";
     search.placeholder = t("Filter plugins");
@@ -294,16 +362,33 @@
       groups.append(row);
     }
     roving(groups, ".chip");
-    groups.addEventListener("mouseleave", () => showPluginDetail(undefined));
+    // The words stay on the chip that has the focus when the pointer leaves; without one they go.
+    const forget = () => {
+      const focused = document.activeElement?.closest?.(".chip");
+      state.pointed = focused
+        ? state.model.groups.flatMap((group) => group.plugins).find((plugin) => plugin.name === focused.dataset.name)
+        : undefined;
+      showPluginDetail();
+    };
+    groups.addEventListener("mouseleave", forget);
+    groups.addEventListener("focusout", () => setTimeout(forget));
     const none = element("p", "muted none", t("No plugin matches the filter."));
-    const detail = element("p", "muted detail");
+    const detail = element("div", "detail");
+    detail.id = "plugin-detail";
     detail.setAttribute("aria-live", "polite");
+    const legend = element("div", "legend");
+    for (const [name, words] of [
+      ["check", t("Selected")],
+      ["lock", t("Required by the template")],
+      ["server", t("Needs a running server")],
+    ]) {
+      const entry = element("span", "legend-entry");
+      entry.append(icon(name), words);
+      legend.append(entry);
+    }
     const services = element("div", "services");
-    plugins.append(pluginHead, groups, none, detail, services);
 
-    // Options
-    const options = element("section", "section");
-    options.append(element("h2", "", t("Options")));
+    const optionTitle = element("h3", "subhead", t("Options"));
     const optionRow = element("div", "options");
     const python = field("python", t("Python version"), "", "python", "python");
     const docker = element("label", "check");
@@ -321,20 +406,17 @@
     );
     docker.append(box, dockerText);
     optionRow.append(python.wrap, docker);
-    const location = element("div", "field location");
-    const locationLabel = element("label", "", t("Location"));
-    locationLabel.htmlFor = "location";
-    const locationRow = element("div", "location-row");
-    const path = element("input", "input code");
-    path.id = "location";
-    path.readOnly = true;
-    path.setAttribute("aria-describedby", "location-hint");
-    const browse = button(t("Browse…"), "button secondary", () => send({ type: "browse" }), "folder-opened");
-    locationRow.append(path, browse);
-    const locationHint = element("div", "hint");
-    locationHint.id = "location-hint";
-    location.append(locationLabel, locationRow, locationHint);
-    options.append(optionRow, location);
+    plugins.append(
+      stepTitle(3, t("Plugins and options"), "extras-title"),
+      pluginHead,
+      groups,
+      none,
+      detail,
+      legend,
+      services,
+      optionTitle,
+      optionRow,
+    );
 
     // Create
     const footer = element("div", "footer");
@@ -345,7 +427,7 @@
     status.setAttribute("aria-live", "polite");
     footer.append(submit, status);
 
-    main.append(names, templates, plugins, options, footer);
+    main.append(basics, templates, plugins, footer);
 
     const preview = element("aside", "preview");
     preview.setAttribute("aria-label", t("Preview"));
@@ -353,7 +435,8 @@
     page.append(header, layout);
     root.replaceChildren(page);
 
-    form = { name, pack, python, cards, groups, none, detail, services, path, locationHint, submit, status, preview, search };
+    state.pointed = undefined;
+    form = { name, pack, python, cards, groups, none, detail, count, services, path, submit, status, preview, search };
     updateTemplates();
     updatePlugins();
     updateDirectory();
@@ -398,10 +481,12 @@
       stop.tabIndex = 0;
     }
     form.none.hidden = shown > 0;
-    showPluginDetail(undefined);
-    const needy = state.model.groups
-      .flatMap((group) => group.plugins)
-      .filter((plugin) => plugin.needsService && selected(plugin.name));
+    const chosen = chosenPlugins();
+    form.count.textContent = String(chosen.length);
+    form.count.title = chosen.length === 1 ? t("{0} plugin selected", chosen.length) : t("{0} plugins selected", chosen.length);
+    form.count.setAttribute("aria-label", form.count.title);
+    showPluginDetail();
+    const needy = chosen.filter((plugin) => plugin.needsService);
     form.services.replaceChildren(
       ...needy.map((plugin) => {
         const notice = element("div", "notice warning");
@@ -428,43 +513,83 @@
     part.input.setAttribute("aria-invalid", String(invalid));
   }
 
-  function fileTree(rows) {
+  /** The path of each row of a tree, from the names of the folders above it. */
+  function rowPaths(rows) {
+    const above = [];
+    return rows.map((row) => {
+      above.length = row.depth;
+      above[row.depth] = row.name;
+      return above.join("/");
+    });
+  }
+
+  /** `fresh` names what a list has that the list drawn before did not; nothing is fresh the first time. */
+  function freshIn(before, now) {
+    const known = new Set(before ?? now);
+    return new Set(now.filter((item) => !known.has(item)));
+  }
+
+  function fileTree(rows, before) {
     const list = element("ul", "tree");
-    for (const row of rows) {
+    const paths = rowPaths(rows);
+    const fresh = freshIn(before && rowPaths(before), paths);
+    rows.forEach((row, index) => {
       const item = element("li", row.folder ? "folder" : "file");
+      item.classList.toggle("fresh", fresh.has(paths[index]));
       item.style.paddingLeft = `${row.depth * INDENT_PX}px`;
       item.append(icon(row.folder ? "folder" : "file"), element("span", "code", row.name));
       list.append(item);
-    }
+    });
     return list;
   }
 
-  function previewBody(preview) {
+  function countedTitle(title, count) {
+    const heading = element("h2", "", title);
+    heading.append(element("span", "count", String(count)));
+    return heading;
+  }
+
+  /** What a project holds: where it goes, its dependencies, then its files. `before` is the preview drawn last. */
+  function previewBody(preview, before) {
     const body = element("div", "preview-body");
     const facts = element("dl", "facts");
-    const fact = (label, value) => {
-      facts.append(element("dt", "", label), element("dd", "code", value));
+    const fact = (label, value, old) => {
+      const shown = element("dd", "code", value);
+      shown.classList.toggle("fresh", old !== undefined && old !== value);
+      facts.append(element("dt", "", label), shown);
     };
-    fact(t("Folder"), preview.directory);
-    fact(t("Package"), preview.package);
-    fact(t("Starts"), preview.run);
-    fact("Python", preview.python);
+    fact(t("Folder"), preview.directory, before?.directory);
+    fact(t("Package"), preview.package, before?.package);
+    fact(t("Starts"), preview.run, before?.run);
+    fact("Python", preview.python, before?.python);
     body.append(facts);
-    const filesTitle = element("h2", "", t("Files"));
-    filesTitle.append(element("span", "count", String(preview.fileCount)));
-    body.append(filesTitle, fileTree(preview.files));
-    const list = (title, names) => {
+    const list = (title, names, old) => {
       if (names.length === 0) {
         return;
       }
-      const heading = element("h2", "", title);
-      heading.append(element("span", "count", String(names.length)));
+      const fresh = freshIn(old, names);
       const items = element("ul", "packages");
-      items.append(...names.map((name) => element("li", "code", name)));
-      body.append(heading, items);
+      items.append(
+        ...names.map((name) => {
+          const item = element("li", "code", name);
+          item.classList.toggle("fresh", fresh.has(name));
+          return item;
+        }),
+      );
+      body.append(countedTitle(title, names.length), items);
     };
-    list(t("Runtime dependencies"), preview.dependencies);
-    list(t("Development dependencies"), preview.devDependencies);
+    list(t("Runtime dependencies"), preview.dependencies, before?.dependencies);
+    list(t("Development dependencies"), preview.devDependencies, before?.devDependencies);
+    body.append(countedTitle(t("Files"), preview.fileCount), fileTree(preview.files, before?.files));
+    if (preview.markerCount > 0) {
+      body.append(
+        element(
+          "p",
+          "muted markers code",
+          preview.markerCount === 1 ? t("+ {0} __init__.py", preview.markerCount) : t("+ {0} __init__.py files", preview.markerCount),
+        ),
+      );
+    }
     return body;
   }
 
@@ -483,8 +608,6 @@
     setHint(form.python, field === "python" ? plan.message : "", field === "python");
     form.pack.input.placeholder = plan.preview && !state.values.package ? plan.preview.package : "";
     form.python.input.placeholder = plan.preview?.python ?? "";
-    form.locationHint.textContent =
-      plan.status === "ok" ? t("The project folder will be {0}", plan.preview.directory) : "";
     form.submit.disabled = plan.status !== "ok";
     form.status.textContent =
       plan.status === "loading"
@@ -515,9 +638,13 @@
       notice.append(icon("error"), text);
       parts.push(notice);
     } else if (plan.preview) {
-      const body = previewBody(plan.preview);
+      // Only an answer of the command marks what is new; the wait before it shows the last one as it was.
+      const body = previewBody(plan.preview, plan.status === "ok" ? state.drawn : plan.preview);
       body.classList.toggle("stale", plan.status === "loading");
       parts.push(body);
+      if (plan.status === "ok") {
+        state.drawn = plan.preview;
+      }
     }
     form.preview.replaceChildren(...parts);
   }
@@ -543,13 +670,27 @@
     return box;
   }
 
-  function stage(iconName, iconClass, title, ...parts) {
+  /**
+   * A page without the form: creating, created, failed. It keeps the two columns of the form,
+   * with what the project holds on the right.
+   */
+  function stage(iconName, iconClass, title, preview, ...parts) {
     const page = element("div", "page stage");
     const head = element("h1", "stage-title");
     const mark = icon(iconName);
     mark.classList.add(...iconClass.split(" ").filter(Boolean));
     head.append(mark, element("span", "", title));
-    page.append(head, ...parts);
+    const layout = element("div", "layout");
+    const main = element("div", "form");
+    main.append(...parts);
+    layout.append(main);
+    if (preview) {
+      const aside = element("aside", "preview");
+      aside.setAttribute("aria-label", t("Preview"));
+      aside.append(element("h2", "", t("Preview")), previewBody(preview));
+      layout.append(aside);
+    }
+    page.append(pageHead(head), layout);
     root.replaceChildren(page);
     return page;
   }
@@ -560,10 +701,17 @@
     return row;
   }
 
+  /** The page with its title and one part below it, for the states before the form. */
+  function plainPage(part) {
+    const page = element("div", "page");
+    page.append(pageHead(element("h1", "", t("New Spakky Project"))), part);
+    root.replaceChildren(page);
+  }
+
   function renderLoading() {
     const wait = element("p", "muted");
     wait.append(icon("loading codicon-modifier-spin"), ` ${t("Reading the templates and plugins from spakky catalog…")}`);
-    root.replaceChildren(wait);
+    plainPage(wait);
   }
 
   function renderUnavailable() {
@@ -588,7 +736,7 @@
         button(t("Show Output"), "button secondary", () => send({ type: "output" })),
       ),
     );
-    root.replaceChildren(box);
+    plainPage(box);
   }
 
   function renderCreating() {
@@ -596,12 +744,22 @@
       "loading",
       "codicon-modifier-spin",
       t("Creating {0}…", state.creating),
+      state.drawn,
       element("p", "muted", t("spakky init writes the files, then uv resolves and installs the dependencies. This can take a minute the first time.")),
       logBox(),
       actions(button(t("Cancel"), "button secondary", () => send({ type: "cancel" }), "close")),
     );
     page.setAttribute("aria-busy", "true");
     page.querySelector("button").focus();
+  }
+
+  /** One thing to do with a created project: what it is, and the button that does it. */
+  function nextCard(iconName, title, text, label, step) {
+    const card = element("div", "tile");
+    const head = element("div", "tile-head");
+    head.append(icon(iconName), element("span", "", title));
+    card.append(head, element("p", "tile-text", text), button(label, "button secondary", () => send({ type: "next", step })));
+    return card;
   }
 
   function renderCreated() {
@@ -617,17 +775,17 @@
       button(t("Open in This Window"), "button secondary", () => send({ type: "open", how: "current" }), "folder-opened"),
       button(t("Add to Workspace"), "button secondary", () => send({ type: "open", how: "add" }), "new-folder"),
     );
-    const next = element("ul", "next muted");
-    for (const line of [
-      t("Spakky: Run Application starts it with {0}.", report.run),
-      t("Spakky: New... adds a use case, an entity or a controller."),
-      t("The Plugins view adds what the project needs later."),
-    ]) {
-      next.append(element("li", "", line));
-    }
+    const nextTitle = element("h2", "", t("Next steps"));
+    const nextHint = element("p", "muted next-hint", t("Each of these opens the project in this window first."));
+    const next = element("div", "tiles");
+    next.append(
+      nextCard("play", t("Run it"), t("spakky run starts {0}.", report.target), t("Run Application"), "run"),
+      nextCard("add", t("Add a class"), t("A use case, an entity, a controller, and more kinds."), t("New..."), "generate"),
+      nextCard("extensions", t("Add plugins"), t("A database, messaging, security, tracing."), t("Open Plugins"), "plugins"),
+    );
     const output = element("details", "output");
     output.append(element("summary", "", t("Output of spakky init and uv")), logBox());
-    stage("pass-filled", "passed", t("{0} is ready", report.project), summary, open, next, output);
+    stage("pass-filled", "passed", t("{0} is ready", report.project), report.preview, summary, open, nextTitle, nextHint, next, output);
     open.querySelector("button").focus();
   }
 
@@ -649,7 +807,15 @@
     const parts = state.failure.cancelled
       ? [element("p", "muted", t("The command was stopped. Files it had already written may remain in the project folder."))]
       : [notice];
-    stage(state.failure.cancelled ? "circle-slash" : "error", state.failure.cancelled ? "" : "failed", title, ...parts, again, logBox());
+    stage(
+      state.failure.cancelled ? "circle-slash" : "error",
+      state.failure.cancelled ? "" : "failed",
+      title,
+      state.drawn,
+      ...parts,
+      again,
+      logBox(),
+    );
     again.querySelector("button").focus();
   }
 
@@ -705,6 +871,14 @@
         state.filter = message.filter ?? state.filter;
         if (state.phase === "form") {
           render();
+          const pointed = state.model.groups.flatMap((group) => group.plugins).find((plugin) => plugin.name === message.point);
+          if (pointed) {
+            state.pointed = pointed;
+            const chipOf = form.groups.querySelector(`.chip[data-name="${CSS.escape(pointed.name)}"]`);
+            chipOf?.classList.add("pointed");
+            showPluginDetail();
+            form.detail.scrollIntoView({ block: "center" });
+          }
           requestPlan();
         }
         break;

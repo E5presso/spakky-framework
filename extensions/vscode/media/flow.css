@@ -41,12 +41,6 @@
   color: var(--vscode-descriptionForeground);
 }
 
-.card.here {
-  border-color: var(--vscode-focusBorder);
-  background: var(--vscode-list-inactiveSelectionBackground, var(--vscode-editorWidget-background));
-  box-shadow: inset 3px 0 0 var(--vscode-focusBorder);
-}
-
 .card.cycle {
   box-shadow: inset 3px 0 0 var(--vscode-errorForeground);
 }
@@ -149,17 +143,6 @@
 }
 
 /* Legend and the states without a flow. */
-.legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-4);
-  margin-top: var(--space-4);
-  padding-top: var(--space-2);
-  border-top: 1px solid var(--vscode-widget-border, var(--vscode-editorWidget-border, transparent));
-  font-size: 11px;
-  color: var(--vscode-descriptionForeground);
-}
-
 .legend .swatch {
   display: inline-block;
   width: 3px;

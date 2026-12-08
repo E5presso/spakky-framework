@@ -1,3 +1,4 @@
+import * as fs from "fs";
 import * as vscode from "vscode";
 import { LanguageClient, LanguageClientOptions, ServerOptions, State } from "vscode-languageclient/node";
 import { Cli } from "./cli";
@@ -5,7 +6,8 @@ import { registerCommands, Tools } from "./commands";
 import { FlowPanel } from "./flowPanel";
 import { CONFIGURATION_SECTION, locateSpakky, SERVER_SETTING } from "./locate";
 import { Focus, PodsResult } from "./model";
-import { NewProjectPanel } from "./newProjectPanel";
+import { NewProjectPanel, PENDING_STEP_STATE } from "./newProjectPanel";
+import { dueStep } from "./nextStep";
 import { openPlace } from "./places";
 import { chooseLanguage, language, setLanguage, t } from "./text";
 import { iconOf, kindOf } from "./podGroups";
@@ -48,6 +50,13 @@ const DASHBOARD_VIEW = "spakky.dashboard";
 const ENDPOINTS_VIEW = "spakky.endpoints";
 const PLUGINS_VIEW = "spakky.plugins";
 const FOCUS_DASHBOARD_COMMAND = "spakky.dashboard.focus";
+const FOCUS_PLUGINS_COMMAND = "spakky.plugins.focus";
+
+/** Whether two paths name the same place; a path that does not exist is compared as it is written. */
+function samePath(left: string, right: string): boolean {
+  const real = (file: string) => (fs.existsSync(file) ? fs.realpathSync(file) : file);
+  return real(left) === real(right);
+}
 /** Context key the title of the Endpoints view reads to offer "filter" or "clear filter". */
 const ENDPOINT_FILTER_CONTEXT = "spakky.endpointsFiltered";
 const ENABLE_FOR_PYTHON = "Enable for Python";
@@ -409,6 +418,36 @@ export async function activate(context: vscode.ExtensionContext): Promise<Spakky
   };
   const tools: Tools = { cli, store, runner, output, state: context.globalState };
   registerCommands(context, tools, filterEndpoints);
+  // A step of the page of a created project: done once the project is one the Dashboard lists.
+  newProject.doStep = async (step) => {
+    const project = store.projects.find((candidate) => samePath(candidate.directory, step.directory));
+    if (!project) {
+      return false;
+    }
+    if (step.step === "plugins") {
+      await vscode.commands.executeCommand(FOCUS_PLUGINS_COMMAND);
+    } else if (step.step === "generate") {
+      await vscode.commands.executeCommand("spakky.generate", vscode.Uri.file(project.directory));
+    } else {
+      await vscode.commands.executeCommand(FOCUS_DASHBOARD_COMMAND);
+      await vscode.commands.executeCommand("spakky.run", { data: { project } });
+    }
+    return true;
+  };
+  const doPendingStep = async () => {
+    const stored = context.globalState.get<unknown>(PENDING_STEP_STATE);
+    const directory = (stored as { directory?: unknown } | undefined)?.directory;
+    // The folder may be open under another name of the same place (`/tmp` and `/private/tmp`).
+    const open =
+      typeof directory === "string"
+        ? (vscode.workspace.workspaceFolders ?? []).filter((folder) => samePath(folder.uri.fsPath, directory)).map(() => directory)
+        : [];
+    const due = dueStep(stored, open, Date.now());
+    if (due && store.state === "some" && store.projects.some((project) => samePath(project.directory, due.directory))) {
+      await context.globalState.update(PENDING_STEP_STATE, undefined);
+      await newProject.doStep(due);
+    }
+  };
   const restart = async () => {
     // Another executable may answer from now on, with another catalog.
     cli.reset();
@@ -436,6 +475,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Spakky
     pluginView,
     applications,
     store.onDidChange(draw),
+    store.onDidChange(() => void doPendingStep()),
     runner.onDidChange(draw),
     vscode.commands.registerCommand("spakky.newProject", () => newProject.show()),
     vscode.commands.registerCommand("spakky.refreshPods", async () => showPods(tree, await readPods())),
