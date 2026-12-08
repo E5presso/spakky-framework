@@ -242,7 +242,14 @@ fn init_with_plugins_expect_unbounded_dependencies_and_their_environment_variabl
         .collect();
     assert_eq!(
         development,
-        ["pytest", "pytest-asyncio", "ruff", "pyrefly", "spakky-cli"]
+        [
+            "pytest",
+            "pytest-asyncio",
+            "ruff",
+            "pyrefly",
+            // The README runs the project with commands this version brings.
+            concat!("spakky-cli>=", env!("CARGO_PKG_VERSION")),
+        ]
     );
     assert_eq!(
         manifest["project"]["requires-python"].as_str(),
@@ -384,7 +391,11 @@ fn init_with_uv_expect_dependencies_added_by_uv_then_files_tidied() {
     );
     assert_eq!(
         calls[1],
-        "add --dev pytest pytest-asyncio ruff pyrefly spakky-cli celery-types"
+        concat!(
+            "add --dev pytest pytest-asyncio ruff pyrefly spakky-cli>=",
+            env!("CARGO_PKG_VERSION"),
+            " celery-types"
+        )
     );
     assert!(calls[2].starts_with("run --no-sync ruff check --select I --fix --quiet "));
     assert!(calls[3].starts_with("run --no-sync ruff format --quiet "));
@@ -928,6 +939,7 @@ fn init_options(scratch: &Scratch) -> spakky_cli::init::InitOptions {
         directory: scratch.root.clone(),
         sync: false,
         force: false,
+        docker: false,
     }
 }
 
@@ -1175,4 +1187,25 @@ fn generate_in_project_with_its_own_line_length_expect_imports_joined_up_to_it()
         "shop/tests/application/usecases/test_international_shipment_consignment_reconciliation_use_case.py",
     );
     assert!(test.contains(&format!("_use_case import {long}UseCase\n")));
+}
+
+#[test]
+fn init_expect_readme_that_runs_the_project_with_the_spakky_commands() {
+    for (template, run) in [
+        ("web", "uv run spakky run --watch\n"),
+        ("cli", "uv run spakky run -- greetings greet Spakky\n"),
+        ("worker", "uv run spakky run\n"),
+        ("minimal", "uv run spakky run\n"),
+    ] {
+        let scratch = Scratch::new("init-readme");
+
+        let output = scratch.spakky(&["init", "app", "--template", template, "--no-sync"]);
+
+        let readme = scratch.read("app/README.md");
+        assert!(output.status.success(), "{template}: {}", stderr(&output));
+        assert!(readme.contains(run), "{template}: {readme}");
+        assert!(readme.contains("uv run spakky test "), "{template}");
+        assert!(readme.contains("uv run spakky check "), "{template}");
+        assert!(!readme.contains("uv run pytest"), "{template}");
+    }
 }

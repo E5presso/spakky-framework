@@ -1,5 +1,6 @@
 //! What the scaffolding commands offer: project templates, the framework's
-//! core packages and plugins, and the kinds `spakky generate` writes.
+//! core packages and plugins, the kinds `spakky generate` writes, and the
+//! ways `spakky run` starts a project.
 //!
 //! The data is `catalog.toml`, compiled into the executable.
 
@@ -17,6 +18,7 @@ pub const CORE_CATEGORY: &str = "core";
 /// A name this similar to a known one is offered as "did you mean".
 const SUGGESTION_THRESHOLD: f64 = 0.6;
 const PACKAGE_PLACEHOLDER: &str = "{package}";
+const TARGET_PLACEHOLDER: &str = "{target}";
 
 /// Everything in `catalog.toml`.
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -29,6 +31,55 @@ pub struct Catalog {
     pub plugins: Vec<Package>,
     #[serde(rename(deserialize = "generate"))]
     pub generate: Vec<Kind>,
+    /// The ways a project starts (`[tool.spakky.run] kind`).
+    #[serde(rename(deserialize = "run"))]
+    pub run: Vec<RunKind>,
+}
+
+/// One way a project starts.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct RunKind {
+    /// `asgi`, `celery` or `module`.
+    pub kind: String,
+    pub description: String,
+    /// The form of `[tool.spakky.run] target` (`<module>:<attribute>`).
+    pub target: String,
+    /// What `uv run` starts, with `{target}` for the target.
+    pub command: Vec<String>,
+    /// The Python module that is the program (`uvicorn`), which a debugger starts.
+    pub module: String,
+    /// The arguments of that module.
+    pub arguments: Vec<String>,
+    /// Arguments the command gets in a container image, where it has to listen on every interface.
+    #[serde(default)]
+    pub container: Vec<String>,
+    /// The port the container image exposes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub port: Option<u16>,
+}
+
+impl RunKind {
+    /// `command` with the target filled in.
+    pub fn command_for(&self, target: &str) -> Vec<String> {
+        Self::filled(&self.command, target)
+    }
+
+    /// `module` with the target filled in.
+    pub fn module_for(&self, target: &str) -> String {
+        self.module.replace(TARGET_PLACEHOLDER, target)
+    }
+
+    /// `arguments` with the target filled in.
+    pub fn arguments_for(&self, target: &str) -> Vec<String> {
+        Self::filled(&self.arguments, target)
+    }
+
+    fn filled(words: &[String], target: &str) -> Vec<String> {
+        words
+            .iter()
+            .map(|word| word.replace(TARGET_PLACEHOLDER, target))
+            .collect()
+    }
 }
 
 /// A project `spakky init` can create.
@@ -144,6 +195,21 @@ impl Catalog {
                 Self::did_you_mean(wanted, known)
             ))
         })
+    }
+
+    /// The way to start a project called `kind`, or a usage failure that lists them.
+    pub fn run_kind(&self, kind: &str) -> Result<&RunKind, Failure> {
+        self.run
+            .iter()
+            .find(|known| known.kind == kind)
+            .ok_or_else(|| {
+                let known = self.run.iter().map(|known| known.kind.as_str());
+                Failure::usage(format!(
+                    "unknown run kind '{kind}'{}. Kinds: {}.",
+                    Self::did_you_mean(kind, known.clone()),
+                    known.collect::<Vec<_>>().join(", ")
+                ))
+            })
     }
 
     pub fn template(&self, name: &str) -> Result<&Template, Failure> {

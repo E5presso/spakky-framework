@@ -18,14 +18,24 @@ uses. Variables that are not commented out are required.
 
 ```bash
 {% if run.kind == "asgi" %}
-uv run --env-file .env uvicorn {{ run.target }} --reload
-{% elif run.kind == "celery" %}
-uv run --env-file .env celery -A {{ run.target }} worker
+uv run spakky run --watch
+{% elif template == "cli" %}
+uv run spakky run -- greetings greet Spakky
 {% else %}
-uv run --env-file .env python -m {{ run.target }}{% if template == "cli" %} greetings greet Spakky{% endif %}
-
+uv run spakky run
 {% endif %}
 ```
+
+`spakky run` starts what `[tool.spakky.run]` in `pyproject.toml` names
+{% if run.kind == "asgi" %}
+(`uvicorn {{ run.target }}`)
+{% elif run.kind == "celery" %}
+(`celery -A {{ run.target }} worker`)
+{% else %}
+(`python -m {{ run.target }}`)
+{% endif %}
+with the variables of `.env`. `--watch` starts it again when a source file
+changes, and `--print` shows the command without running it.
 
 ## Check
 
@@ -33,8 +43,23 @@ uv run --env-file .env python -m {{ run.target }}{% if template == "cli" %} gree
 uv run ruff check .
 uv run ruff format --check .
 uv run pyrefly check
-uv run pytest
-uv run spakky pods .
+uv run spakky test                       # pytest
+uv run spakky check                      # pod injection and event flow
+```
+
+```bash
+uv run spakky routes                     # the entry points of the application
+uv run spakky info                       # versions of the framework packages
+```
+
+## Image
+
+```bash
+{% if docker %}
+uv run spakky image                      # builds the Dockerfile
+{% else %}
+uv run spakky image                      # writes a Dockerfile and builds it
+{% endif %}
 ```
 
 ## Layout

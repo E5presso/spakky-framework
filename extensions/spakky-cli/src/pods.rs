@@ -457,6 +457,7 @@ impl PodGraph {
                 if dependency.state == DependencyState::Ambiguous {
                     found.push(Finding {
                         place: dependency.place.clone(),
+                        column: dependency.column + 1,
                         severity: Severity::Error,
                         message: self.language.ambiguous_injection(
                             dependency.candidates.len(),
@@ -477,6 +478,7 @@ impl PodGraph {
                 if dependency.state == DependencyState::Missing {
                     found.push(Finding {
                         place: dependency.place.clone(),
+                        column: dependency.column + 1,
                         severity: Severity::Warning,
                         message: self.language.missing_pod(&dependency.type_name),
                         related: Vec::new(),
@@ -498,6 +500,7 @@ impl PodGraph {
             names.push(self.pods[cycle[0]].name.as_str());
             let message = self.language.pod_cycle(&names.join(" -> "));
             let mut members = Vec::new();
+            let mut columns = Vec::new();
             for (position, pod) in cycle.iter().enumerate() {
                 let following = cycle[(position + 1) % cycle.len()];
                 for dependency in &self.pods[*pod].dependencies {
@@ -508,12 +511,14 @@ impl PodGraph {
                                 .language
                                 .injected_here(&self.pods[following].name, &self.pods[*pod].name),
                         });
+                        columns.push(dependency.column + 1);
                     }
                 }
             }
-            for member in &members {
+            for (member, column) in members.iter().zip(columns) {
                 found.push(Finding {
                     place: member.place.clone(),
+                    column,
                     severity: Severity::Error,
                     message: message.clone(),
                     related: members

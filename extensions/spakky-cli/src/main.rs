@@ -1,8 +1,9 @@
 //! The `spakky` command line.
 //!
-//! `serve`, `pods` and `events` analyze a project; `catalog`, `init`, `add`,
-//! `remove` and `generate` create and change one. Every command but `serve`
-//! can print its result as JSON.
+//! `serve`, `pods`, `events`, `check`, `routes` and `info` analyze a project;
+//! `catalog`, `init`, `add`, `remove` and `generate` create and change one;
+//! `run`, `test` and `image` start it, its tests and its image build. Every
+//! command but `serve` and `test` can print its result as JSON.
 
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
@@ -13,22 +14,28 @@ use clap::{ArgAction, Args, Parser, Subcommand};
 use serde::Serialize;
 use serde_json::json;
 use spakky_cli::catalog::{Catalog, Package};
+use spakky_cli::check::{CheckReport, check};
+use spakky_cli::container::{ENGINES, Engine};
 use spakky_cli::events::EventFlow;
 use spakky_cli::failure::Failure;
 use spakky_cli::generate::{GenerateOptions, GenerateReport, generate};
+use spakky_cli::image::{ImageOptions, ImageReport, image};
+use spakky_cli::info::{InfoReport, info};
 use spakky_cli::init::{DEFAULT_PYTHON, InitOptions, InitReport, init};
 use spakky_cli::plugins::{AddReport, PluginOptions, RemoveReport, add, remove};
 use spakky_cli::pods::PodGraph;
 use spakky_cli::projects::Projects;
 use spakky_cli::prompt::{Prompt, Terminal};
+use spakky_cli::routes::{RoutesReport, routes};
+use spakky_cli::run::{Launch, RunOptions, absolute, launch, test};
 use spakky_cli::server;
 use spakky_cli::source::load;
 use spakky_cli::symbols::SymbolTable;
 use spakky_cli::templates::Templates;
-use spakky_cli::uv::Uv;
+use spakky_cli::uv::{self, Uv};
 
 /// Command line of the Spakky framework: create projects, manage plugins,
-/// generate code and analyze pod injection and event flow.
+/// generate code, run and check a project, and analyze pod injection and event flow.
 #[derive(Parser)]
 #[command(name = "spakky", version, arg_required_else_help = true)]
 struct Cli {
@@ -63,6 +70,18 @@ enum Command {
     /// Generate a class of a kind, with its test
     #[command(visible_alias = "g")]
     Generate(GenerateArguments),
+    /// Start the application of a project
+    Run(RunArguments),
+    /// Run the tests of a project
+    Test(TestArguments),
+    /// Report the problems of pod injection and event flow; fails when there is an error
+    Check(CheckArguments),
+    /// Show the tools and the framework packages of a project
+    Info(InfoArguments),
+    /// List the entry points of a project: routes, rpcs, commands, event and task handlers
+    Routes(RoutesArguments),
+    /// Build the container image of a project
+    Image(ImageArguments),
 }
 
 #[derive(Args)]
@@ -106,6 +125,9 @@ struct InitArguments {
     /// Accept a project directory that is not empty; existing files are never overwritten
     #[arg(long)]
     force: bool,
+    /// Also write a Dockerfile and a .dockerignore (see `spakky image`)
+    #[arg(long)]
+    docker: bool,
     /// Print the result as JSON
     #[arg(long)]
     json: bool,
@@ -153,6 +175,108 @@ struct GenerateArguments {
     json: bool,
 }
 
+#[derive(Args)]
+struct RunArguments {
+    /// Project directory
+    #[arg(long, value_name = "DIR", default_value = ".")]
+    project: PathBuf,
+    /// Start the application again when a source file changes
+    #[arg(long)]
+    watch: bool,
+    /// Address to listen on (run kind `asgi`)
+    #[arg(long)]
+    host: Option<String>,
+    /// Port to listen on (run kind `asgi`)
+    #[arg(long)]
+    port: Option<u16>,
+    /// File of environment variables [default: .env of the project, if it exists]
+    #[arg(long, value_name = "FILE")]
+    env_file: Option<PathBuf>,
+    /// Run kind, instead of `[tool.spakky.run] kind` (see `spakky catalog`)
+    #[arg(long)]
+    kind: Option<String>,
+    /// Run target, instead of `[tool.spakky.run] target`
+    #[arg(long)]
+    target: Option<String>,
+    /// Print the command instead of running it
+    #[arg(long)]
+    print: bool,
+    /// With --print: print the command as JSON
+    #[arg(long, requires = "print")]
+    json: bool,
+    /// Arguments passed on to the application
+    #[arg(last = true, value_name = "ARGS")]
+    arguments: Vec<String>,
+}
+
+#[derive(Args)]
+struct TestArguments {
+    /// Project directory
+    #[arg(long, value_name = "DIR", default_value = ".")]
+    project: PathBuf,
+    /// Run the tests again when a source file changes
+    #[arg(long)]
+    watch: bool,
+    /// Arguments passed on to pytest
+    #[arg(last = true, value_name = "ARGS")]
+    arguments: Vec<String>,
+}
+
+#[derive(Args)]
+struct CheckArguments {
+    /// Directory to analyze
+    #[arg(default_value = ".")]
+    root: PathBuf,
+    /// Fail on warnings too
+    #[arg(long)]
+    strict: bool,
+    /// Print the diagnostics as JSON
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Args)]
+struct InfoArguments {
+    /// Project directory
+    #[arg(long, value_name = "DIR", default_value = ".")]
+    project: PathBuf,
+    /// Print the result as JSON
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Args)]
+struct RoutesArguments {
+    /// Directory to analyze
+    #[arg(default_value = ".")]
+    root: PathBuf,
+    /// Print the entry points as JSON
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Args)]
+struct ImageArguments {
+    /// Project directory
+    #[arg(long, value_name = "DIR", default_value = ".")]
+    project: PathBuf,
+    /// Image tag [default: <project name>:<version>]
+    #[arg(long, short)]
+    tag: Option<String>,
+    /// Only write the Dockerfile and .dockerignore the project lacks
+    #[arg(long)]
+    no_build: bool,
+    /// Container engine that builds the image
+    #[arg(long, value_parser = ENGINES, default_value = ENGINES[0])]
+    engine: String,
+    /// Push the image to its registry after the build
+    #[arg(long, conflicts_with = "no_build")]
+    push: bool,
+    /// Print the result as JSON
+    #[arg(long)]
+    json: bool,
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let timings = cli.timings > 0;
@@ -183,7 +307,98 @@ fn main() -> ExitCode {
         Command::Generate(arguments) => {
             finish(run_generate(&arguments), arguments.json, describe_generate)
         }
+        Command::Run(arguments) => run_application(&arguments),
+        Command::Test(arguments) => run_tests(&arguments),
+        Command::Check(arguments) => {
+            let strict = arguments.strict;
+            finish_with(
+                check(&arguments.root),
+                arguments.json,
+                CheckReport::describe,
+                |report| {
+                    if report.fails(strict) {
+                        ExitCode::FAILURE
+                    } else {
+                        ExitCode::SUCCESS
+                    }
+                },
+            )
+        }
+        Command::Info(arguments) => finish(
+            Catalog::load().and_then(|catalog| info(&arguments.project, &catalog, &Uv::locate())),
+            arguments.json,
+            InfoReport::describe,
+        ),
+        Command::Routes(arguments) => finish(
+            routes(&arguments.root),
+            arguments.json,
+            RoutesReport::describe,
+        ),
+        Command::Image(arguments) => {
+            finish(run_image(&arguments), arguments.json, ImageReport::describe)
+        }
     }
+}
+
+/// `spakky run`: print the command, or become the application and end with its exit code.
+fn run_application(arguments: &RunArguments) -> ExitCode {
+    let options = RunOptions {
+        project: arguments.project.clone(),
+        kind: arguments.kind.clone(),
+        target: arguments.target.clone(),
+        host: arguments.host.clone(),
+        port: arguments.port,
+        env_file: arguments.env_file.clone(),
+        watch: arguments.watch,
+        arguments: arguments.arguments.clone(),
+    };
+    let planned = Catalog::load().and_then(|catalog| launch(&options, &catalog, &Uv::locate()));
+    if arguments.print {
+        return finish(planned, arguments.json, |launch: &Launch| {
+            launch.shown() + "\n"
+        });
+    }
+    exit_as(planned.and_then(|launch| launch.invocation().supervise(launch.watched(), uv::MISSING)))
+}
+
+/// `spakky test`: become `pytest` and end with its exit code.
+fn run_tests(arguments: &TestArguments) -> ExitCode {
+    exit_as(
+        test(&arguments.project, &arguments.arguments, &Uv::locate()).and_then(|invocation| {
+            let watched = if arguments.watch {
+                Some(absolute(&arguments.project)?)
+            } else {
+                None
+            };
+            invocation.supervise(watched.as_deref(), uv::MISSING)
+        }),
+    )
+}
+
+/// End with the exit code of the program a command became, or with its own failure.
+fn exit_as(ended: Result<u8, Failure>) -> ExitCode {
+    match ended {
+        Ok(code) => ExitCode::from(code),
+        Err(failure) => {
+            eprintln!("error: {failure}");
+            ExitCode::from(failure.exit_code())
+        }
+    }
+}
+
+fn run_image(arguments: &ImageArguments) -> Result<ImageReport, Failure> {
+    let options = ImageOptions {
+        project: arguments.project.clone(),
+        tag: arguments.tag.clone(),
+        build: !arguments.no_build,
+        push: arguments.push,
+    };
+    image(
+        &options,
+        &Catalog::load()?,
+        &Templates::load()?,
+        &Engine::locate(&arguments.engine),
+    )
 }
 
 fn analyze(arguments: &Analysis, pods: bool, timings: bool) -> ExitCode {
@@ -249,6 +464,7 @@ fn run_init(arguments: &InitArguments) -> Result<InitReport, Failure> {
         directory: arguments.directory.clone(),
         sync: !arguments.no_sync,
         force: arguments.force,
+        docker: arguments.docker,
     };
     // Questions go to stderr, so only stdin and stderr have to be a terminal.
     let interactive = std::io::stdin().is_terminal() && std::io::stderr().is_terminal();
@@ -284,13 +500,23 @@ fn run_generate(arguments: &GenerateArguments) -> Result<GenerateReport, Failure
 fn finish<T: Serialize>(
     result: Result<T, Failure>,
     as_json: bool,
-    describe: fn(&T) -> String,
+    describe: impl Fn(&T) -> String,
+) -> ExitCode {
+    finish_with(result, as_json, describe, |_| ExitCode::SUCCESS)
+}
+
+/// [`finish`] for a command whose result decides the exit code, as `judge` reads it.
+fn finish_with<T: Serialize>(
+    result: Result<T, Failure>,
+    as_json: bool,
+    describe: impl Fn(&T) -> String,
+    judge: impl Fn(&T) -> ExitCode,
 ) -> ExitCode {
     match result {
         Ok(report) if as_json => match serde_json::to_string_pretty(&report) {
             Ok(text) => {
                 println!("{text}");
-                ExitCode::SUCCESS
+                judge(&report)
             }
             Err(error) => {
                 eprintln!("error: {error}");
@@ -299,7 +525,7 @@ fn finish<T: Serialize>(
         },
         Ok(report) => {
             print!("{}", describe(&report));
-            ExitCode::SUCCESS
+            judge(&report)
         }
         Err(failure) => {
             if as_json {
@@ -323,6 +549,10 @@ fn describe_catalog(catalog: &Catalog) -> String {
     text += "\nKinds (spakky generate <kind> <Name>)\n";
     for kind in &catalog.generate {
         text += &format!("  {:<18} {}\n", kind.name, kind.description);
+    }
+    text += "\nRun kinds ([tool.spakky.run] kind)\n";
+    for run in &catalog.run {
+        text += &format!("  {:<18} {}\n", run.kind, run.description);
     }
     text
 }
@@ -350,7 +580,8 @@ fn describe_init(report: &InitReport) -> String {
     if !report.synced {
         text += "  uv sync\n";
     }
-    text += "  uv run pytest\n";
+    text += "  uv run spakky test\n";
+    text += "  uv run spakky run\n";
     text
 }
 

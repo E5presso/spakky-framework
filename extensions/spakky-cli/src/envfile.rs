@@ -7,6 +7,11 @@ pub const ENV_EXAMPLE_FILE: &str = ".env.example";
 const BLOCK_START: &str = "# >>> ";
 const BLOCK_END: &str = "# <<< ";
 const COMMENT: &str = "# ";
+const EXPORT: &str = "export ";
+const ASSIGNMENT: char = '=';
+const QUOTES: [char; 2] = ['"', '\''];
+/// What starts a comment after a value that is not quoted.
+const INLINE_COMMENT: &str = " #";
 
 /// The text of an `.env.example`.
 pub struct EnvFile;
@@ -86,6 +91,42 @@ impl EnvFile {
             return String::new();
         }
         kept.join("\n") + "\n"
+    }
+
+    /// The variables a dotenv text sets, in the order they are written.
+    ///
+    /// Reads `NAME=value` lines, with `export ` allowed in front, quotes
+    /// around the value removed, and comments and blank lines skipped.
+    pub fn values(text: &str) -> Vec<(String, String)> {
+        text.lines()
+            .filter_map(|line| {
+                let line = line.trim();
+                let line = line.strip_prefix(EXPORT).map_or(line, str::trim_start);
+                if line.starts_with(COMMENT.trim_end()) {
+                    return None;
+                }
+                let (name, value) = line.split_once(ASSIGNMENT)?;
+                let name = name.trim();
+                if name.is_empty() {
+                    return None;
+                }
+                Some((name.to_owned(), Self::unquoted(value.trim()).to_owned()))
+            })
+            .collect()
+    }
+
+    /// A value without its quotes, or without the comment that follows it.
+    fn unquoted(value: &str) -> &str {
+        for quote in QUOTES {
+            if let Some(inner) = value.strip_prefix(quote)
+                && let Some(end) = inner.find(quote)
+            {
+                return &inner[..end];
+            }
+        }
+        value
+            .split_once(INLINE_COMMENT)
+            .map_or(value, |(before, _)| before.trim_end())
     }
 
     fn has(text: &str, package: &str) -> bool {

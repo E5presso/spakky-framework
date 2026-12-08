@@ -33,7 +33,8 @@ fn help_expect_every_command_listed() {
 
     assert!(output.status.success());
     for command in [
-        "serve", "pods", "events", "catalog", "init", "add", "remove", "generate",
+        "serve", "pods", "events", "catalog", "init", "add", "remove", "generate", "run", "test",
+        "check", "info", "routes", "image",
     ] {
         assert!(
             stdout(&output).contains(&format!("\n  {command}")),
@@ -41,7 +42,8 @@ fn help_expect_every_command_listed() {
         );
     }
     for command in [
-        "pods", "events", "catalog", "init", "add", "remove", "generate", "g",
+        "pods", "events", "catalog", "init", "add", "remove", "generate", "g", "run", "test",
+        "check", "info", "routes", "image",
     ] {
         assert!(
             scratch.spakky(&[command, "--help"]).status.success(),

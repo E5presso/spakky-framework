@@ -1,4 +1,4 @@
-# What `spakky init`, `spakky add`, `spakky remove` and `spakky generate` offer.
+# What `spakky init`, `spakky add`, `spakky remove`, `spakky generate` and `spakky run` offer.
 #
 # `tests/catalog.rs` fails when this file and the workspace disagree: every
 # `plugins/*` and `core/*` member of the root `pyproject.toml` must be listed
@@ -33,6 +33,41 @@ name = "minimal"
 description = "Core container only: one @UseCase resolved from the container"
 plugins = []
 run = { kind = "module", target = "{package}.main" }
+
+# ---------------------------------------------------------------------------
+# How a project starts: `[tool.spakky.run] kind`, read by `spakky run`
+#
+# `command` is what `spakky run` starts through `uv run`, with `{target}`
+# standing for `[tool.spakky.run] target`. `module` is the Python module a
+# debugger starts instead, with `arguments`. In a container image the command
+# gets the `container` arguments, and `port` is the port the image exposes.
+# ---------------------------------------------------------------------------
+
+[[run]]
+kind = "asgi"
+description = "ASGI application served by uvicorn"
+target = "<module>:<attribute>"
+command = ["uvicorn", "{target}"]
+module = "uvicorn"
+arguments = ["{target}"]
+container = ["--host", "0.0.0.0", "--port", "8000"]
+port = 8000
+
+[[run]]
+kind = "celery"
+description = "Celery worker"
+target = "<module>:<attribute>"
+command = ["celery", "-A", "{target}", "worker"]
+module = "celery"
+arguments = ["-A", "{target}", "worker"]
+
+[[run]]
+kind = "module"
+description = "Python module run as `python -m <module>`"
+target = "<module>"
+command = ["python", "-m", "{target}"]
+module = "{target}"
+arguments = []
 
 # ---------------------------------------------------------------------------
 # Core feature packages (`core/*` except `spakky` itself)

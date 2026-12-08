@@ -9,6 +9,7 @@ use serde_json::json;
 use crate::catalog::{CORE_CATEGORY, Catalog, FRAMEWORK, Package, Run, Template};
 use crate::envfile::EnvFile;
 use crate::failure::Failure;
+use crate::image;
 use crate::layout::DEFAULT_WIDTH;
 use crate::naming::Name;
 use crate::plan::Plan;
@@ -24,7 +25,16 @@ const PYTHON_MAJOR: &str = "3";
 const COMMON_TEMPLATES: &str = "init/common";
 const TEMPLATE_ROOT: &str = "init";
 /// Development tools every new project gets.
-const DEVELOPMENT_TOOLS: [&str; 5] = ["pytest", "pytest-asyncio", "ruff", "pyrefly", "spakky-cli"];
+///
+/// The generated README runs the project with `spakky run`, `spakky test` and
+/// `spakky check`, so the project needs a command line at least as new as this one.
+const DEVELOPMENT_TOOLS: [&str; 5] = [
+    "pytest",
+    "pytest-asyncio",
+    "ruff",
+    "pyrefly",
+    concat!("spakky-cli>=", env!("CARGO_PKG_VERSION")),
+];
 const PYTHON_EXTENSION: &str = ".py";
 
 const NAME_QUESTION: &str = "Project name";
@@ -45,6 +55,8 @@ pub struct InitOptions {
     pub sync: bool,
     /// Whether a project directory that holds files already is accepted.
     pub force: bool,
+    /// Whether the project gets a `Dockerfile` and a `.dockerignore`.
+    pub docker: bool,
 }
 
 /// What `spakky init` did.
@@ -148,6 +160,7 @@ pub fn init(
         "template": template.name,
         "plugins": names,
         "run": run,
+        "docker": options.docker,
         "env": environment,
         // With `uv`, the dependencies are added afterwards so that they get version bounds.
         "dependencies": if options.sync { unresolved } else { &distributions },
@@ -162,6 +175,12 @@ pub fn init(
                 &Templates::target(&name, directory, &package, ""),
                 templates.render(&name, &context, DEFAULT_WIDTH)?,
             );
+        }
+    }
+    if options.docker {
+        let kind = catalog.run_kind(&run.kind)?;
+        for (path, content) in image::files(templates, &options.python, kind, &run.target)? {
+            plan.add(&path, content);
         }
     }
     let written = plan.write()?;

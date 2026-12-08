@@ -23,6 +23,17 @@ const LOCK_FILE: &str = "uv.lock";
 const LOCK_PACKAGES: &str = "package";
 const NAME_KEY: &str = "name";
 const SOURCE_DIRECTORY: &str = "src";
+const VERSION_KEY: &str = "version";
+const REQUIRES_PYTHON_KEY: &str = "requires-python";
+const GROUPS_TABLE: &str = "dependency-groups";
+/// `[tool.spakky.run]`: how the application starts.
+pub const RUN_TABLE: &str = "run";
+pub const RUN_KIND_KEY: &str = "kind";
+pub const RUN_TARGET_KEY: &str = "target";
+/// What separates a requirement from its environment marker.
+const MARKER_SEPARATOR: char = ';';
+const EXTRAS_OPENING: char = '[';
+const EXTRAS_CLOSING: char = ']';
 
 /// A project's `pyproject.toml`.
 #[derive(Debug)]
@@ -120,6 +131,120 @@ impl Manifest {
             .flatten()
             .filter_map(Value::as_str)
             .any(|requirement| Self::required_name(requirement) == wanted)
+    }
+
+    /// `[project] name`.
+    pub fn name(&self) -> Option<String> {
+        self.project_text(NAME_KEY)
+    }
+
+    /// `[project] version`.
+    pub fn version(&self) -> Option<String> {
+        self.project_text(VERSION_KEY)
+    }
+
+    /// `[project] requires-python` (`>=3.12`).
+    pub fn requires_python(&self) -> Option<String> {
+        self.project_text(REQUIRES_PYTHON_KEY)
+    }
+
+    fn project_text(&self, key: &str) -> Option<String> {
+        self.document
+            .get(PROJECT_TABLE)?
+            .get(key)?
+            .as_str()
+            .map(str::to_owned)
+    }
+
+    /// `[tool.spakky.run] kind`.
+    pub fn run_kind(&self) -> Option<String> {
+        self.run_text(RUN_KIND_KEY)
+    }
+
+    /// `[tool.spakky.run] target`.
+    pub fn run_target(&self) -> Option<String> {
+        self.run_text(RUN_TARGET_KEY)
+    }
+
+    fn run_text(&self, key: &str) -> Option<String> {
+        self.document
+            .get(TOOL_TABLE)?
+            .get(SPAKKY_TABLE)?
+            .get(RUN_TABLE)?
+            .get(key)?
+            .as_str()
+            .map(str::to_owned)
+    }
+
+    /// The distributions `uv.lock` pins, with their versions; None when there is no readable lock.
+    ///
+    /// Names are normalized as package indexes compare them.
+    pub fn locked(&self) -> Option<Vec<(String, String)>> {
+        let lock = fs::read_to_string(self.directory.join(LOCK_FILE))
+            .ok()?
+            .parse::<toml::Table>()
+            .ok()?;
+        let packages = lock.get(LOCK_PACKAGES)?.as_array()?;
+        Some(
+            packages
+                .iter()
+                .filter_map(|package| {
+                    let name = package.get(NAME_KEY)?.as_str()?;
+                    let version = package
+                        .get(VERSION_KEY)
+                        .and_then(toml::Value::as_str)
+                        .unwrap_or_default();
+                    Some((Self::normalized(name), version.to_owned()))
+                })
+                .collect(),
+        )
+    }
+
+    /// The distributions `pyproject.toml` requires, each with the version it asks for.
+    ///
+    /// `[project] dependencies` first, then every group of `[dependency-groups]`;
+    /// a distribution named twice is listed once. The version is what follows
+    /// the name (`>=16.0.0`), empty when the requirement has none.
+    pub fn required(&self) -> Vec<(String, String)> {
+        let groups = self
+            .document
+            .get(GROUPS_TABLE)
+            .and_then(Item::as_table_like)
+            .into_iter()
+            .flat_map(|groups| groups.iter())
+            .filter_map(|(_, group)| group.as_array());
+        let mut found: Vec<(String, String)> = Vec::new();
+        for requirement in self
+            .requirements()
+            .into_iter()
+            .chain(groups)
+            .flatten()
+            .filter_map(Value::as_str)
+        {
+            let name = Self::required_name(requirement);
+            if !found.iter().any(|(known, _)| *known == name) {
+                found.push((name, Self::required_version(requirement)));
+            }
+        }
+        found
+    }
+
+    /// What a requirement asks of the version (`>=1` of `spakky-data[x]>=1; python_version > "3"`).
+    fn required_version(requirement: &str) -> String {
+        let requirement = requirement
+            .split_once(MARKER_SEPARATOR)
+            .map_or(requirement, |(before, _)| before)
+            .trim();
+        let after_name = requirement
+            .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')))
+            .map_or("", |at| &requirement[at..]);
+        let after_extras = match after_name.trim_start().strip_prefix(EXTRAS_OPENING) {
+            Some(extras) => extras
+                .split_once(EXTRAS_CLOSING)
+                .map_or("", |(_, after)| after),
+            None => after_name,
+        };
+        after_extras.trim().to_owned()
     }
 
     fn requirements(&self) -> Option<&Array> {

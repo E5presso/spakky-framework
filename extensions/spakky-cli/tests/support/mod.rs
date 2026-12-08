@@ -84,6 +84,30 @@ impl Scratch {
     }
 }
 
+impl Scratch {
+    /// An executable called `name` that records its arguments in `<name>.log`,
+    /// one call per line, and exits with `code`.
+    #[cfg(unix)]
+    pub fn fake(&self, name: &str, code: i32) -> PathBuf {
+        let log = self.path(&format!("{name}.log"));
+        self.script(
+            name,
+            &format!("echo \"$@\" >> '{}'\nexit {code}\n", log.display()),
+        )
+    }
+
+    /// An executable called `name` that runs the shell commands of `body`.
+    #[cfg(unix)]
+    pub fn script(&self, name: &str, body: &str) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+
+        let path = self.path(&format!("fake-{name}.sh"));
+        fs::write(&path, format!("#!/bin/sh\n{body}")).expect("write the fake executable");
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).expect("make it executable");
+        path
+    }
+}
+
 impl Drop for Scratch {
     fn drop(&mut self) {
         // A directory that is already gone needs no removal.

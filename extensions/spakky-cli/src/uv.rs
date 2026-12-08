@@ -1,12 +1,11 @@
-//! The one place that starts `uv`. The scaffolding commands never touch the
-//! network themselves: resolving and installing packages is left to `uv`.
+//! The `uv` command lines. The commands never touch the network themselves:
+//! resolving and installing packages, and running the project's Python, is left to `uv`.
 
 use std::ffi::OsString;
-use std::io::{self, ErrorKind};
 use std::path::Path;
-use std::process::{Command, Stdio};
 
 use crate::failure::Failure;
+use crate::process::Invocation;
 
 /// Environment variable that names the `uv` executable to start instead of `uv` on `PATH`.
 pub const UV_ENVIRONMENT: &str = "SPAKKY_UV";
@@ -15,6 +14,13 @@ const ADD_COMMAND: &str = "add";
 const REMOVE_COMMAND: &str = "remove";
 const DEV_FLAG: &str = "--dev";
 const RUN_COMMAND: &str = "run";
+const ENV_FILE_FLAG: &str = "--env-file";
+const VERSION_FLAG: &str = "--version";
+/// What to do about a missing `uv` when a command only wanted it to install packages.
+const MISSING_FOR_SYNC: &str =
+    "Install uv (https://docs.astral.sh/uv/) or pass --no-sync to only write the files.";
+/// What to do about a missing `uv` when a command cannot work without it.
+pub const MISSING: &str = "Install uv (https://docs.astral.sh/uv/).";
 /// Keeps `uv run` from installing anything: tidying only uses what is there.
 const NO_SYNC_FLAG: &str = "--no-sync";
 const RUFF_PROGRAM: &str = "ruff";
@@ -81,24 +87,50 @@ impl Uv {
         self.start(project, &arguments)
     }
 
+    /// `uv run [--env-file <file>] <command>` in `project`, ready to start.
+    ///
+    /// `uv` reads the variables of `env_file` into the environment of the command.
+    pub fn run(&self, project: &Path, env_file: Option<&str>, command: &[String]) -> Invocation {
+        let mut arguments = vec![RUN_COMMAND.to_owned()];
+        if let Some(file) = env_file {
+            arguments.extend([ENV_FILE_FLAG.to_owned(), file.to_owned()]);
+        }
+        arguments.extend(command.iter().cloned());
+        Invocation::new(&self.program, arguments, project)
+    }
+
+    /// The name `uv` is started by.
+    pub fn program(&self) -> String {
+        self.program.to_string_lossy().into_owned()
+    }
+
+    /// What `uv --version` prints after the name (`0.13.3 (Homebrew ...)`); None when `uv` cannot be started.
+    pub fn version(&self) -> Option<String> {
+        let directory = std::env::current_dir().ok()?;
+        let output = Invocation::new(&self.program, vec![VERSION_FLAG.to_owned()], &directory)
+            .capture()
+            .ok()
+            .filter(|output| output.status.success())?;
+        let text = String::from_utf8_lossy(&output.stdout);
+        let line = text.lines().next()?.trim();
+        let version = line.strip_prefix(UV_PROGRAM).unwrap_or(line).trim();
+        (!version.is_empty()).then(|| version.to_owned())
+    }
+
     fn start(&self, project: &Path, arguments: &[&str]) -> Result<(), Failure> {
-        // uv's own output goes to stderr so that `--json` keeps stdout to itself.
-        let status = Command::new(&self.program)
-            .args(arguments)
-            .current_dir(project)
-            .stdin(Stdio::null())
-            .stdout(Stdio::from(io::stderr()))
-            .status();
-        let shown = format!("{} {}", self.program.to_string_lossy(), arguments.join(" "));
-        match status {
+        let invocation = Invocation::new(
+            &self.program,
+            arguments
+                .iter()
+                .map(|argument| (*argument).to_owned())
+                .collect(),
+            project,
+        );
+        let shown = invocation.shown();
+        match invocation.complete() {
             Ok(status) if status.success() => Ok(()),
             Ok(status) => Err(Failure::failed(format!("`{shown}` failed ({status})"))),
-            Err(error) if error.kind() == ErrorKind::NotFound => Err(Failure::failed(format!(
-                "`{}` was not found. Install uv (https://docs.astral.sh/uv/) or pass --no-sync \
-                 to only write the files.",
-                self.program.to_string_lossy()
-            ))),
-            Err(error) => Err(Failure::failed(format!("cannot start `{shown}`: {error}"))),
+            Err(error) => Err(invocation.start_failure(&error, MISSING_FOR_SYNC)),
         }
     }
 }

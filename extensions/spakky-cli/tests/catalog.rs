@@ -172,3 +172,23 @@ fn templates_expect_known_plugins_and_files_for_every_template_and_kind() {
         }
     }
 }
+
+#[test]
+fn run_kinds_expect_every_kind_a_template_starts_as_with_a_command_for_its_target() {
+    let catalog = Catalog::load().expect("the catalog");
+
+    for template in &catalog.templates {
+        let run = template.run.for_package("shop");
+        let kind = catalog
+            .run_kind(&run.kind)
+            .unwrap_or_else(|failure| panic!("{}: {failure}", template.name));
+        assert!(
+            kind.command_for(&run.target).contains(&run.target),
+            "{}: the command of '{}' does not name the target",
+            template.name,
+            kind.kind
+        );
+    }
+    let kinds: Vec<&str> = catalog.run.iter().map(|run| run.kind.as_str()).collect();
+    assert_eq!(kinds, ["asgi", "celery", "module"]);
+}

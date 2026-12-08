@@ -76,6 +76,8 @@ const CONSTRUCTOR_METHODS: [&str; 2] = ["__init__", "__post_init__"];
 const PROPERTY_DECORATORS: [&str; 2] = ["property", "cached_property"];
 /// Assignments are read twice so a name bound late in a body is known to earlier uses.
 const ENVIRONMENT_PASSES: usize = 2;
+/// Column of a finding that is about its whole line.
+const WHOLE_LINE: u32 = 1;
 
 /// One possible type of an expression.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -1632,6 +1634,8 @@ impl EventFlow {
         let mut found = Vec::new();
         let finding = |place: Place, severity: Severity, message: String| Finding {
             place,
+            // The flow model keeps the line of an emission, not where in the line it is.
+            column: WHOLE_LINE,
             severity,
             message,
             related: Vec::new(),

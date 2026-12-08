@@ -1,0 +1,14 @@
+# The image builds a virtual environment of its own.
+.venv
+
+# Local settings and secrets stay out of the image: pass them when the
+# container starts (`docker run --env-file .env`).
+.env
+
+.git
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
