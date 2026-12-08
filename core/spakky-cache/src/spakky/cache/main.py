@@ -3,6 +3,7 @@
 from spakky.core.application.application import SpakkyApplication
 
 from spakky.cache.aspects.cache_aspect import AsyncCacheAspect, CacheAspect
+from spakky.cache.post_processor import CacheProviderValidationPostProcessor
 
 
 def initialize(app: SpakkyApplication) -> None:
@@ -13,3 +14,4 @@ def initialize(app: SpakkyApplication) -> None:
     """
     app.add(CacheAspect)
     app.add(AsyncCacheAspect)
+    app.add(CacheProviderValidationPostProcessor)

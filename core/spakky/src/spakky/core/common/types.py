@@ -68,6 +68,12 @@ def get_callable_methods(obj: object) -> list[tuple[str, Callable[..., Any]]]:
 
     Uses inspect.getmembers_static() to avoid invoking descriptors during
     introspection, then retrieves bound methods only for non-property callables.
+    A member that is not callable itself is looked up on the class first. When the
+    class yields another non-callable object (pydantic's `model_fields` yields a
+    dict), the member is not read from the instance, so descriptors that must not
+    be read from an instance are not triggered on it. When the class yields the
+    member itself or cannot be read, the member is read from the instance, so a
+    descriptor that only binds on instances is still returned.
 
     Args:
         obj: The object to inspect.
@@ -76,10 +82,22 @@ def get_callable_methods(obj: object) -> list[tuple[str, Callable[..., Any]]]:
         List of (name, bound_method) tuples for callable non-property members.
     """
     result: list[tuple[str, Callable[..., object]]] = []
+    owner = obj if isinstance(obj, type) else type(obj)
 
     for name, value in getmembers_static(obj):
         if isinstance(value, property):
             continue
+
+        if not callable(value):
+            try:
+                declared = getattr(
+                    owner, name, value
+                )  # introspection resolves descriptors on the class
+            except Exception:  # noqa: BLE001
+                # A descriptor refusing class access may still bind on instances.
+                declared = value
+            if declared is not value and not callable(declared):
+                continue
 
         try:
             actual = getattr(

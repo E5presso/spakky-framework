@@ -295,6 +295,13 @@ Server가 응답에서 `scope`를 생략하면 RFC 6749 section 6에 따라 원�
 | `IOAuthTokenStore` | `(client, subject)`별 `OAuthTokenSet` 저장·조회·삭제 |
 | `IOAuthAuthorizationStateStore` | callback을 기다리는 authorization 저장, `take()`로 한 번만 꺼내기 |
 
+두 저장소는 `OAuthClient`를 주입받는 Pod가 있을 때만 필요합니다. 그런 Pod가 없으면 저장소 없이도 앱이 시작합니다.
+`OAuthClient`를 생성자로 주입받는 Pod가 있는데 저장소 Pod가 빠져 있으면, `start()`가
+`OAuthStoreUnavailableError`로 실패합니다. `required_by`는 `OAuthClient`를 주입받는 Pod의 전체 이름,
+`store_types`는 빠진 저장소 계약(`IOAuthTokenStore`, `IOAuthAuthorizationStateStore`)입니다.
+`container.get(OAuthClient)`로 직접 꺼내 쓰는 코드는 시작 시점에 알 수 없으므로, 저장소를 처음 쓰는 호출에서
+같은 오류(`required_by=()`)가 납니다.
+
 !!! warning "`SecretStr`은 그대로 직렬화되지 않습니다"
     `OAuthTokenSet`과 `OAuthPendingAuthorization`의 token과 `code_verifier`는 `SecretStr`입니다. `model_dump_json()`은 이 값을 `**********`로 바꾸므로 그대로 저장하면 token을 잃습니다. 저장소 구현은 `get_secret_value()`로 값을 꺼내 직접 직렬화하고, 저장 시 암호화도 책임집니다.
 
@@ -317,6 +324,7 @@ Server가 응답에서 `scope`를 생략하면 RFC 6749 section 6에 따라 원�
 | `OAuthTransportError` | authorization server에 연결하지 못함 |
 | `OAuthRevocationError` | server에 닿지 못했거나 server가 폐기를 확인하지 않음. `status_code`(연결 실패면 `None`)와 `error`를 가짐. `revoke()`에서는 local token을 이미 삭제한 뒤임 |
 | `OAuthRevocationNotSupportedError` | `revocation_endpoint`가 없는 registration으로 `revoke_token()`을 부름 |
+| `OAuthStoreUnavailableError` | `OAuthClient`를 쓰는데 token 또는 authorization state 저장소 Pod가 없음. `required_by`와 `store_types`를 가짐 |
 
 ## 범위 밖
 

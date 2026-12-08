@@ -42,6 +42,7 @@ from spakky.plugins.fastapi.auth import (
     WEBSOCKET_AUTH_PARAMETER,
     FastAPIAuthBoundary,
 )
+from spakky.plugins.fastapi.body import ModelBodyParameters
 from spakky.plugins.fastapi.routes.route import Route
 from spakky.plugins.fastapi.routes.sse import (
     SseStreamNotAsyncIterableError,
@@ -209,8 +210,8 @@ class RegisterRoutesPostProcessor(
                     self.__container,
                     self.__application_context,
                 )
-                endpoint.__dict__["__signature__"] = (
-                    auth_boundary.signature_with_request(method)
+                endpoint.__dict__["__signature__"] = ModelBodyParameters.mark(
+                    auth_boundary.signature_with_request(method), method
                 )
                 router.add_api_route(endpoint=endpoint, **asdict(route))
             if websocket_route is not None:
@@ -352,8 +353,8 @@ class RegisterRoutesPostProcessor(
             self.__container,
             self.__application_context,
         )
-        event_stream_endpoint.__dict__["__signature__"] = (
-            auth_boundary.signature_with_request(method)
+        event_stream_endpoint.__dict__["__signature__"] = ModelBodyParameters.mark(
+            auth_boundary.signature_with_request(method), method
         )
         route_options = asdict(route)
         if route.response_model is None:
@@ -432,11 +433,9 @@ class RegisterRoutesPostProcessor(
             self.__container,
             self.__application_context,
         )
-        open_event_stream.__dict__["__signature__"] = (
-            auth_boundary.signature_with_request(method).replace(
-                return_annotation=Signature.empty
-            )
-        )
+        open_event_stream.__dict__["__signature__"] = ModelBodyParameters.mark(
+            auth_boundary.signature_with_request(method), method
+        ).replace(return_annotation=Signature.empty)
 
         @wraps(method)
         async def opened_event_stream_endpoint(

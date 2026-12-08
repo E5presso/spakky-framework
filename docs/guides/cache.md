@@ -49,6 +49,8 @@ profiles.load_profile("42")
 
 `spakky-cache` 플러그인은 `CacheAspect`, `AsyncCacheAspect`를 등록합니다. `spakky-redis`는 `RedisCacheConfig`, `RedisCache`, Redis actuator extension을 Pod로 등록하므로 서비스 코드는 backend 생성과 배선을 알 필요가 없습니다.
 
+backend 없이 `spakky-cache`만 로드한 앱도 시작합니다. `@cacheable`이나 `@cache_evict`를 선언한 메서드가 있는데 `ICache`를 구현한 Pod가 없으면, `start()`가 `CacheProviderUnavailableError`로 실패합니다. 오류의 `method`는 선언한 메서드의 전체 이름, `provider_type`은 `ICache`입니다.
+
 기본 키는 메서드 모듈, 정규화된 이름, 위치 인자, 정렬된 키워드 인자를 기반으로 결정적으로 생성됩니다. 명시적 `key` 값은 호출 인자에 대해 평가되는 Python format 문자열입니다. 키 포맷이 유효하지 않으면 `CacheKeyGenerationError`가 발생합니다.
 
 `@cacheable()`은 메서드를 호출하기 전에 캐시를 읽고, miss이면 실행 결과를 저장합니다. `@cache_evict()`는 어노테이션이 붙은 메서드가 성공한 뒤에만 일치하는 항목을 삭제합니다. 백엔드 실패는 Spakky 캐시 에러로 전파되며, 조용히 miss로 바뀌지 않습니다.

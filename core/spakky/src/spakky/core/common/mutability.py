@@ -25,6 +25,7 @@ from abc import ABC
 from collections.abc import Callable, Mapping
 from contextvars import ContextVar
 from enum import Enum, auto
+from keyword import iskeyword
 from operator import attrgetter
 from reprlib import recursive_repr
 from types import CodeType, FunctionType, get_original_bases
@@ -46,6 +47,8 @@ from spakky.core.common.error import AbstractSpakkyFrameworkError
 
 _FIELDS: Final = "__spakky_fields__"
 _REPR: Final = "__spakky_repr__"
+_UNBINDABLE_IDENTIFIERS: Final = frozenset({"__debug__"})
+"""Identifiers that are not keywords but that the compiler refuses to bind."""
 _SCHEMAS_IN_PROGRESS: Final[ContextVar[frozenset[str]]] = ContextVar(
     "spakky_model_schemas_in_progress", default=frozenset()
 )
@@ -100,6 +103,17 @@ class UnannotatedFieldError(AbstractFieldError):
     """Raised when `field()` is assigned to an attribute that has no annotation."""
 
     message = "A field must have a type annotation."
+
+
+class InvalidFieldNameError(AbstractFieldError):
+    """Raised when a field name cannot be a constructor parameter.
+
+    The name is not an identifier, is a Python keyword, or is `__debug__`,
+    which the compiler refuses to bind. Such a name can only come from a
+    hand-built `__annotations__`, so the class is rejected when it is defined.
+    """
+
+    message = "A field name must be an identifier that can name a parameter."
 
 
 class UnknownFieldError(AbstractFieldError):
@@ -266,6 +280,12 @@ class _ModelBuilder:
         for name, annotation in _ModelBuilder.own_annotations(cls).items():
             if _ModelBuilder.is_class_var(annotation):
                 continue
+            if (
+                not name.isidentifier()
+                or iskeyword(name)
+                or name in _UNBINDABLE_IDENTIFIERS
+            ):
+                raise InvalidFieldNameError(name)
             annotated.add(name)
             value: object = namespace.get(name, MISSING)
             if isinstance(value, _FieldSpec):
@@ -315,12 +335,14 @@ class _ModelBuilder:
         while any(name.startswith(prefix) for name in fields):
             prefix += "_"
         missing, assign = f"{prefix}missing", f"{prefix}set"
+        # 필드 이름이 self이면 인스턴스를 받는 첫 인자의 이름을 바꿔 겹치지 않게 한다.
+        receiver = f"{prefix}self" if "self" in fields else "self"
         scope: dict[str, object] = {missing: MISSING, assign: object.__setattr__}
         defaults: dict[str, object] = {}
         parameters: list[ast.arg] = []
         placeholders: list[ast.expr | None] = []
         body: list[ast.stmt] = []
-        this = ast.Name(id="self", ctx=ast.Load())
+        this = ast.Name(id=receiver, ctx=ast.Load())
         for index, item in enumerate(fields.values()):
             given = ast.Name(id=item.name, ctx=ast.Load())
             produced = ast.Call(
@@ -404,7 +426,7 @@ class _ModelBuilder:
         definition = ast.FunctionDef(
             name="__init__",
             args=ast.arguments(
-                posonlyargs=[ast.arg(arg="self")],
+                posonlyargs=[ast.arg(arg=receiver)],
                 args=[],
                 kwonlyargs=parameters,
                 kw_defaults=placeholders,

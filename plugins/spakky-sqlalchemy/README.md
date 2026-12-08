@@ -55,8 +55,20 @@ export SPAKKY_DATA__SUPPORT_ASYNC_MODE="true"
 SQLAlchemy는 이 설정에 맞춰 비동기 연결·세션·트랜잭션과 Outbox 구현을 등록합니다.
 이전 `SPAKKY_SQLALCHEMY__SUPPORT_ASYNC_MODE`는 제거됐으므로 위 Data 변수로 변경하세요.
 
+`spakky-sqlalchemy`는 `sqlalchemy[asyncio]`를 의존성으로 두므로 SQLAlchemy asyncio 확장이 요구하는
+`greenlet`은 함께 설치됩니다. DB driver는 설치하지 않습니다.
+
+`POOL_SIZE`, `POOL_MAX_OVERFLOW`, `POOL_TIMEOUT`은 connection string의 기본 pool 클래스가 받는 것만
+엔진에 넘깁니다. 파일 SQLite와 PostgreSQL(`QueuePool`)에는 셋 다 적용됩니다.
+`sqlite:///:memory:`(`SingletonThreadPool`)에는 `POOL_SIZE`만 적용되고,
+`sqlite+aiosqlite:///:memory:`(`StaticPool`)에는 셋 다 적용되지 않습니다.
+
 `postgresql+psycopg://` connection string은 `psycopg` driver가 필요합니다.
 `spakky[database-postgres]`를 쓰거나 프로젝트 의존성에 `psycopg[binary]`를 직접 추가하세요.
+URL이 가리키는 driver가 없으면 애플리케이션 시작이
+`ModuleNotFoundError: No module named 'psycopg'`처럼 빠진 모듈 이름을 담은 오류로 실패합니다.
+`SPAKKY_DATA__SUPPORT_ASYNC_MODE`가 `true`(기본값)이면 `CONNECTION_STRING`의 driver는 asyncio를
+지원해야 합니다(예: `psycopg`, `asyncpg`, `aiosqlite`).
 
 ## 사용법
 

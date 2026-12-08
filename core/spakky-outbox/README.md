@@ -41,6 +41,14 @@ app = (
 )
 ```
 
+Outbox는 storage 구현과 transport 구현이 있어야 시작합니다. 플러그인을 로드하면 event bus가 Outbox로
+바뀌고 relay가 뜨는데, 둘 다 storage를 읽고 쓰고 relay는 transport로 보내기 때문입니다.
+storage는 `spakky-sqlalchemy[outbox]`가, transport는 `spakky-rabbitmq`나 `spakky-kafka`가 제공합니다.
+`IOutboxStorage`, `IAsyncOutboxStorage`, `IEventTransport`, `IAsyncEventTransport` 중 구현한 Pod가 없는
+계약이 있으면 시작 시점에 `OutboxProviderUnavailableError`가 나고, 빠진 계약은 `provider_types`에 담깁니다.
+`spakky-sqlalchemy`는 `SPAKKY_DATA__SUPPORT_ASYNC_MODE=false`이면 `IAsyncOutboxStorage` 구현을 등록하지
+않으므로, 그 설정에서는 Outbox가 시작하지 않습니다.
+
 ### 2. Use case에서 이벤트 발행
 
 `IAsyncEventPublisher`로 발행된 이벤트는 자동으로 라우팅됩니다.
@@ -93,6 +101,7 @@ class CreateOrderUseCase:
 | `OutboxRelayBackgroundService` / `AsyncOutboxRelayBackgroundService` | background relay service(commit 직후 깨어남 + 복구용 주기 읽기, send)        |
 | `OutboxRelayWakeup`                                                  | bus가 저장한 메시지의 transaction이 commit되면 relay를 깨우는 framework 내부 신호. 애플리케이션은 호출하지 않음 |
 | `OutboxConfig`                                                       | 환경변수 기반 설정                                  |
+| `OutboxProviderValidationPostProcessor`                              | storage나 transport 구현이 없으면 시작 시점에 `OutboxProviderUnavailableError`를 냄 |
 | `OutboxMessage`                                                      | Outbox message model                                                     |
 
 `OutboxEventBus`와 `AsyncOutboxEventBus`는 메시지를 저장할 때 `DirectEventBus`와 같은 outbound metadata 정책을 사용합니다. 기존 tracing header는 보존하고, auth snapshot 전파가 활성화된 request-scope에서는 `spakky.auth.context_snapshot`에 signed `AuthContextSnapshot` envelope를 저장합니다. Raw bearer token은 Outbox headers에 저장하지 않습니다.

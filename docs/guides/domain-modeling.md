@@ -11,7 +11,11 @@ Spakky Domain은 DDD(Domain-Driven Design)의 빌딩 블록을 제공합니다.
 **값으로 동등성을 판단**하는 불변 객체입니다. ID가 없고, 모든 속성이 같으면 같은 객체입니다.
 
 ```python
+from spakky.domain.error import AbstractDomainValidationError
 from spakky.domain.models.value_object import AbstractValueObject
+
+class NegativeMoneyError(AbstractDomainValidationError):
+    message = "금액은 0 이상이어야 합니다"
 
 class Money(AbstractValueObject):
     amount: float
@@ -19,7 +23,7 @@ class Money(AbstractValueObject):
 
     def validate(self) -> None:
         if self.amount < 0:
-            raise ValueError("금액은 0 이상이어야 합니다")
+            raise NegativeMoneyError()
 
 # 값이 같으면 동일
 price_a = Money(amount=1000, currency="KRW")
@@ -41,7 +45,11 @@ assert price_a == price_c
 ```python
 from typing import Self
 from uuid import UUID, uuid4
+from spakky.domain.error import AbstractDomainValidationError
 from spakky.domain.models.entity import AbstractEntity
+
+class EmptyUserNameError(AbstractDomainValidationError):
+    message = "이름은 필수입니다"
 
 class User(AbstractEntity[UUID]):
     name: str
@@ -49,7 +57,7 @@ class User(AbstractEntity[UUID]):
 
     def validate(self) -> None:
         if not self.name:
-            raise ValueError("이름은 필수입니다")
+            raise EmptyUserNameError()
 
     @classmethod
     def next_id(cls) -> UUID:
@@ -100,8 +108,12 @@ Entity를 확장하여 **도메인 이벤트 발행** 기능을 갖춘 루트 �
 from typing import Self
 from uuid import UUID, uuid4
 
+from spakky.domain.error import AbstractDomainValidationError
 from spakky.domain.models.aggregate_root import AbstractAggregateRoot
 from spakky.domain.models.event import AbstractDomainEvent
+
+class NonPositiveOrderAmountError(AbstractDomainValidationError):
+    message = "주문 금액은 0보다 커야 합니다"
 
 class Order(AbstractAggregateRoot[UUID]):
     customer_name: str
@@ -110,7 +122,7 @@ class Order(AbstractAggregateRoot[UUID]):
 
     def validate(self) -> None:
         if self.total_amount <= 0:
-            raise ValueError("주문 금액은 0보다 커야 합니다")
+            raise NonPositiveOrderAmountError()
 
     # 내부 도메인 이벤트 정의
     class Created(AbstractDomainEvent):
@@ -269,10 +281,11 @@ replace(price, amount=2000)             # 새 Price. price는 그대로입니다
 ```
 
 - 필드 설정은 `spakky.core.common.mutability.field()`로 합니다. `default`, `default_factory`, `init`, `repr`을 받습니다. `dataclasses.field()`를 쓰면 클래스를 정의할 때 `ForeignFieldError`가 납니다.
+- 필드 이름은 생성자의 인자 이름이 될 수 있어야 합니다. 파이썬 식별자가 아닌 이름, 키워드, 그리고 파이썬이 대입을 막는 `__debug__`는 쓸 수 없습니다. `type()`으로 클래스를 만들면서 `__annotations__`에 `"a%s"`, `"class"`, `"__debug__"` 같은 이름을 넣으면 클래스를 정의할 때 `InvalidFieldNameError`가 납니다. `match`, `type` 같은 soft keyword와 `self`는 필드 이름으로 쓸 수 있습니다.
 - `Immutable` 인스턴스의 필드에 대입하면 `FrozenInstanceError`가 납니다. `AttributeError`의 하위 클래스입니다.
 - 표준 `dataclasses` 모듈을 쓰지 않으므로 `dataclasses.fields()`, `dataclasses.replace()`, `dataclasses.asdict()`는 동작하지 않습니다. `fields()`와 `replace()`는 위 모듈의 것을 씁니다.
 - 하위 클래스가 부모의 필드를 기본값 없이 다시 선언하면(`currency: str`) 그 필드는 필수 인자가 됩니다. 타입 검사기가 보는 생성자와 같습니다.
 - 클래스에 `__init__`을 직접 쓰면 그 클래스에서는 그것을 씁니다. 그 하위 클래스는 필드로 만든 생성자를 다시 받습니다.
 - 도메인 모델이 아닌 클래스도 `Mutable`이나 `Immutable`을 직접 상속하면 같은 방식으로 동작합니다.
 - pydantic의 `TypeAdapter`와 `BaseModel` 필드로 그대로 쓸 수 있습니다. pydantic이 필드를 검증해 인스턴스를 채운 뒤 `__post_init__`을 부르므로 `validate()`가 실행됩니다. 클래스에 직접 쓴 `__init__`은 이 경로에서 불리지 않습니다. 직렬화와 JSON 스키마에는 생성자가 받는 필드만 들어갑니다.
-- FastAPI 핸들러의 인자로 요청 본문을 받을 때는 `Annotated[PlaceOrder, Body()]`로 씁니다. FastAPI는 `BaseModel`과 표준 dataclass만 본문으로 추론하고, 그 밖의 타입은 쿼리 파라미터로 봅니다.
+- `spakky-fastapi`의 `@ApiController` 핸들러는 인자의 타입이 `Mutable`이나 `Immutable`의 하위 클래스이면 요청 본문에서 읽습니다(`command: PlaceOrder`). `Annotated[PlaceOrder, Body()]`를 직접 쓸 필요가 없습니다. `spakky-fastapi`를 거치지 않고 FastAPI에 직접 등록한 핸들러에서는 `Annotated[PlaceOrder, Body()]`로 씁니다. FastAPI 자체는 `BaseModel`과 표준 dataclass만 본문으로 추론하기 때문입니다. v16.0.0까지 `command: PlaceOrder | None = None`처럼 두어 쿼리 인자로 쓰던 핸들러는 이제 그 인자를 본문에서 읽습니다. 달라지는 요청 형태와 이전처럼 두는 방법(`Annotated[PlaceOrder | None, Query()]`)은 [FastAPI 가이드](fastapi.md)에 있습니다.

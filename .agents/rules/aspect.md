@@ -9,7 +9,7 @@ paths:
 
 ```python
 from inspect import iscoroutinefunction
-from typing import Any
+from typing import Any, override
 from spakky.core.aop.aspect import Aspect, AsyncAspect
 from spakky.core.aop.interfaces.aspect import IAspect, IAsyncAspect
 from spakky.core.aop.pointcut import Around
@@ -20,16 +20,20 @@ from spakky.core.pod.annotations.order import Order
 @AsyncAspect()
 class AsyncMyAspect(IAsyncAspect):
     @Around(lambda x: MyAnnotation.exists(x) and iscoroutinefunction(x))
-    async def around(self, joinpoint: AsyncFunc, *args: Any, **kwargs: Any) -> Any:  # noqa: ANN401
+    @override
+    async def around_async(self, joinpoint: AsyncFunc, *args: Any, **kwargs: Any) -> Any:  # noqa: ANN401
         return await joinpoint(*args, **kwargs)
 
 @Order(0)
 @Aspect()
 class MyAspect(IAspect):
     @Around(lambda x: MyAnnotation.exists(x) and not iscoroutinefunction(x))
+    @override
     def around(self, joinpoint: Func, *args: Any, **kwargs: Any) -> Any:  # noqa: ANN401
         return joinpoint(*args, **kwargs)
 ```
+
+`IAsyncAspect`의 메서드 이름은 `before_async`, `around_async`, `after_returning_async`, `after_raising_async`, `after_async`다. `IAspect`의 이름(`around` 등)을 비동기 Aspect에 쓰면 기반 메서드를 재정의하지 못해 advice가 실행되지 않는다.
 
 ## Annotation 패턴
 

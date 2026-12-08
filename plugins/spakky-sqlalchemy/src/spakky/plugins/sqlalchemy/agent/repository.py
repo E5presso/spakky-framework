@@ -313,8 +313,8 @@ class SqlAlchemyAgentEvidenceRepository(IAgentEvidenceRepository):
 
     @staticmethod
     def _in_append_order(
-        statement: Select[tuple[AgentEvidenceTable]],
-    ) -> Select[tuple[AgentEvidenceTable]]:
+        statement: Select[AgentEvidenceTable],
+    ) -> Select[AgentEvidenceTable]:
         """Order rows as they were appended.
 
         ``created_at`` decides. Rows written before the runner stamped it carry

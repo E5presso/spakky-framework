@@ -58,6 +58,7 @@ flowchart TD
   AbstractSpakkyPersistencyError --> TransactionNotActiveError
   AbstractSpakkyPersistencyError --> AggregateBufferNotOpenError
   AbstractSpakkyPersistencyError --> TransactionSynchronizationNotOpenError
+  AbstractSpakkyPersistencyError --> TransactionProviderUnavailableError
 
   AbstractSpakkyEventError --> EventDeferredError
   AbstractSpakkyEventError --> AbstractNonRetryableEventError
@@ -128,7 +129,9 @@ flowchart TD
   AbstractSpakkyCacheError --> InvalidCacheTTLError
   AbstractSpakkyCacheError --> CacheKeyGenerationError
   AbstractSpakkyCacheError --> CacheBackendCapabilityError
+  AbstractSpakkyCacheError --> CacheProviderUnavailableError
   AbstractSpakkyCacheError --> AbstractSpakkyRedisError
+  AbstractSpakkyOutboxError --> OutboxProviderUnavailableError
   AbstractSpakkyRedisError --> RedisCacheOperationError
   AbstractSpakkyRedisError --> RedisCacheSerializationError
   AbstractSpakkyRedisError --> RedisCacheLockTimeoutError
@@ -478,6 +481,7 @@ from spakky.data.external.error import AbstractSpakkyExternalError
 | `TransactionNotActiveError`     | 열린 scope 없이 transaction scope를 닫으려 함 | `AbstractSpakkyPersistencyError` |
 | `AggregateBufferNotOpenError`   | 열지 않은 `AggregateCollector` buffer를 닫으려 함 | `AbstractSpakkyPersistencyError` |
 | `TransactionSynchronizationNotOpenError` | 열린 transaction 없이 commit 후 작업(transaction synchronization)을 사용함 | `AbstractSpakkyPersistencyError` |
+| `TransactionProviderUnavailableError` | `@Transactional` 메서드가 있는데 필요한 transaction provider Pod가 없음 (시작 시점에 발생, `method`·`provider_type` 보유) | `AbstractSpakkyPersistencyError` |
 | `AbstractSpakkyExternalError`   | 외부 서비스 에러 기반 클래스   | `AbstractSpakkyFrameworkError` |
 
 ---
@@ -534,6 +538,7 @@ from spakky.cache.error import (
     AbstractSpakkyCacheError,
     CacheBackendCapabilityError,
     CacheKeyGenerationError,
+    CacheProviderUnavailableError,
     InvalidCacheTTLError,
 )
 ```
@@ -543,6 +548,7 @@ from spakky.cache.error import (
 | `InvalidCacheTTLError`    | 0 이하 TTL 값 지정 시도        |
 | `CacheKeyGenerationError` | cache 어노테이션 key 생성 실패 |
 | `CacheBackendCapabilityError` | cache annotation이 backend 미지원 capability를 요구 |
+| `CacheProviderUnavailableError` | cache 어노테이션을 선언한 메서드가 있는데 `ICache` backend Pod가 없음 (시작 시점에 발생, `method`·`provider_type` 보유) |
 
 ---
 
@@ -875,6 +881,7 @@ from spakky.plugins.oauth.error import (
     OAuthClientNotConfiguredError,
     OAuthRevocationError,
     OAuthRevocationNotSupportedError,
+    OAuthStoreUnavailableError,
     OAuthTokenEndpointError,
     OAuthTokenResponseError,
     OAuthTransportError,
@@ -893,6 +900,7 @@ from spakky.plugins.oauth.error import (
 | `OAuthTransportError` | authorization server에 연결하지 못함 |
 | `OAuthRevocationError` | server에 닿지 못했거나 server가 폐기를 확인하지 않음. `status_code`(연결 실패면 `None`)와 `error`를 가짐. `revoke()`에서는 local token을 이미 삭제한 뒤임 |
 | `OAuthRevocationNotSupportedError` | `revocation_endpoint`가 없는 registration으로 `revoke_token()`을 부름 |
+| `OAuthStoreUnavailableError` | `OAuthClient`를 쓰는데 token 또는 authorization state 저장소 Pod가 없음. `required_by`와 `store_types`를 가짐 |
 
 ### spakky-policy
 
@@ -919,12 +927,16 @@ from spakky.plugins.policy.error import (
 Transactional Outbox 관련 에러입니다.
 
 ```python
-from spakky.outbox.error import AbstractSpakkyOutboxError
+from spakky.outbox.error import (
+    AbstractSpakkyOutboxError,
+    OutboxProviderUnavailableError,
+)
 ```
 
 | 에러                        | 설명                        |
 | --------------------------- | --------------------------- |
 | `AbstractSpakkyOutboxError` | Outbox 에러 기반 클래스     |
+| `OutboxProviderUnavailableError` | storage나 transport 계약을 구현한 Pod가 없어 Outbox가 시작할 수 없음. 빠진 계약은 `provider_types` |
 
 ### spakky-opentelemetry
 

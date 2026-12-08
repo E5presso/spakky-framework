@@ -210,7 +210,7 @@ graph TD
 - **UI 플러그인** (fastapi, typer, grpc) → `spakky` 코어와 boundary auth/tracing/actuator 계약에 의존. inbound boundary에서 credential을 읽어 `AuthContext`를 request/context scope에 seed
 - **인증/인가 코어** (spakky-auth) → `spakky` 코어에만 의존. provider-neutral semantic model, ABC port, `AuthCapability`, `spakky.contributions.spakky.auth` contribution contract, AOP enforcement, feature-local capability startup validation을 제공
 - **Auth provider 플러그인** (spakky-cryptography, spakky-oidc, spakky-openfga, spakky-policy) → `spakky` + `spakky-auth`에 의존. snapshot/password, bearer authentication, relation check, policy/permission/role/scope capability를 `spakky.contributions.spakky.auth` contribution으로 등록
-- **OAuth client 플러그인** (spakky-oauth) → `spakky` 코어에만 의존. 나가는 호출용 token을 얻어 보관하며 `spakky-auth`의 inbound 인증 계약과 무관합니다. Token·authorization state 저장소는 application이 `IOAuthTokenStore`, `IOAuthAuthorizationStateStore` Pod로 제공합니다.
+- **OAuth client 플러그인** (spakky-oauth) → `spakky` 코어에만 의존. 나가는 호출용 token을 얻어 보관하며 `spakky-auth`의 inbound 인증 계약과 무관합니다. Token·authorization state 저장소는 application이 `IOAuthTokenStore`, `IOAuthAuthorizationStateStore` Pod로 제공합니다. 두 저장소 Pod가 없어도 `OAuthClient`를 주입받는 Pod가 없으면 시작하고, 주입받는 Pod가 있는데 저장소가 빠져 있으면 `OAuthStoreValidationPostProcessor`가 시작 시점에 `OAuthStoreUnavailableError`를 냅니다.
 - **인프라 플러그인** (sqlalchemy) → `spakky-data`에 의존. Base plugin은 SQLAlchemy substrate를 등록하고, Outbox 저장소는 `spakky-outbox`가 함께 설치·활성화된 경우 `spakky.contributions.spakky.outbox` contribution으로 등록하며, Agent state/signal/evidence 저장소는 `spakky-agent`가 함께 설치·활성화된 경우 `spakky.contributions.spakky.agent` contribution으로 등록하고, 멱등 소비의 처리 기록 저장소(`ProcessedEventTable`, `SqlAlchemyProcessedEventStore`)는 `spakky-event`가 함께 설치·활성화된 경우 `spakky.contributions.spakky.event` contribution으로 등록
 - **트랜스포트 플러그인** (rabbitmq, kafka) → `spakky-event`까지 의존 (전체 코어 체인). `spakky-auth`와 `spakky-tracing`에도 의존 (auth snapshot + 컨텍스트 전파)
 - **Outbox 코어** (spakky-outbox) → `spakky-event` + `spakky-data` + `spakky-tracing`에 의존 (추상화 + 오케스트레이션). `spakky-data`의 `TransactionSynchronization`으로 commit 직후 릴레이를 깨운다
@@ -533,10 +533,10 @@ spakky-data = "spakky.data.main:initialize"
 | `spakky-policy` contribution for `spakky-auth` | `policy_auth_provider_contribution` |
 | `spakky-oidc` | `OidcProviderConfig`, `OidcAuthenticationProvider` |
 | `spakky-oidc` contribution for `spakky-auth` | `oidc_auth_provider_contribution` |
-| `spakky-oauth` | `OAuthConfig`, `OAuthClient` |
+| `spakky-oauth` | `OAuthConfig`, `OAuthClient`, `OAuthStoreValidationPostProcessor` |
 | `spakky-openfga` | `OpenFgaConfig`, `OpenFgaSdkCheckClient`, `OpenFgaAuthProvider` |
 | `spakky-openfga` contribution for `spakky-auth` | `openfga_auth_provider_contribution` |
-| `spakky-data` | `DataConfig`, `TransactionalAspect`, `AggregateCollector`, `TransactionSynchronization`; async mode 활성화 시 `AsyncTransactionalAspect` |
+| `spakky-data` | `DataConfig`, `TransactionalAspect`, `AggregateCollector`, `TransactionSynchronization`, `TransactionProviderValidationPostProcessor`; async mode 활성화 시 `AsyncTransactionalAspect` |
 | `spakky-event` | `AsyncTransactionalEventPublishingAspect`, `TransactionalEventPublishingAspect`, `AsyncIdempotentAspect`, `IdempotentAspect`, `EventPublisher`, `AsyncEventPublisher`, `AuthContextSnapshotHeaderInjector`, `EventDeliveryInstruments`, `DirectEventBus`, `AsyncDirectEventBus`, `EventHandlerProviderValidationPostProcessor` |
 | `spakky-fastapi` | `FastAPIConfig`, `fastapi_app`(기존 FastAPI Pod가 없을 때), `FastAPIActuatorConfig`, `ServerShutdownSignal`, `BindLifespanPostProcessor`, `AddBuiltInMiddlewaresPostProcessor`, `RegisterActuatorPostProcessor`, `RegisterRoutesPostProcessor` |
 | `spakky-typer` | `typer_app`(기존 Typer Pod가 없을 때), `ActuatorTyperConfig`, `ActuatorTyperCommandPostProcessor`, `TyperCLIPostProcessor` |
@@ -547,10 +547,10 @@ spakky-data = "spakky.data.main:initialize"
 | `spakky-sqlalchemy` contribution for `spakky-outbox` | `OutboxMessageTable`, `SqlAlchemyOutboxStorage`; async mode 활성화 시 `AsyncSqlAlchemyOutboxStorage` |
 | `spakky-sqlalchemy` contribution for `spakky-event` | `ProcessedEventTable`, `SqlAlchemyProcessedEventStore`; async mode 활성화 시 `AsyncSqlAlchemyProcessedEventStore` |
 | `spakky-sqlalchemy` contribution for `spakky-agent` | `AgentStateTable`, `AgentSignalTable`, `AgentEvidenceTable`, `AgentEvidenceOriginTable`, `AgentConversationTurnTable`, `SqlAlchemyAgentStateRepository`, `SqlAlchemyAgentSignalRepository`, `SqlAlchemyAgentEvidenceRepository`, `SqlAlchemyAgentTaskStore` |
-| `spakky-outbox` | `OutboxConfig`, `OutboxRelayWakeup`, `OutboxEventBus`, `AsyncOutboxEventBus`, `OutboxRelayBackgroundService`, `AsyncOutboxRelayBackgroundService` |
+| `spakky-outbox` | `OutboxConfig`, `OutboxProviderValidationPostProcessor`, `OutboxRelayWakeup`, `OutboxEventBus`, `AsyncOutboxEventBus`, `OutboxRelayBackgroundService`, `AsyncOutboxRelayBackgroundService` |
 | `spakky-task` | `DirectTaskExecutor`, `TaskRegistrationPostProcessor` |
 | `spakky-actuator` | `ActuatorConfig`, `ActuatorExtensionRegistry`, `_startup_report_info_contributor(app)`, `ActuatorExtensionPostProcessor`, `ActuatorAggregationService` |
-| `spakky-cache` | `CacheAspect`, `AsyncCacheAspect` |
+| `spakky-cache` | `CacheAspect`, `AsyncCacheAspect`, `CacheProviderValidationPostProcessor` |
 | `spakky-celery` | `CeleryConfig`와 `celery_app`(둘 다 기존 Celery Pod가 없을 때), `CeleryPostProcessor`, `CeleryTaskDispatchAspect`, `AsyncCeleryTaskDispatchAspect` |
 | `spakky-tracing` | `W3CTracePropagator` |
 | `spakky-opentelemetry` | `OpenTelemetryConfig`, `OTelSetupPostProcessor`, `LogContextBridge`, `OpenTelemetryAgentTelemetry`, `OpenTelemetryEventTelemetry`; `IAgentTelemetry`, `IEventTelemetry` binding |
@@ -677,7 +677,7 @@ OpenRouter는 standard OpenAI-compatible profile로, vLLM은 explicit base URL�
 
 `spakky-cache`는 서비스·유스케이스 코드가 backend에 묶이지 않고 `CacheHit`/`CacheMiss`와 sync/async `ICache` 계약으로 애플리케이션 데이터를 캐시하기 위한 코어 패키지입니다. 이 캐시는 `ApplicationContext`의 type/singleton/context 내부 캐시와 별개이며 DI 컨테이너 lookup 동작을 변경하지 않습니다.
 
-`spakky-cache` 플러그인은 backend-neutral `ICache` 계약과 `@cacheable`/`@cache_evict` 메서드를 처리하는 `CacheAspect`, `AsyncCacheAspect`만 등록합니다. Core layer는 실제 저장소 backend를 제공하지 않습니다. `spakky-redis`는 같은 계약을 Redis에 연결하는 backend plugin이며, configured key prefix 하위 항목만 clear하고 tag invalidation, Redis lock 기반 cache stampede protection, write-through/write-behind policy, metrics snapshot, actuator health/info extension을 제공합니다.
+`spakky-cache` 플러그인은 backend-neutral `ICache` 계약과 `@cacheable`/`@cache_evict` 메서드를 처리하는 `CacheAspect`, `AsyncCacheAspect`와 `CacheProviderValidationPostProcessor`를 등록합니다. Core layer는 실제 저장소 backend를 제공하지 않습니다. `ICache` Pod가 없어도 `@cacheable`/`@cache_evict` 메서드가 없으면 시작하고, 그런 메서드가 있으면 `CacheProviderValidationPostProcessor`가 시작 시점에 `CacheProviderUnavailableError`를 냅니다. `spakky-redis`는 같은 계약을 Redis에 연결하는 backend plugin이며, configured key prefix 하위 항목만 clear하고 tag invalidation, Redis lock 기반 cache stampede protection, write-through/write-behind policy, metrics snapshot, actuator health/info extension을 제공합니다.
 
 ---
 
@@ -824,6 +824,8 @@ def sync_method(self): ...
 @Transactional()
 async def async_method(self): ...
 ```
+
+두 Aspect는 transaction provider(`AbstractTransaction`, `AbstractAsyncTransaction` Pod) 없이도 만들어지므로, `@Transactional` 메서드가 없는 애플리케이션은 provider 없이 시작합니다. `@Transactional` 메서드가 있는데 그 메서드를 가로채는 Aspect의 provider가 없으면 `TransactionProviderValidationPostProcessor`가 시작 시점에 `TransactionProviderUnavailableError`를 냅니다.
 
 `Transactional.propagation`(`Propagation.JOIN` 기본, `Propagation.SEPARATE`)이 중첩 호출을 정합니다.
 
@@ -1338,6 +1340,7 @@ flowchart TD
 |---------|------|
 | `IOutboxStorage` / `IAsyncOutboxStorage` | 아웃박스 메시지 저장소 포트. 파티션 키를 통째로 claim하고, 재시도를 소진한 메시지를 발행 포기(abandoned) 상태로 분리하며, 보내지 못한 메시지의 claim을 `release_claim()`으로 바로 푼다 |
 | `OutboxEventBus` / `AsyncOutboxEventBus` | `@Primary`로 `DirectEventBus`를 교체하는 EventBus seam. 저장되는 Outbox headers에는 tracing metadata와 signed `AuthContextSnapshot` metadata가 함께 보존되며 raw bearer token은 저장하지 않음 |
+| `OutboxProviderValidationPostProcessor` | `IOutboxStorage`, `IAsyncOutboxStorage`, `IEventTransport`, `IAsyncEventTransport` 가운데 Pod가 없는 계약이 있으면 Pod를 만들기 전에 `OutboxProviderUnavailableError`(`provider_types`에 빠진 계약 전부)로 시작을 막음 |
 | `OutboxRelayWakeup` | bus가 commit 뒤 릴레이를 깨우는 내부 신호. 릴레이는 시작할 때 구독하고 멈출 때 해제 |
 | `OutboxRelayBackgroundService` / `AsyncOutboxRelayBackgroundService` | 백그라운드 릴레이 (commit 직후 깨어남 또는 복구용 주기 읽기 → 배치 `IEventTransport.send()` → 배치 끝 `flush()` → 발행 완료 표시). transport가 영구적이고 특정 레코드에 귀속되는 거부를 확정한 경우에만 retry 예산을 소모한다. connection·timeout·queue 등 transport 자체 장애는 retry/abandon 예산을 소모하지 않으며, 초기 `send()` 장애면 확인되지 않은 레코드를 pending으로 남긴다. 배치 `flush()` 장애 후 개별 재확인 중 transport 장애가 발생하면 그 전에 확정된 레코드만 published 처리하고 나머지를 pending으로 남긴다. 영구 거부된 파티션 키는 그 배치의 후속 메시지를 보류하여 키 단위 순서를 보전하고, 재시도를 소진한 메시지는 발행 포기 처리하여 키를 다시 진행. 한 읽기에서 발행·포기하지 않은 메시지는 `release_claim()`으로 claim을 풀고, 읽기 중 DB 오류는 로그만 남기고 루프를 계속 돈다 |
 | `OutboxConfig` | 환경변수 기반 설정 (복구용 polling interval, batch size, retry 등) |
@@ -1444,7 +1447,7 @@ flowchart TD
 
 | 플러그인 | PostProcessor | 역할 |
 |---------|---------------|------|
-| `spakky-fastapi` | `RegisterRoutesPostProcessor` | `@ApiController`의 라우트를 FastAPI에 등록 |
+| `spakky-fastapi` | `RegisterRoutesPostProcessor` | `@ApiController`의 라우트를 FastAPI에 등록. FastAPI 표식(`Body()`, `Query()`, `Depends()` 등)이 없는 `Mutable`/`Immutable` 타입 핸들러 인자는 `ModelBodyParameters`가 요청 본문(`Body()`)으로 표시 |
 | | `BindLifespanPostProcessor` | 앱 라이프사이클 바인딩 |
 | | `AddBuiltInMiddlewaresPostProcessor` | `ErrorHandlingMiddleware` 추가. `ITracePropagator` Pod가 있으면 `TracingMiddleware`도 추가 |
 | | `RegisterActuatorPostProcessor` | `ActuatorAggregationService`가 있을 때 FastAPI actuator route 등록 |

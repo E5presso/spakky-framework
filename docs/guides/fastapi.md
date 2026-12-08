@@ -185,6 +185,81 @@ class UserController:
 
 반환 타입이 Pydantic 모델이면 `RegisterRoutesPostProcessor`가 `response_model`을 자동 추론합니다. 메서드 docstring은 route `description`으로, 메서드명은 route `name`(예: `list_users` → `List Users`)으로 자동 채워집니다. 이 추론·등록의 내부 동작은 [FastAPI 심화](fastapi-advanced.md#route-registration)에서 다룹니다.
 
+### `Mutable`/`Immutable` 요청 본문
+
+핸들러 인자의 타입이 `spakky.core.common.mutability`의 `Mutable`이나 `Immutable`을 상속한 클래스이면
+(`AbstractCommand`, `AbstractQuery`, `AbstractValueObject` 등 도메인 모델 포함) 요청 본문에서 읽습니다.
+`Annotated[PlaceOrder, Body()]`를 직접 쓴 것과 같습니다.
+
+```python
+from spakky.core.common.mutability import Immutable
+from spakky.plugins.fastapi.routes import post
+from spakky.plugins.fastapi.stereotypes.api_controller import ApiController
+
+
+class PlaceOrder(Immutable):
+    product: str
+    quantity: int = 1
+
+
+@ApiController("/orders")
+class OrderController:
+    @post("")
+    async def place(self, command: PlaceOrder) -> dict[str, int]:
+        return {"quantity": command.quantity}
+```
+
+- `PlaceOrder | None = None`처럼 `| None`을 붙인 인자도 본문으로 읽습니다.
+- 본문 인자가 둘 이상이면 FastAPI 규칙대로 인자 이름을 키로 한 JSON(`{"command": {...}, "note": {...}}`)에서 읽습니다.
+- `Annotated[PlaceOrder, Body(embed=True)]`, `Depends(...)`처럼 FastAPI 표식을 직접 쓴 인자는 바꾸지 않습니다.
+- `list[PlaceOrder]` 같은 컬렉션은 FastAPI가 원래 본문으로 읽습니다.
+- 문자열 어노테이션(`from __future__ import annotations` 포함)은 인자마다 따로 풉니다. 한 인자의 이름을 풀 수 없어도(`if TYPE_CHECKING:` 안에서만 import한 이름) 같은 핸들러의 `Mutable`/`Immutable` 인자는 본문으로 읽습니다.
+
+#### v16.0.0 이하에서 올릴 때
+
+v16.0.0까지는 표식 없는 `Mutable`/`Immutable` 인자를 FastAPI가 쿼리 인자로 다뤘습니다. 그래서 `| None = None`으로 두어 쓰던 인자의 동작이 달라집니다.
+
+```python
+@post("")
+async def place(self, command: PlaceOrder | None = None) -> dict[str, bool]:
+    return {"given": command is not None}
+```
+
+| | v16.0.0 이하 | 이후 |
+|---|---|---|
+| `POST /orders`에 본문 `{"product": "book"}` | `{"given": false}` (본문을 읽지 않음) | `{"given": true}` |
+| OpenAPI | `command`가 `in: query` 인자 | `command`가 `requestBody` |
+
+이런 인자가 pydantic 본문 인자와 같은 핸들러에 있으면 본문 인자가 둘이 되어, FastAPI가 본문을 인자 이름으로 감싼 형태로 요구합니다.
+
+```python
+@post("/with-note")
+async def place_with_note(
+    self, note: NoteModel, command: PlaceOrder | None = None
+) -> dict[str, bool]: ...
+```
+
+| 본문 | v16.0.0 이하 | 이후 |
+|---|---|---|
+| `{"text": "gift"}` | 200 | 422 (`["body", "note"]`이 없음) |
+| `{"note": {"text": "gift"}}` | 422 | 200 |
+
+이전처럼 쿼리 인자로 두려면 `Query()`를 직접 붙입니다. FastAPI 표식이 있는 인자는 바꾸지 않으므로 요청 형태와 OpenAPI가 이전과 같습니다.
+
+```python
+from typing import Annotated
+
+from fastapi import Query
+
+
+@post("/with-note")
+async def place_with_note(
+    self,
+    note: NoteModel,
+    command: Annotated[PlaceOrder | None, Query()] = None,
+) -> dict[str, bool]: ...
+```
+
 ### UseCase와 에러 매핑
 
 Controller에는 Repository를 직접 주입하지 말고 `@UseCase()` Pod를 주입합니다. 예상 가능한 HTTP 실패는 `spakky.plugins.fastapi.error`의 에러 클래스로 변환하면 `ErrorHandlingMiddleware`가 JSON 응답으로 바꿉니다.
