@@ -34,6 +34,7 @@ pub const RUN_TARGET_KEY: &str = "target";
 const MARKER_SEPARATOR: char = ';';
 const EXTRAS_OPENING: char = '[';
 const EXTRAS_CLOSING: char = ']';
+const LINE_FEED: char = '\n';
 
 /// A project's `pyproject.toml`.
 #[derive(Debug)]
@@ -273,7 +274,7 @@ impl Manifest {
             .position(|value| value.as_str().map(Self::required_name).as_ref() == Some(&wanted));
         match found {
             Some(index) => {
-                array.remove(index);
+                Self::take(array, index);
                 Ok(true)
             }
             None => Ok(false),
@@ -298,6 +299,78 @@ impl Manifest {
             .get_mut(DEPENDENCIES_KEY)
             .and_then(Item::as_array_mut)
             .ok_or_else(broken)
+    }
+
+    /// Remove the element at `index` with the comments that are about it, and no other.
+    ///
+    /// `toml_edit` keeps what is written between two elements in front of the
+    /// second one, so the comment at the end of a line belongs to the element
+    /// of the next line. Taking an element out as it is would drop the comment
+    /// of the line before it and keep its own. What goes with the element is
+    /// the comment at the end of its line and the comment lines directly
+    /// above it; comment lines that a blank line separates from it stay.
+    fn take(array: &mut Array, index: usize) {
+        let text = |raw: Option<&toml_edit::RawString>| {
+            raw.and_then(toml_edit::RawString::as_str)
+                .unwrap_or_default()
+                .to_owned()
+        };
+        let Some(element) = array.get(index) else {
+            return;
+        };
+        let before = text(element.decor().prefix());
+        let suffix = text(element.decor().suffix());
+        let last = index + 1 == array.len();
+        let following = match array.get(index + 1) {
+            Some(next) => text(next.decor().prefix()),
+            None => text(Some(array.trailing())),
+        };
+        let after = format!("{suffix}{following}");
+        // What follows the element on its own line is its comment; the rest is about what comes next.
+        let rest_after = after.find(LINE_FEED).map(|at| &after[at..]);
+        let joined = match (before.find(LINE_FEED), rest_after) {
+            (Some(at), Some(rest)) => {
+                format!("{}{}{rest}", &before[..at], Self::detached(&before[at..]))
+            }
+            (Some(at), None) => {
+                let indentation = before.rfind(LINE_FEED).map_or("", |at| &before[at..]);
+                format!(
+                    "{}{}{indentation}",
+                    &before[..at],
+                    Self::detached(&before[at..])
+                )
+            }
+            (None, Some(rest)) => format!("{before}{rest}"),
+            (None, None) if last => following,
+            (None, None) => before,
+        };
+        array.remove(index);
+        match array.get_mut(index) {
+            Some(next) => next.decor_mut().set_prefix(joined),
+            None => array.set_trailing(joined),
+        }
+        if array.is_empty() {
+            array.set_trailing_comma(false);
+        }
+    }
+
+    /// The lines above an element that are not about it: everything up to the last blank line.
+    ///
+    /// `lines` is what is written from the end of the previous line to the
+    /// element: a line break, comment lines, and the indentation of the element.
+    fn detached(lines: &str) -> &str {
+        let above = lines.rfind(LINE_FEED).map_or(lines, |at| &lines[..at]);
+        let mut kept = 0;
+        let mut offset = 0;
+        for line in above.split_inclusive(LINE_FEED) {
+            offset += line.len();
+            // The first line break ends the line before; a blank line comes after it.
+            // The line break that follows the kept lines is the blank line itself.
+            if line.trim().is_empty() && offset > line.len() {
+                kept = offset - line.len();
+            }
+        }
+        &above[..kept]
     }
 
     /// Append to an array the way its last element is written: on a line of
