@@ -27,7 +27,6 @@ from spakky.tracing.propagator import ITracePropagator
 
 import pytest
 from spakky.core.application.application_context import ApplicationContext
-from spakky.core.common.mutability import immutable
 from spakky.core.pod.annotations.pod import Pod
 from spakky.data.aspects.transactional import Transactional, TransactionalAspect
 from spakky.data.persistency.aggregate_collector import AggregateCollector
@@ -64,14 +63,12 @@ class RecordingSnapshotVerifier(IAuthContextSnapshotVerifier):
         )
 
 
-@immutable
 class SampleIntegrationEvent(AbstractIntegrationEvent):
     """Test integration event for testing."""
 
     message: str
 
 
-@immutable
 class SampleDomainEvent(AbstractDomainEvent):
     """Test domain event for testing."""
 

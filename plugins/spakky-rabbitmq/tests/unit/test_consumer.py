@@ -18,7 +18,6 @@ from spakky.auth import (
     AuthRequirementDeniedError,
     AuthVerificationProviderUnavailableError,
 )
-from spakky.core.common.mutability import immutable
 from spakky.domain.models.event import AbstractIntegrationEvent
 from spakky.event.delivery import (
     DeadLetter,
@@ -61,14 +60,12 @@ SAMPLE_SPAN_ID = "b7ad6b7169203331"
 type MessageCallback = Callable[[MagicMock, MagicMock, BasicProperties, bytes], None]
 
 
-@immutable
 class SampleIntegrationEvent(AbstractIntegrationEvent):
     """Sample integration event for testing."""
 
     data: str
 
 
-@immutable
 class RenamedIntegrationEvent(AbstractIntegrationEvent):
     """Integration event with custom outbound routing identity."""
 

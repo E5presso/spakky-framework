@@ -1,7 +1,6 @@
 """Unit tests for DirectEventBus and AsyncDirectEventBus."""
 
 import pytest
-from spakky.core.common.mutability import immutable
 from spakky.domain.models.event import AbstractIntegrationEvent
 from spakky.tracing import W3CTracePropagator
 
@@ -9,7 +8,6 @@ from spakky.event.bus.transport_event_bus import AsyncDirectEventBus, DirectEven
 from spakky.event.event_publisher import IAsyncEventTransport, IEventTransport
 
 
-@immutable
 class SampleIntegrationEvent(AbstractIntegrationEvent):
     """Sample integration event for testing."""
 

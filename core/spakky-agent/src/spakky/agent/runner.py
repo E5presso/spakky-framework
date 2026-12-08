@@ -193,6 +193,7 @@ from spakky.agent.yield_ import (
     Tool,
 )
 from spakky.core.common.error import AbstractSpakkyFrameworkError
+from spakky.core.common.mutability import Immutable, Mutable, fields
 
 logger = getLogger(__name__)
 
@@ -5208,6 +5209,14 @@ def _tool_result_json(result: object) -> JsonValue:
         }
     if isinstance(result, BaseModel):
         return result.model_dump(mode="json")
+    if isinstance(result, (Mutable, Immutable)):
+        return {
+            item.name: _tool_result_json(
+                getattr(result, item.name)  # 필드를 이름으로 읽는다
+            )
+            for item in fields(result)
+            if item.init
+        }
     if is_dataclass(result) and not isinstance(result, type):
         return _tool_result_json(asdict(result))
     if isinstance(result, Mapping):

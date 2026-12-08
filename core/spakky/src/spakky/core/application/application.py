@@ -38,7 +38,7 @@ from spakky.core.common.importing import (
     list_objects,
     resolve_module,
 )
-from spakky.core.common.mutability import immutable
+from spakky.core.common.mutability import Immutable
 from spakky.core.pod.annotations.pod import Pod, PodType
 from spakky.core.pod.annotations.tag import Tag
 from spakky.core.pod.interfaces.application_context import IApplicationContext
@@ -59,8 +59,7 @@ _CONTRIBUTION_SKIP_REASONS = (
 )
 
 
-@immutable
-class _DiscoveryManifestHit:
+class _DiscoveryManifestHit(Immutable):
     """Resolved DiscoveryManifest hit candidates."""
 
     decision: DiscoveryManifestDecision

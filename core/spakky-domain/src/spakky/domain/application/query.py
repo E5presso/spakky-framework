@@ -7,11 +7,10 @@ query use cases in CQRS architecture.
 from abc import ABC, abstractmethod
 from collections.abc import Awaitable
 
-from spakky.core.common.mutability import immutable
+from spakky.core.common.mutability import Immutable
 
 
-@immutable
-class AbstractQuery(ABC):
+class AbstractQuery(Immutable, ABC):
     """Base class for query DTOs.
 
     Queries represent intent to read system state without modification.

@@ -32,7 +32,6 @@ from spakky.data.persistency.transaction import (
     AbstractAsyncTransaction,
     AbstractTransaction,
 )
-from spakky.core.common.mutability import immutable
 from spakky.domain.models.event import AbstractDomainEvent, AbstractIntegrationEvent
 from spakky.event.event_consumer import (
     IAsyncEventConsumer,
@@ -50,14 +49,12 @@ from typing import override
 from spakky.plugins.rabbitmq.post_processor import RabbitMQPostProcessor
 
 
-@immutable
 class SampleIntegrationEvent(AbstractIntegrationEvent):
     """Test integration event for testing."""
 
     message: str
 
 
-@immutable
 class SampleDomainEvent(AbstractDomainEvent):
     """Test domain event for testing."""
 

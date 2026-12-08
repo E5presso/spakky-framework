@@ -1,7 +1,6 @@
 from unittest.mock import AsyncMock, MagicMock
 from uuid import UUID
 
-from spakky.core.common.mutability import immutable
 from spakky.core.pod.annotations.pod import Pod
 from spakky.core.pod.interfaces.application_context import IApplicationContext
 from spakky.core.pod.interfaces.aware.application_context_aware import (
@@ -16,12 +15,10 @@ from spakky.domain.models.event import AbstractIntegrationEvent
 from spakky.event.stereotype.event_handler import EventHandler, on_event
 
 
-@immutable
 class SampleEvent(AbstractIntegrationEvent):
     message: str
 
 
-@immutable
 class AsyncTestEvent(AbstractIntegrationEvent):
     """Event for async handler tests."""
 
@@ -86,49 +83,42 @@ class AsyncEventHandler:
         self.__context_ids.add(self.__application_context.get_context_id())
 
 
-@immutable
 class FanoutEvent(AbstractIntegrationEvent):
     """Event consumed by two independent named subscribers."""
 
     message: str
 
 
-@immutable
 class PoisonEvent(AbstractIntegrationEvent):
     """Event one subscriber cannot handle while another one can."""
 
     message: str
 
 
-@immutable
 class BlockingRetryEvent(AbstractIntegrationEvent):
     """Event for blocking retry tests against a real broker."""
 
     message: str
 
 
-@immutable
 class AsyncBlockingRetryEvent(AbstractIntegrationEvent):
     """Event for async blocking retry tests against a real broker."""
 
     message: str
 
 
-@immutable
 class DelayedRetryEvent(AbstractIntegrationEvent):
     """Event for delayed retry tests against a real broker."""
 
     message: str
 
 
-@immutable
 class DelayedDeadLetterEvent(AbstractIntegrationEvent):
     """Event that exhausts delayed retries against a real broker."""
 
     message: str
 
 
-@immutable
 class SyncRedriveEvent(AbstractIntegrationEvent):
     """Event for synchronous redrive tests against a real broker."""
 

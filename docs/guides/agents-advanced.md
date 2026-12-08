@@ -600,7 +600,7 @@ token 상한을 지정하지 않습니다. 이 값은 run 전체의 누적 usage
 
 ## Typed structured output
 
-지원하는 public `output_type`은 Pydantic `BaseModel`, 표준 dataclass, `TypedDict`입니다.
+지원하는 public `output_type`은 Pydantic `BaseModel`, 표준 dataclass, `TypedDict`, 그리고 `Mutable`/`Immutable`을 상속한 class(값 객체, 커맨드 등)입니다. 이 class는 도구의 인자와 결과로도 쓸 수 있고, 스키마와 직렬화에는 생성자가 받는 필드만 들어갑니다.
 
 ```python
 from dataclasses import dataclass

@@ -3,17 +3,14 @@
 from typing import Self
 from uuid import UUID
 
-from spakky.core.common.mutability import immutable, mutable
 from spakky.core.utils.uuid import uuid7
 from spakky.domain.models.aggregate_root import AbstractAggregateRoot
 from spakky.domain.models.event import AbstractDomainEvent
 
 
-@mutable
 class Order(AbstractAggregateRoot[UUID]):
     """Order aggregate root for testing."""
 
-    @immutable
     class Created(AbstractDomainEvent):
         """Event raised when an order is created."""
 
@@ -21,7 +18,6 @@ class Order(AbstractAggregateRoot[UUID]):
         customer_name: str
         total_amount: float
 
-    @immutable
     class ItemAdded(AbstractDomainEvent):
         """Event raised when an item is added to an order."""
 
@@ -29,7 +25,6 @@ class Order(AbstractAggregateRoot[UUID]):
         item_name: str
         quantity: int
 
-    @immutable
     class Cancelled(AbstractDomainEvent):
         """Event raised when an order is cancelled."""
 

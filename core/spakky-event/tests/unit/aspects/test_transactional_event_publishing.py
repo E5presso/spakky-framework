@@ -3,7 +3,6 @@ from uuid import UUID, uuid4
 
 import pytest
 from spakky.core.application.application_context import ApplicationContext
-from spakky.core.common.mutability import immutable, mutable
 from spakky.core.pod.annotations.pod import Pod
 from spakky.core.stereotype.usecase import UseCase
 from spakky.data.aspects.transactional import (
@@ -33,7 +32,6 @@ from spakky.event.event_publisher import (
 )
 
 
-@mutable
 class User(AbstractAggregateRoot[UUID]):
     """User aggregate root."""
 
@@ -43,7 +41,6 @@ class User(AbstractAggregateRoot[UUID]):
         """Validate user."""
         pass
 
-    @immutable
     class Created(AbstractDomainEvent):
         """Domain event raised when a user is created."""
 

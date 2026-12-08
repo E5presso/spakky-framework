@@ -698,20 +698,20 @@ classDiagram
         ABC
     }
     class AbstractEntity {
-        @mutable
-        frozen=False
-        kw_only=True
+        Mutable
+        필드 재대입 가능
+        키워드 전용 생성자
     }
     class AbstractAggregateRoot {
         이벤트 보유
     }
     class AbstractValueObject {
-        @immutable
-        frozen=True
-        kw_only=True
+        Immutable
+        필드 재대입 불가
+        키워드 전용 생성자
     }
     class AbstractEvent {
-        @immutable
+        Immutable
         validate()
         __post_init__()
     }
@@ -723,8 +723,11 @@ classDiagram
     }
 ```
 
-> **`@mutable` / `@immutable`**: `spakky.core.common.mutability`에서 제공하는 데코레이터입니다.
-> 표준 `@dataclass`를 래핑하며, 부모 클래스의 frozen 설정과 일치시키기 위해 도메인 모델에는 반드시 이 데코레이터를 사용합니다.
+> **`Mutable` / `Immutable`**: `spakky.core.common.mutability`의 기반 클래스입니다.
+> 이 둘 중 하나를 상속한 클래스는 어노테이션이 붙은 속성으로 키워드 전용 `__init__`과 `__repr__`을 얻고, 그 하위 클래스도 데코레이터 없이 같은 방식으로 필드를 더합니다.
+> `AbstractEntity`와 `AbstractAggregateRoot`는 `Mutable`, `AbstractValueObject`와 `AbstractEvent`, `AbstractCommand`, `AbstractQuery`는 `Immutable`입니다.
+> 필드 설정은 같은 모듈의 `field()`로 하고(`dataclasses.field()`를 쓰면 `ForeignFieldError`), 필드 조회는 `fields()`, 일부만 바꾼 복사는 `replace()`로 합니다. 표준 `dataclasses` 모듈은 쓰지 않으므로 `dataclasses.fields()`, `dataclasses.replace()`, `dataclasses.asdict()`는 이 클래스들에 동작하지 않습니다.
+> pydantic은 `__get_pydantic_core_schema__` 훅으로 이 클래스들을 읽습니다. 검증은 생성자를 거치고, 직렬화에는 생성자가 받는 필드만 들어갑니다.
 
 ### Entity
 
@@ -919,7 +922,7 @@ flowchart TD
 > 메시지 큐 조회 등 **프로세스 외부의 서비스 호출**을 추상화합니다.
 > Repository는 도메인 Aggregate의 영속성을, Proxy는 외부 서비스 데이터 조회를 담당합니다.
 
-- `ProxyModel[ProxyIdT_contra]` — `@immutable`, identity equality
+- `ProxyModel[ProxyIdT_contra]` — `Immutable`, identity equality
 - `IGenericProxy` / `IAsyncGenericProxy` — `get()`, `get_or_none()`, `contains()`, `range()`
 
 **사용 사례**:
@@ -1266,7 +1269,7 @@ Python 네이티브 타입 기반 cron 명세입니다. 문자열 대신 `Weekda
 
 ### `TraceContext`
 
-`@immutable` 데이터클래스로, `contextvars` 기반의 ambient trace context를 관리합니다.
+`Immutable` 클래스로, `contextvars` 기반의 ambient trace context를 관리합니다.
 
 | 필드 | 설명 |
 |------|------|

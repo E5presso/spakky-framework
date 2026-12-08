@@ -6,7 +6,6 @@ from typing import Any
 
 import pytest
 from pydantic import TypeAdapter
-from spakky.core.common.mutability import immutable
 from spakky.domain.models.event import AbstractDomainEvent
 
 from spakky.saga.causation import (
@@ -150,7 +149,6 @@ def test_cause_of_event_expect_name_and_payload_that_restores_event() -> None:
     assert TypeAdapter(QuotaReserved).validate_json(cause.payload) == reserved
 
 
-@immutable
 class UploadAttached(AbstractDomainEvent):
     """An upload was attached; `handle` may hold a value JSON cannot express."""
 

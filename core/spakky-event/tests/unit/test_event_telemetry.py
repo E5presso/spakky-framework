@@ -3,7 +3,6 @@
 from collections.abc import Iterator
 
 import pytest
-from spakky.core.common.mutability import immutable
 from spakky.domain.models.event import AbstractIntegrationEvent
 from spakky.tracing import W3CTracePropagator
 from spakky.tracing.context import TraceContext
@@ -38,14 +37,12 @@ from spakky.event.telemetry import (
 )
 
 
-@immutable
 class DocumentRegistered(AbstractIntegrationEvent):
     """A document finished uploading."""
 
     blob_key: str
 
 
-@immutable
 class DocumentIndexed(AbstractIntegrationEvent):
     """A document was indexed."""
 

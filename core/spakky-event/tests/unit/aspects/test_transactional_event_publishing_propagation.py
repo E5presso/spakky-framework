@@ -5,7 +5,6 @@ from uuid import UUID, uuid4
 
 import pytest
 from spakky.core.application.application_context import ApplicationContext
-from spakky.core.common.mutability import immutable, mutable
 from spakky.core.pod.annotations.pod import Pod
 from spakky.core.stereotype.usecase import UseCase
 from spakky.data.aspects.transactional import (
@@ -33,7 +32,6 @@ from spakky.event.aspects.transactional_event_publishing import (
 from spakky.event.event_publisher import IAsyncEventPublisher, IEventPublisher
 
 
-@mutable
 class Account(AbstractAggregateRoot[UUID]):
     """이벤트를 남기는 테스트용 aggregate."""
 
@@ -42,7 +40,6 @@ class Account(AbstractAggregateRoot[UUID]):
     def validate(self) -> None:
         """검증할 불변식이 없다."""
 
-    @immutable
     class Opened(AbstractDomainEvent):
         """계정이 열렸다."""
 

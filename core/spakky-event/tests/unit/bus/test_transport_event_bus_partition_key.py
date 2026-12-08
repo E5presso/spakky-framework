@@ -3,7 +3,6 @@
 from typing import override
 
 import pytest
-from spakky.core.common.mutability import immutable
 from spakky.domain.models.event import AbstractIntegrationEvent
 from spakky.tracing import W3CTracePropagator
 
@@ -11,14 +10,12 @@ from spakky.event.bus.transport_event_bus import AsyncDirectEventBus, DirectEven
 from spakky.event.event_publisher import IAsyncEventTransport, IEventTransport
 
 
-@immutable
 class UnkeyedIntegrationEvent(AbstractIntegrationEvent):
     """Integration event that leaves partition assignment to the broker."""
 
     message: str
 
 
-@immutable
 class OrderKeyedIntegrationEvent(AbstractIntegrationEvent):
     """Integration event pinned to the order it belongs to."""
 

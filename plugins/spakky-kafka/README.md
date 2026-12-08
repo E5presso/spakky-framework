@@ -150,12 +150,10 @@ Consumer는 구독자의 핸들러를 모두 실행한 뒤 그 결과(`spakky.ev
 ### 이벤트 발행
 
 ```python
-from spakky.core.common.mutability import immutable
 from spakky.domain.models.event import AbstractIntegrationEvent
 from spakky.event.event_publisher import IEventPublisher
 from spakky.core.pod.annotations.pod import Pod
 
-@immutable
 class UserCreatedEvent(AbstractIntegrationEvent):
     user_id: int
     email: str

@@ -3,7 +3,6 @@ from typing import override
 from uuid import UUID
 
 import pytest
-from spakky.core.common.mutability import immutable
 
 from spakky.domain.error import AbstractDomainValidationError
 from spakky.domain.models.event import AbstractDomainEvent
@@ -19,7 +18,6 @@ def test_domain_event_validate_called_on_initialization() -> None:
     """도메인 이벤트 초기화 후 override된 validate가 호출됨을 검증한다."""
     validated_codes: list[str] = []
 
-    @immutable
     class ValidatingEvent(AbstractDomainEvent):
         code: str
 
@@ -36,7 +34,6 @@ def test_domain_event_validate_called_on_initialization() -> None:
 def test_domain_event_default_validate_allows_initialization() -> None:
     """validate를 재정의하지 않은 도메인 이벤트 생성이 허용됨을 검증한다."""
 
-    @immutable
     class SampleEvent(AbstractDomainEvent):
         code: str
 
@@ -48,7 +45,6 @@ def test_domain_event_default_validate_allows_initialization() -> None:
 def test_domain_event_invalid_state_expect_error() -> None:
     """검증에 실패한 도메인 이벤트 생성이 실패함을 검증한다."""
 
-    @immutable
     class PositiveQuantityEvent(AbstractDomainEvent):
         quantity: int
 
@@ -64,7 +60,6 @@ def test_domain_event_invalid_state_expect_error() -> None:
 def test_domain_event_equals() -> None:
     """동일한 event_id와 timestamp를 가진 도메인 이벤트가 동등함을 검증한다."""
 
-    @immutable
     class SampleEvent(AbstractDomainEvent): ...
 
     event1: SampleEvent = SampleEvent(
@@ -81,7 +76,6 @@ def test_domain_event_equals() -> None:
 def test_domain_event_not_equals() -> None:
     """다른 timestamp를 가진 도메인 이벤트가 동등하지 않음을 검증한다."""
 
-    @immutable
     class SampleEvent(AbstractDomainEvent): ...
 
     event1: SampleEvent = SampleEvent(
@@ -98,10 +92,8 @@ def test_domain_event_not_equals() -> None:
 def test_domain_event_not_equals_with_wrong_type() -> None:
     """다른 타입의 도메인 이벤트가 동등하지 않음을 검증한다."""
 
-    @immutable
     class SampleEvent(AbstractDomainEvent): ...
 
-    @immutable
     class AnotherEvent(AbstractDomainEvent): ...
 
     event1: SampleEvent = SampleEvent(
@@ -118,7 +110,6 @@ def test_domain_event_not_equals_with_wrong_type() -> None:
 def test_domain_event_clone() -> None:
     """도메인 이벤트를 복제하면 동등한 객체가 생성됨을 검증한다."""
 
-    @immutable
     class SampleEvent(AbstractDomainEvent): ...
 
     event1: SampleEvent = SampleEvent(
@@ -132,7 +123,6 @@ def test_domain_event_clone() -> None:
 def test_domain_event_hash() -> None:
     """동일한 도메인 이벤트가 동일한 해시값을 가짐을 검증한다."""
 
-    @immutable
     class SampleEvent(AbstractDomainEvent): ...
 
     event1: SampleEvent = SampleEvent(
@@ -149,7 +139,6 @@ def test_domain_event_hash() -> None:
 def test_domain_event_hash_different_values() -> None:
     """다른 event_id나 timestamp를 가진 이벤트가 다른 해시값을 가짐을 검증한다."""
 
-    @immutable
     class SampleEvent(AbstractDomainEvent): ...
 
     event1: SampleEvent = SampleEvent(
@@ -174,7 +163,6 @@ def test_domain_event_hash_different_values() -> None:
 def test_domain_event_hash_in_set() -> None:
     """도메인 이벤트가 set의 요소로 올바르게 동작함을 검증한다."""
 
-    @immutable
     class SampleEvent(AbstractDomainEvent): ...
 
     event1: SampleEvent = SampleEvent(
@@ -202,7 +190,6 @@ def test_domain_event_hash_in_set() -> None:
 def test_domain_event_compare() -> None:
     """도메인 이벤트가 timestamp 기준으로 정렬 가능함을 검증한다."""
 
-    @immutable
     class SampleEvent(AbstractDomainEvent): ...
 
     events: list[SampleEvent] = [
@@ -284,7 +271,6 @@ def test_domain_event_compare() -> None:
 def test_domain_event_name() -> None:
     """도메인 이벤트의 event_name 속성이 클래스명을 반환함을 검증한다."""
 
-    @immutable
     class SampleEvent(AbstractDomainEvent): ...
 
     event: SampleEvent = SampleEvent(

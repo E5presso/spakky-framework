@@ -8,6 +8,8 @@ from typing import Annotated
 
 import pytest
 
+from spakky.core.common.mutability import Immutable, field
+
 from spakky.agent import (
     Agent,
     AgentDefinitionError,
@@ -546,6 +548,58 @@ def test_tool_schema_expect_omits_dataclass_required_when_fields_have_defaults()
         "filter_": {
             "type": "object",
             "properties": {"enabled": {"type": "boolean"}},
+            "additionalProperties": False,
+        },
+    }
+
+
+class OrderFilter(Immutable):
+    """Immutable fixture with a required, a defaulted and a non-init field."""
+
+    customer: str
+    limit: int = 10
+    seen: int = field(init=False, default=0)
+
+
+class PageOptions(Immutable):
+    """Immutable fixture whose fields all have defaults."""
+
+    size: int = 10
+
+
+def test_tool_schema_expect_immutable_class_described_by_constructor_fields() -> None:
+    """Immutable 클래스 인자는 생성자가 받는 필드로 스키마를 만들고 기본값 없는 필드만 required다."""
+
+    @Agent()
+    class OrderFilterAgent:
+        @agent_tool(schema_name="agent.orders")
+        def inspect(self, filter_: OrderFilter, page: PageOptions) -> str:
+            return filter_.customer
+
+        async def execute(
+            self,
+            command: str,
+        ) -> AsyncGenerator[AgentYield[Final[str]], None]:
+            yield AgentYield(
+                kind=AgentYieldKind.FINAL,
+                payload=Final(output=command, metadata={}),
+            )
+
+    descriptor = Agent.get(OrderFilterAgent).tool_catalog.by_schema_name("agent.orders")
+
+    assert descriptor.schema.input_schema["properties"] == {
+        "filter_": {
+            "type": "object",
+            "properties": {
+                "customer": {"type": "string"},
+                "limit": {"type": "integer"},
+            },
+            "additionalProperties": False,
+            "required": ["customer"],
+        },
+        "page": {
+            "type": "object",
+            "properties": {"size": {"type": "integer"}},
             "additionalProperties": False,
         },
     }

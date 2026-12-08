@@ -1,7 +1,6 @@
 """Advised (AOP-proxied) domain event handlers are still registered."""
 
 from spakky.core.application.application_context import ApplicationContext
-from spakky.core.common.mutability import immutable
 from spakky.core.pod.annotations.pod import Pod
 from spakky.data.aspects.transactional import Transactional, TransactionalAspect
 from spakky.data.persistency.aggregate_collector import AggregateCollector
@@ -17,7 +16,6 @@ from spakky.plugins.mediator.mediator import AsyncEventMediator, EventMediator
 from spakky.plugins.mediator.post_processor import EventHandlerRegistrationPostProcessor
 
 
-@immutable
 class StockReserved(AbstractDomainEvent):
     """Stock was reserved."""
 

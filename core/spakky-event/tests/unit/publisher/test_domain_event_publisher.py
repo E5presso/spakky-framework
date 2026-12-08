@@ -3,7 +3,6 @@
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from spakky.core.common.mutability import immutable
 from spakky.domain.models.event import (
     AbstractDomainEvent,
     AbstractEvent,
@@ -24,14 +23,12 @@ from spakky.event.publisher.domain_event_publisher import (
 )
 
 
-@immutable
 class SampleDomainEvent(AbstractDomainEvent):
     """Test domain event for publisher tests."""
 
     data: str
 
 
-@immutable
 class SampleIntegrationEvent(AbstractIntegrationEvent):
     """Test integration event for publisher tests."""
 

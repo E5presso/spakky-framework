@@ -19,7 +19,6 @@ from spakky.auth import (
     store_auth_context,
 )
 from spakky.core.application.application_context import ApplicationContext
-from spakky.core.common.mutability import immutable
 from spakky.domain.models.event import AbstractIntegrationEvent
 from spakky.tracing.context import TraceContext
 from spakky.tracing.propagator import ITracePropagator
@@ -29,7 +28,6 @@ from spakky.event.bus.transport_event_bus import AsyncDirectEventBus, DirectEven
 from spakky.event.event_publisher import IAsyncEventTransport, IEventTransport
 
 
-@immutable
 class SampleIntegrationEvent(AbstractIntegrationEvent):
     """Sample integration event for testing."""
 

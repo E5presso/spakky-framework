@@ -6,7 +6,6 @@ from datetime import UTC, datetime
 from typing import override
 
 import pytest
-from spakky.core.common.mutability import immutable
 from spakky.domain.models.event import AbstractDomainEvent, AbstractEvent
 from spakky.event.delivery import (
     DeliveryCompleted,
@@ -24,7 +23,6 @@ from spakky.event.error import AbstractNonRetryableEventError, EventDeferredErro
 from spakky.plugins.mediator.mediator import AsyncEventMediator, EventMediator
 
 
-@immutable
 class SeatReserved(AbstractDomainEvent):
     """A seat was reserved."""
 

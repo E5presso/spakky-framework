@@ -5,7 +5,6 @@ import threading
 
 import pytest
 from spakky.core.application.application import SpakkyApplication
-from spakky.core.common.mutability import immutable
 from spakky.data.aspects.transactional import (
     AsyncTransactionalAspect,
     Transactional,
@@ -51,7 +50,6 @@ LONG_POLLING_INTERVAL_SECONDS = 3600.0
 """Polling interval long enough that only the commit wake-up can send the message."""
 
 
-@immutable
 class OrderPlacedIntegrationEvent(AbstractIntegrationEvent):
     order_id: str
 

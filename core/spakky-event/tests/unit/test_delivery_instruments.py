@@ -11,7 +11,6 @@ from spakky.auth import AuthVerificationProviderUnavailableError
 from spakky.core.application.application import SpakkyApplication
 from spakky.core.application.application_context import ApplicationContext
 from spakky.core.application.plugin import Plugin
-from spakky.core.common.mutability import immutable
 from spakky.core.pod.annotations.pod import Pod
 from spakky.data.persistency.transaction import (
     AbstractAsyncTransaction,
@@ -51,7 +50,6 @@ from spakky.event.retry import RetryPolicy
 TENANT_HEADER = "x-tenant"
 
 
-@immutable
 class InvoiceIssued(AbstractIntegrationEvent):
     """An invoice was issued."""
 

@@ -6,7 +6,6 @@ from types import new_class
 from typing import Any, ClassVar, cast, override
 from uuid import NAMESPACE_OID, uuid5
 
-from spakky.core.common.mutability import immutable
 from spakky.domain.models.event import (
     AbstractDomainEvent,
     AbstractEvent,
@@ -21,7 +20,6 @@ FAULT_EVENT_NAME_SUFFIX = ".fault"
 """Appended to the name of an event to name the destination of its faults."""
 
 
-@immutable
 class Fault[EventT: AbstractEvent](AbstractEvent):
     """A subscriber could not handle `event` and gave up on it.
 
@@ -119,7 +117,6 @@ class Fault[EventT: AbstractEvent](AbstractEvent):
         )
 
 
-@immutable
 class IntegrationFault[EventT: AbstractIntegrationEvent](
     Fault[EventT], AbstractIntegrationEvent
 ):
@@ -132,7 +129,6 @@ class IntegrationFault[EventT: AbstractIntegrationEvent](
         return self.event.partition_key
 
 
-@immutable
 class DomainFault[EventT: AbstractDomainEvent](Fault[EventT], AbstractDomainEvent):
     """Fault of a domain event; dispatched in process."""
 
@@ -184,6 +180,4 @@ class FaultTypes:
             namespace["_FAULTED"] = event_type
 
         # new_class is typed as returning `type`; the base makes it a fault class.
-        return cast(
-            type[Fault[Any]], immutable(new_class(name, (base,), exec_body=body))
-        )
+        return cast(type[Fault[Any]], new_class(name, (base,), exec_body=body))

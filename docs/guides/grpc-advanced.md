@@ -17,7 +17,6 @@ from uuid import UUID
 
 from pydantic import BaseModel
 from spakky.core.common.error import AbstractSpakkyFrameworkError
-from spakky.core.common.mutability import immutable
 from spakky.domain.application.command import AbstractCommand, IAsyncCommandUseCase
 from spakky.plugins.grpc.annotations.field import ProtoField
 from spakky.plugins.grpc.decorators.rpc import rpc
@@ -54,7 +53,6 @@ class UploadSessionUnavailableError(AbstractSpakkyFrameworkError):
     message = "Upload session store is unavailable"
 
 
-@immutable
 class SubmitDocumentCommand(AbstractCommand):
     owner_id: UUID
     title: str

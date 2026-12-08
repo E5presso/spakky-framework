@@ -4,7 +4,6 @@ from contextlib import AbstractContextManager, nullcontext
 from typing import override
 
 import pytest
-from spakky.core.common.mutability import immutable
 from spakky.data.persistency.transaction_synchronization import (
     TransactionSynchronization,
 )
@@ -22,7 +21,6 @@ from spakky.outbox.relay.wakeup import OutboxRelayWakeup
 TENANT_HEADER = "x-tenant"
 
 
-@immutable
 class OrderConfirmed(AbstractIntegrationEvent):
     order_id: str
 

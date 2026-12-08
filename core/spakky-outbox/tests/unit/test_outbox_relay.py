@@ -8,7 +8,6 @@ from uuid import uuid4
 
 import pytest
 from pydantic import TypeAdapter
-from spakky.core.common.mutability import immutable
 from spakky.domain.models.event import AbstractIntegrationEvent
 from spakky.event.error import (
     EventDeliveryRejectedError,
@@ -26,7 +25,6 @@ from spakky.outbox.relay.relay import (
 from spakky.outbox.relay.wakeup import OutboxRelayWakeup
 
 
-@immutable
 class RelayTestIntegrationEvent(AbstractIntegrationEvent):
     order_id: str
 

@@ -90,10 +90,8 @@ Integration Event를 발행하면 `EventPublisher`가 `IEventBus`를 통해 `Rab
 
 ```python
 from uuid import UUID
-from spakky.core.common.mutability import immutable
 from spakky.domain.models.event import AbstractIntegrationEvent
 
-@immutable
 class OrderPlacedEvent(AbstractIntegrationEvent):
     order_id: UUID
     total_amount: float

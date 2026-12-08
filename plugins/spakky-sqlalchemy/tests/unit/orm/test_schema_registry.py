@@ -4,7 +4,6 @@ from collections.abc import Callable
 from uuid import UUID
 
 import pytest
-from spakky.core.common.mutability import mutable
 from spakky.core.pod.annotations.tag import Tag
 from spakky.core.pod.interfaces.tag_registry import ITagRegistry
 from spakky.core.utils.uuid import uuid7
@@ -54,7 +53,6 @@ class InMemoryTagRegistry(ITagRegistry):
 # --- Domain and Table fixtures ---
 
 
-@mutable
 class User(AbstractAggregateRoot[UUID]):
     """Test domain entity."""
 

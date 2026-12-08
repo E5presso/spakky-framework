@@ -2,7 +2,6 @@
 
 from uuid import UUID, uuid4
 
-from spakky.core.common.mutability import immutable
 from spakky.data.aspects.transactional import Transactional
 from spakky.domain.models.event import AbstractIntegrationEvent
 from spakky.event.idempotency import Idempotent
@@ -16,7 +15,6 @@ from spakky.plugins.sqlalchemy.persistency.session_manager import (
 )
 
 
-@immutable
 class PaymentCaptured(AbstractIntegrationEvent):
     """A payment was captured; consumed by sync handlers."""
 
@@ -24,7 +22,6 @@ class PaymentCaptured(AbstractIntegrationEvent):
     fail_after_write: bool = False
 
 
-@immutable
 class RefundIssued(AbstractIntegrationEvent):
     """A refund was issued; consumed by async handlers."""
 

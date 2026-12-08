@@ -1,11 +1,10 @@
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 
-from spakky.core.common.mutability import immutable
+from spakky.core.common.mutability import Immutable
 
 
-@immutable
-class ProxyModel[ProxyIdT_contra]:
+class ProxyModel[ProxyIdT_contra](Immutable):
     """Immutable read-only projection model identified by an equatable ID."""
 
     id: ProxyIdT_contra

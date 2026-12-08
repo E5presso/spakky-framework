@@ -10,7 +10,7 @@ from types import TracebackType
 from typing import Self, override
 
 from spakky.core.application.error import AbstractSpakkyApplicationError
-from spakky.core.common.mutability import immutable
+from spakky.core.common.mutability import Immutable
 
 StartupPhaseName = str
 StartupFailureMessage = str
@@ -53,8 +53,7 @@ class StartupPhaseStatus(StrEnum):
     FAILURE = "failure"
 
 
-@immutable
-class StartupDiagnosticDetail:
+class StartupDiagnosticDetail(Immutable):
     """Structured diagnostic detail attached to a startup failure."""
 
     key: StartupDiagnosticDetailKey
@@ -64,8 +63,7 @@ class StartupDiagnosticDetail:
     """Diagnostic detail value."""
 
 
-@immutable
-class StartupFailureSummary:
+class StartupFailureSummary(Immutable):
     """Structured startup failure summary without the raw exception object."""
 
     exception_type_name: StartupExceptionTypeName
@@ -105,8 +103,7 @@ class StartupFailureSummary:
         )
 
 
-@immutable
-class StartupPhaseRecord:
+class StartupPhaseRecord(Immutable):
     """Single startup phase timing, count, status, and failure record."""
 
     phase_name: StartupPhaseName

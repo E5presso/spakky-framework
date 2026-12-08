@@ -4,7 +4,6 @@ import logging
 from threading import Lock
 
 import pytest
-from spakky.core.common.mutability import immutable
 from spakky.domain.models.event import AbstractDomainEvent
 from spakky.event.stereotype.event_handler import EventHandler, on_event
 
@@ -88,7 +87,6 @@ def test_post_processor_on_other_pod_expect_untouched() -> None:
     assert events.restore(Cause.of(DocumentSubmitted(document_id="d"))) is None
 
 
-@immutable
 class UploadLocked(AbstractDomainEvent):
     """An upload was locked; the lock object cannot be written as JSON."""
 

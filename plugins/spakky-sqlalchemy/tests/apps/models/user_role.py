@@ -1,16 +1,14 @@
 """UserRole domain model with composite primary key."""
 
-from dataclasses import field
 from datetime import datetime
 from typing import Self
 from uuid import UUID
 
-from spakky.core.common.mutability import mutable
+from spakky.core.common.mutability import field
 from spakky.core.utils.uuid import uuid7
 from spakky.domain.models.aggregate_root import AbstractAggregateRoot
 
 
-@mutable
 class UserRole(AbstractAggregateRoot[tuple[UUID, UUID]]):
     """User-Role association with composite primary key (user_id, role_id)."""
 

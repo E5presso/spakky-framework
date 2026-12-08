@@ -3,7 +3,6 @@
 from unittest.mock import Mock
 
 import pytest
-from spakky.core.common.mutability import immutable
 from spakky.core.pod.interfaces.container import IContainer
 from spakky.domain.models.event import AbstractIntegrationEvent
 
@@ -15,7 +14,6 @@ from spakky.event.subscription import (
 )
 
 
-@immutable
 class OrderPlaced(AbstractIntegrationEvent):
     """An order was placed."""
 

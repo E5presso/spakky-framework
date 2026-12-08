@@ -6,7 +6,6 @@ import pytest
 from spakky.core.application.application import SpakkyApplication
 from spakky.core.application.application_context import ApplicationContext
 from spakky.core.application.plugin import Plugin
-from spakky.core.common.mutability import immutable
 from spakky.core.pod.annotations.pod import Pod
 from spakky.data.persistency.transaction import (
     AbstractAsyncTransaction,
@@ -34,14 +33,12 @@ def async_transaction() -> AbstractAsyncTransaction:
     return AsyncMock(spec=AbstractAsyncTransaction)
 
 
-@immutable
 class LocalChange(AbstractDomainEvent):
     """Local publishing needs an explicitly installed mediator provider."""
 
     value: str
 
 
-@immutable
 class RemoteChange(AbstractIntegrationEvent):
     """External publishing needs an explicitly installed broker provider."""
 

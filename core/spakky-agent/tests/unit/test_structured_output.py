@@ -2,12 +2,14 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from math import inf
 from typing import NotRequired, TypedDict, cast
 
 import pytest
 from pydantic import BaseModel, ConfigDict, Field
+
+from spakky.core.common.mutability import Immutable
 
 from spakky.agent import (
     AgentDefinitionError,
@@ -44,6 +46,20 @@ class DataclassAnswer:
     note: str = "default-note"
 
 
+class ImmutableAnswer(Immutable):
+    """Immutable output with a schema-valid default."""
+
+    value: int
+    note: str = "default-note"
+
+
+class ImmutableReport(Immutable):
+    """Immutable output whose fields JSON cannot express directly."""
+
+    at: datetime
+    tags: tuple[str, ...]
+
+
 class TypedDictAnswer(TypedDict):
     """TypedDict output with one optional field."""
 
@@ -61,6 +77,7 @@ class CollectionAnswer(BaseModel):
     [
         (ModelAnswer, {"nested": {"value": 1}}, ModelAnswer),
         (DataclassAnswer, {"value": 1}, DataclassAnswer),
+        (ImmutableAnswer, {"value": 1}, ImmutableAnswer),
         (TypedDictAnswer, {"value": 1}, dict),
     ],
 )
@@ -77,6 +94,17 @@ def test_structured_contract_materializes_supported_types_with_optional_defaults
 
     assert isinstance(materialized, expected_type)
     assert dumped["value" if output_type is not ModelAnswer else "nested"]
+
+
+def test_structured_contract_materializes_immutable_with_datetime_and_tuple() -> None:
+    """An Immutable output reads a datetime string and an array into a tuple."""
+    contract = _structured_output_contract(ImmutableReport)
+
+    report = contract.materialize({"at": "2026-01-02T03:04:05Z", "tags": ["a", "b"]})
+
+    assert isinstance(report, ImmutableReport)
+    assert report.at == datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
+    assert report.tags == ("a", "b")
 
 
 def test_structured_contract_inlines_nested_refs_and_forbids_object_extras() -> None:

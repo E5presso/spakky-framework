@@ -1,12 +1,13 @@
 import copy
 from collections import OrderedDict, defaultdict
-from collections.abc import Sequence
-from dataclasses import astuple, dataclass
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, is_dataclass
+from dataclasses import fields as dataclass_fields
 from typing import NamedTuple, override
 
 import pytest
-from spakky.core.common.mutability import immutable
 
+from spakky.core.common.mutability import Immutable, Mutable, fields
 from spakky.domain.models.value_object import (
     AbstractValueObject,
     UnhashableFieldTypeError,
@@ -16,7 +17,6 @@ from spakky.domain.models.value_object import (
 def test_value_object_equals() -> None:
     """동일한 속성을 가진 값 객체가 동등함을 검증한다."""
 
-    @immutable
     class SampleValueObject(AbstractValueObject):
         name: str
         age: int
@@ -29,7 +29,6 @@ def test_value_object_equals() -> None:
 def test_value_object_not_equals() -> None:
     """다른 속성을 가진 값 객체가 동등하지 않음을 검증한다."""
 
-    @immutable
     class SampleValueObject(AbstractValueObject):
         name: str
         age: int
@@ -42,12 +41,10 @@ def test_value_object_not_equals() -> None:
 def test_value_object_not_equals_with_wrong_type() -> None:
     """다른 타입의 값 객체가 동등하지 않음을 검증한다."""
 
-    @immutable
     class SampleValueObject(AbstractValueObject):
         name: str
         age: int
 
-    @immutable
     class AnotherValueObject(AbstractValueObject):
         name: str
         age: int
@@ -60,7 +57,6 @@ def test_value_object_not_equals_with_wrong_type() -> None:
 def test_value_object_clone() -> None:
     """값 객체를 복제하면 동등한 객체가 생성됨을 검증한다."""
 
-    @immutable
     class SampleValueObject(AbstractValueObject):
         name: str
         age: int
@@ -73,7 +69,6 @@ def test_value_object_clone() -> None:
 def test_value_object_hash() -> None:
     """동일한 값 객체가 동일한 해시값을 가짐을 검증한다."""
 
-    @immutable
     class SampleValueObject(AbstractValueObject):
         name: str
         age: int
@@ -86,7 +81,6 @@ def test_value_object_hash() -> None:
 def test_value_object_can_only_composed_by_hashable_objects_expect_success() -> None:
     """해시 가능한 타입으로만 구성된 값 객체가 정상적으로 생성됨을 검증한다."""
 
-    @immutable
     class _(AbstractValueObject):
         name: str
         age: int
@@ -99,7 +93,6 @@ def test_value_object_can_only_composed_by_hashable_objects_expect_error() -> No
         UnhashableFieldTypeError, match="Value object field type is not hashable."
     ) as exc_info:
 
-        @immutable
         class _(AbstractValueObject):
             name: str
             age: int
@@ -111,7 +104,6 @@ def test_value_object_can_only_composed_by_hashable_objects_expect_error() -> No
 def test_value_object_hash_order_sensitive() -> None:
     """해시가 속성 순서에 민감함을 검증한다 (XOR 기반이 아님)."""
 
-    @immutable
     class Pair(AbstractValueObject):
         first: int
         second: int
@@ -127,7 +119,6 @@ def test_value_object_hash_order_sensitive() -> None:
 def test_value_object_hash_in_set() -> None:
     """값 객체가 set의 요소로 올바르게 동작함을 검증한다."""
 
-    @immutable
     class Point(AbstractValueObject):
         x: int
         y: int
@@ -145,29 +136,24 @@ def test_value_object_hash_in_set() -> None:
     assert point3 in points
 
 
-@immutable
 class _Money(AbstractValueObject):
     amount: int
     currency: str
 
 
-@immutable
 class _Points(AbstractValueObject):
     amount: int
     currency: str
 
 
-@immutable
 class _Holder(AbstractValueObject):
     value: AbstractValueObject
 
 
-@immutable
 class _Basket(AbstractValueObject):
     items: Sequence[object]
 
 
-@immutable
 class _Labels(AbstractValueObject):
     # Mapping annotations fail the hashability guard; a dict still flows at runtime.
     labels: object
@@ -183,7 +169,6 @@ class _OtherPlainPoint:
     x: int
 
 
-@immutable
 class _PointHolder(AbstractValueObject):
     point: object
 
@@ -227,7 +212,6 @@ class _HashableList(list[int]):
         return hash(tuple(self))
 
 
-@immutable
 class _Tagged(AbstractValueObject):
     meta: _FrozenDict
     names: _CaseInsensitiveTuple
@@ -319,6 +303,34 @@ _PARITY_CASES = [
         id="other-hashable-leaf",
     ),
 ]
+
+
+def astuple(value: object) -> object:
+    """`dataclasses.astuple`의 규칙을 Mutable/Immutable 클래스에도 적용한 비교 기준.
+
+    필드가 있는 객체는 tuple로 풀고, list/tuple/dict는 자기 타입으로 다시 만들고,
+    그 밖의 값은 깊은 복사한다.
+    """
+    if isinstance(value, (Mutable, Immutable)):
+        return tuple(astuple(getattr(value, item.name)) for item in fields(value))
+    if is_dataclass(value) and not isinstance(value, type):
+        return tuple(
+            astuple(getattr(value, item.name)) for item in dataclass_fields(value)
+        )
+    if isinstance(value, tuple) and hasattr(value, "_fields"):
+        rebuild_named: Callable[..., object] = type(value)
+        return rebuild_named(*[astuple(item) for item in value])
+    if isinstance(value, (list, tuple)):
+        rebuild_sequence: Callable[[list[object]], object] = type(value)
+        return rebuild_sequence([astuple(item) for item in value])
+    if isinstance(value, dict):
+        pairs = [(astuple(key), astuple(item)) for key, item in value.items()]
+        if hasattr(type(value), "default_factory"):
+            rebuild_default: Callable[..., object] = type(value)
+            return rebuild_default(getattr(value, "default_factory"), dict(pairs))
+        rebuild_mapping: Callable[[list[tuple[object, object]]], object] = type(value)
+        return rebuild_mapping(pairs)
+    return copy.deepcopy(value)
 
 
 def _astuple_hash_outcome(value: AbstractValueObject) -> object:

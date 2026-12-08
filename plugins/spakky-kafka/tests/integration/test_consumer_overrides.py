@@ -9,7 +9,6 @@ from uuid import uuid4
 from confluent_kafka import Producer
 from confluent_kafka.admin import AdminClient
 from pydantic import TypeAdapter
-from spakky.core.common.mutability import immutable
 from spakky.domain.models.event import AbstractIntegrationEvent
 from spakky.event.delivery import RetryPolicy
 
@@ -32,7 +31,6 @@ RUN_ID = uuid4().hex
 """Keeps topics and groups of this run apart from earlier runs on a reused broker."""
 
 
-@immutable
 class OverriddenEvent(AbstractIntegrationEvent):
     """Event read by one subscriber with its own client id and one without."""
 

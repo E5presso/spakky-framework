@@ -30,12 +30,10 @@ This configures plugin loading. Keep the application's transaction provider and 
 This standalone example uses the synchronous mediator without a broker or an application container:
 
 ```python
-from spakky.core.common.mutability import immutable
 from spakky.domain.models.event import AbstractDomainEvent
 from spakky.plugins.mediator.mediator import EventMediator
 
 
-@immutable
 class UserCreated(AbstractDomainEvent):
     user_id: str
 

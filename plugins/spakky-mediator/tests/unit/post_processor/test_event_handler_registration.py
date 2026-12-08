@@ -3,7 +3,6 @@
 from typing import overload
 from collections.abc import Callable
 
-from spakky.core.common.mutability import immutable
 from spakky.core.pod.annotations.pod import Pod
 from spakky.core.pod.interfaces.container import IContainer
 from spakky.domain.models.event import (
@@ -17,21 +16,18 @@ from spakky.plugins.mediator.post_processor import EventHandlerRegistrationPostP
 from spakky.event.stereotype.event_handler import EventHandler, on_event
 
 
-@immutable
 class SampleDomainEvent(AbstractDomainEvent):
     """Test domain event."""
 
     message: str
 
 
-@immutable
 class AnotherDomainEvent(AbstractDomainEvent):
     """Another test domain event."""
 
     value: int
 
 
-@immutable
 class NonDomainEvent(AbstractIntegrationEvent):
     """Non-domain event (integration event)."""
 

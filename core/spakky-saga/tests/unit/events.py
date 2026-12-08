@@ -3,7 +3,6 @@
 from datetime import UTC, datetime
 from typing import override
 
-from spakky.core.common.mutability import immutable
 from spakky.domain.models.event import (
     AbstractDomainEvent,
     AbstractEvent,
@@ -17,14 +16,12 @@ from spakky.tracing.w3c_propagator import W3CTracePropagator
 from spakky.saga.causation import Causation, Cause
 
 
-@immutable
 class DocumentSubmitted(AbstractDomainEvent):
     """A user submitted a document for registration."""
 
     document_id: str
 
 
-@immutable
 class QuotaReserved(AbstractIntegrationEvent):
     """Storage quota was reserved for a document."""
 
@@ -36,14 +33,12 @@ class QuotaReserved(AbstractIntegrationEvent):
         return self.reservation_id
 
 
-@immutable
 class UploadPromoted(AbstractIntegrationEvent):
     """An uploaded file was moved to permanent storage."""
 
     blob_key: str
 
 
-@immutable
 class Heartbeat(AbstractEvent):
     """An event that is neither a domain nor an integration event."""
 

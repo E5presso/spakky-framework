@@ -3,7 +3,6 @@
 from unittest.mock import Mock
 
 import pytest
-from spakky.core.common.mutability import immutable
 from spakky.core.pod.interfaces.container import IContainer
 from spakky.domain.models.event import AbstractDomainEvent, AbstractIntegrationEvent
 
@@ -18,14 +17,12 @@ from spakky.event.post_processor import EventHandlerProviderValidationPostProces
 from spakky.event.stereotype.event_handler import EventHandler, on_event
 
 
-@immutable
 class LocalChange(AbstractDomainEvent):
     """A local aggregate change."""
 
     value: str
 
 
-@immutable
 class RemoteChange(AbstractIntegrationEvent):
     """A cross-service change."""
 
@@ -100,7 +97,6 @@ def test_unclassified_event_handler_expect_explicit_unsupported_type_error():
     from spakky.domain.models.event import AbstractEvent
     from spakky.event.error import UnknownEventTypeError
 
-    @immutable
     class Unclassified(AbstractEvent):
         value: str
 

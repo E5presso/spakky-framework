@@ -728,7 +728,6 @@ Aspect가 개입할 수 있는 프로그램 실행 지점. Around advice에서 �
 ```python
 from spakky.domain.models.entity import AbstractEntity
 
-@mutable
 class User(AbstractEntity[UUID]):
     name: str
     email: str
@@ -741,7 +740,6 @@ class User(AbstractEntity[UUID]):
 ```python
 from spakky.domain.models.value_object import AbstractValueObject
 
-@immutable
 class Email(AbstractValueObject):
     value: str
 ```
@@ -753,7 +751,6 @@ class Email(AbstractValueObject):
 ```python
 from spakky.domain.models.aggregate_root import AbstractAggregateRoot
 
-@mutable
 class Order(AbstractAggregateRoot[UUID]):
     items: list[OrderItem]
 
@@ -775,7 +772,6 @@ class Order(AbstractAggregateRoot[UUID]):
 ```python
 from spakky.domain.models.event import AbstractDomainEvent
 
-@immutable
 class UserCreatedEvent(AbstractDomainEvent):
     user_id: UUID
     email: str
@@ -788,7 +784,6 @@ class UserCreatedEvent(AbstractDomainEvent):
 ```python
 from spakky.domain.models.event import AbstractIntegrationEvent
 
-@immutable
 class OrderPlacedEvent(AbstractIntegrationEvent):
     order_id: UUID
     total_amount: Decimal

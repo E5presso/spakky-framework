@@ -4,11 +4,10 @@ This module defines the Plugin class for identifying and managing framework plug
 """
 
 from spakky.core.common.interfaces.equatable import IEquatable
-from spakky.core.common.mutability import immutable
+from spakky.core.common.mutability import Immutable
 
 
-@immutable
-class Plugin(IEquatable):
+class Plugin(IEquatable, Immutable):
     """Immutable plugin identifier.
 
     Plugins are identified by name and used to selectively load framework extensions.

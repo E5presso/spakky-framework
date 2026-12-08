@@ -6,7 +6,6 @@ from typing import Any
 
 import pytest
 from spakky.core.application.application_context import ApplicationContext
-from spakky.core.common.mutability import immutable
 from spakky.core.pod.annotations.pod import Pod
 from spakky.data.persistency.aggregate_collector import AggregateCollector
 from spakky.data.persistency.transaction_synchronization import (
@@ -44,7 +43,6 @@ from spakky.event.idempotency import (
 from spakky.event.stereotype.event_handler import EventHandler, on_event
 
 
-@immutable
 class OrderPlaced(AbstractIntegrationEvent):
     """An order was placed."""
 

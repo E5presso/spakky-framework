@@ -15,6 +15,8 @@ from pydantic import (
 )
 from pydantic_core import PydanticSerializationError
 
+from spakky.core.common.mutability import Immutable, Mutable
+
 from spakky.agent.error import AgentDefinitionError
 from spakky.agent.interfaces.model import JsonSchemaConstraint, StructuredOutputSpec
 from spakky.agent.types import JsonObject, JsonValue
@@ -137,6 +139,7 @@ def _structured_output_contract(
 def _supported_output_type(output_type: type[object]) -> bool:
     return (
         issubclass(output_type, BaseModel)
+        or issubclass(output_type, (Mutable, Immutable))
         or is_dataclass(output_type)
         or is_typeddict(output_type)
     )

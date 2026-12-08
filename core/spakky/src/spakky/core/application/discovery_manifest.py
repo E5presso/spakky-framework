@@ -8,7 +8,7 @@ from types import FunctionType, ModuleType
 from typing import Self
 
 from spakky.core.common.importing import Module, is_package, resolve_module
-from spakky.core.common.mutability import immutable
+from spakky.core.common.mutability import Immutable
 
 DISCOVERY_MANIFEST_SCHEMA_VERSION = 1
 DISCOVERY_MANIFEST_DETAIL_KEY = "discovery_manifest_decision"
@@ -26,8 +26,7 @@ class DiscoveryManifestDecision(StrEnum):
     STALE_INPUT = "stale_input"
 
 
-@immutable
-class DiscoveryManifestSourceFingerprint:
+class DiscoveryManifestSourceFingerprint(Immutable):
     """Fingerprint for one Python source file involved in scan discovery."""
 
     path: str
@@ -52,8 +51,7 @@ class DiscoveryManifestSourceFingerprint:
         }
 
 
-@immutable
-class DiscoveryManifestFingerprint:
+class DiscoveryManifestFingerprint(Immutable):
     """Input fingerprint used to decide whether a manifest is fresh."""
 
     schema_version: int
@@ -116,8 +114,7 @@ class DiscoveryManifestFingerprint:
         }
 
 
-@immutable
-class DiscoveryManifestCandidate:
+class DiscoveryManifestCandidate(Immutable):
     """Pod or Tag candidate discovered during scan."""
 
     module_name: str
@@ -169,8 +166,7 @@ class DiscoveryManifestCandidate:
         }
 
 
-@immutable
-class DiscoveryManifest:
+class DiscoveryManifest(Immutable):
     """Reusable scan discovery manifest."""
 
     fingerprint: DiscoveryManifestFingerprint
@@ -196,8 +192,7 @@ class DiscoveryManifest:
         }
 
 
-@immutable
-class DiscoveryManifestLoadResult:
+class DiscoveryManifestLoadResult(Immutable):
     """Result of attempting to load a discovery manifest."""
 
     decision: DiscoveryManifestDecision

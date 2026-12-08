@@ -1,17 +1,15 @@
 """Typed cache result contracts."""
 
-from spakky.core.common.mutability import immutable
+from spakky.core.common.mutability import Immutable
 
 
-@immutable
-class CacheHit[T]:
+class CacheHit[T](Immutable):
     """Cache lookup result for an existing entry."""
 
     value: T
 
 
-@immutable
-class CacheMiss:
+class CacheMiss(Immutable):
     """Cache lookup result for a missing or expired entry."""
 
 
@@ -19,8 +17,7 @@ type CacheResult[T] = CacheHit[T] | CacheMiss
 """Cache lookup result type."""
 
 
-@immutable
-class CacheMetricsSnapshot:
+class CacheMetricsSnapshot(Immutable):
     """Point-in-time cache backend metrics."""
 
     hits: int = 0

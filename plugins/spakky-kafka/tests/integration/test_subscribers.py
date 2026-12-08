@@ -11,7 +11,6 @@ from uuid import uuid4
 from confluent_kafka import Consumer, Message, Producer, TopicPartition
 from confluent_kafka.admin import AdminClient, NewTopic
 from pydantic import TypeAdapter
-from spakky.core.common.mutability import immutable
 from spakky.domain.models.event import AbstractIntegrationEvent
 from spakky.event.delivery import (
     DeadLetter,
@@ -41,7 +40,6 @@ RUN_ID = uuid4().hex
 """Keeps topics and groups of this run apart from earlier runs on a reused broker."""
 
 
-@immutable
 class FanOutEvent(AbstractIntegrationEvent):
     """Event read by two subscribers that both succeed."""
 
@@ -53,7 +51,6 @@ class FanOutEvent(AbstractIntegrationEvent):
         return f"test.subscribers.fanout.{RUN_ID}"
 
 
-@immutable
 class IsolatedEvent(AbstractIntegrationEvent):
     """Event one subscriber always fails on while another succeeds."""
 
@@ -65,7 +62,6 @@ class IsolatedEvent(AbstractIntegrationEvent):
         return f"test.subscribers.isolated.{RUN_ID}"
 
 
-@immutable
 class BlockingRetryEvent(AbstractIntegrationEvent):
     """Event whose failed handler is retried in place."""
 
@@ -77,7 +73,6 @@ class BlockingRetryEvent(AbstractIntegrationEvent):
         return f"test.subscribers.blocking.{RUN_ID}"
 
 
-@immutable
 class DelayedRetryEvent(AbstractIntegrationEvent):
     """Event whose failed handler is retried through the retry topic."""
 
@@ -89,7 +84,6 @@ class DelayedRetryEvent(AbstractIntegrationEvent):
         return f"test.subscribers.delayed.{RUN_ID}"
 
 
-@immutable
 class RestartedRetryEvent(AbstractIntegrationEvent):
     """Event whose retry record waits across a consumer restart."""
 
@@ -101,7 +95,6 @@ class RestartedRetryEvent(AbstractIntegrationEvent):
         return f"test.subscribers.restarted.{RUN_ID}"
 
 
-@immutable
 class RedrivenEvent(AbstractIntegrationEvent):
     """Event dead-lettered by one handler and redriven later."""
 
@@ -113,7 +106,6 @@ class RedrivenEvent(AbstractIntegrationEvent):
         return f"test.subscribers.redriven.{RUN_ID}"
 
 
-@immutable
 class SyncIsolatedEvent(AbstractIntegrationEvent):
     """Event the synchronous consumer dead-letters for one subscriber only."""
 
@@ -125,7 +117,6 @@ class SyncIsolatedEvent(AbstractIntegrationEvent):
         return f"test.subscribers.sync.isolated.{RUN_ID}"
 
 
-@immutable
 class SyncRetryEvent(AbstractIntegrationEvent):
     """Event the synchronous consumer retries in place."""
 
@@ -681,7 +672,6 @@ async def test_delayed_retry_restart_with_latest_reset_expect_waiting_retry_deli
     assert await asyncio.to_thread(end_offset, config, f"{topic}.dlt") == 0
 
 
-@immutable
 class SubscriberRetryEvent(AbstractIntegrationEvent):
     """Event two subscribers retry under different policies."""
 

@@ -5,7 +5,7 @@ from contextvars import ContextVar
 from secrets import token_hex
 from typing import ClassVar, Self, cast
 
-from spakky.core.common.mutability import immutable
+from spakky.core.common.mutability import Immutable
 from spakky.tracing.error import InvalidTraceparentError
 
 _trace_context: ContextVar["TraceContext | None"] = ContextVar(  # type: ignore[type-arg] - forward reference before class definition
@@ -13,8 +13,7 @@ _trace_context: ContextVar["TraceContext | None"] = ContextVar(  # type: ignore[
 )
 
 
-@immutable
-class TraceContext:
+class TraceContext(Immutable):
     """W3C Trace Context Level 2 compatible trace context.
 
     Attributes:

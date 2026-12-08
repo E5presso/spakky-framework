@@ -1,11 +1,10 @@
 """Transport-neutral actuator result contracts."""
 
 from collections.abc import Mapping
-from dataclasses import field
 from enum import StrEnum
 from typing import Self
 
-from spakky.core.common.mutability import immutable
+from spakky.core.common.mutability import field, Immutable
 
 
 class HealthStatus(StrEnum):
@@ -23,8 +22,7 @@ class ActuatorEndpoint(StrEnum):
     LIVENESS = "liveness"
 
 
-@immutable
-class ComponentHealthResult:
+class ComponentHealthResult(Immutable):
     """Health result for one actuator component."""
 
     name: str
@@ -65,8 +63,7 @@ class ComponentHealthResult:
         )
 
 
-@immutable
-class ActuatorHealthResult:
+class ActuatorHealthResult(Immutable):
     """Aggregate actuator health result."""
 
     endpoint: ActuatorEndpoint
@@ -100,8 +97,7 @@ class ActuatorHealthResult:
         )
 
 
-@immutable
-class ActuatorInfoResult:
+class ActuatorInfoResult(Immutable):
     """Transport-neutral actuator info result."""
 
     info: Mapping[str, object] = field(default_factory=dict)

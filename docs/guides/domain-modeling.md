@@ -11,10 +11,8 @@ Spakky Domain은 DDD(Domain-Driven Design)의 빌딩 블록을 제공합니다.
 **값으로 동등성을 판단**하는 불변 객체입니다. ID가 없고, 모든 속성이 같으면 같은 객체입니다.
 
 ```python
-from spakky.core.common.mutability import immutable
 from spakky.domain.models.value_object import AbstractValueObject
 
-@immutable
 class Money(AbstractValueObject):
     amount: float
     currency: str
@@ -43,10 +41,8 @@ assert price_a == price_c
 ```python
 from typing import Self
 from uuid import UUID, uuid4
-from spakky.core.common.mutability import mutable
 from spakky.domain.models.entity import AbstractEntity
 
-@mutable
 class User(AbstractEntity[UUID]):
     name: str
     email: str
@@ -104,11 +100,9 @@ Entity를 확장하여 **도메인 이벤트 발행** 기능을 갖춘 루트 �
 from typing import Self
 from uuid import UUID, uuid4
 
-from spakky.core.common.mutability import mutable, immutable
 from spakky.domain.models.aggregate_root import AbstractAggregateRoot
 from spakky.domain.models.event import AbstractDomainEvent
 
-@mutable
 class Order(AbstractAggregateRoot[UUID]):
     customer_name: str
     total_amount: float
@@ -119,12 +113,10 @@ class Order(AbstractAggregateRoot[UUID]):
             raise ValueError("주문 금액은 0보다 커야 합니다")
 
     # 내부 도메인 이벤트 정의
-    @immutable
     class Created(AbstractDomainEvent):
         order_id: UUID
         total_amount: float
 
-    @immutable
     class ItemAdded(AbstractDomainEvent):
         order_id: UUID
         item_name: str
@@ -178,12 +170,10 @@ order.clear_events()  # 처리 후 초기화
 from spakky.domain.models.event import AbstractDomainEvent, AbstractIntegrationEvent
 
 # 내부용 — 같은 서비스 내 핸들러가 처리
-@immutable
 class OrderCreated(AbstractDomainEvent):
     order_id: UUID
 
 # 외부용 — 메시지 브로커를 통해 다른 서비스에 전달
-@immutable
 class OrderConfirmed(AbstractIntegrationEvent):
     order_id: str
     total_amount: int
@@ -196,7 +186,6 @@ class OrderConfirmed(AbstractIntegrationEvent):
 변하지 않는 값을 돌려주도록 재정의합니다.
 
 ```python
-@immutable
 class OrderShipped(AbstractIntegrationEvent):
     order_id: str
 
@@ -218,7 +207,6 @@ from spakky.domain.application.command import AbstractCommand, ICommandUseCase
 from spakky.domain.application.query import AbstractQuery, IQueryUseCase
 
 # Command — 상태 변경
-@immutable
 class CreateOrderCommand(AbstractCommand):
     customer_name: str
     total_amount: float
@@ -232,7 +220,6 @@ class CreateOrderUseCase(ICommandUseCase[CreateOrderCommand, Order]):
         )
 
 # Query — 상태 조회
-@immutable
 class GetOrderQuery(AbstractQuery):
     order_id: UUID
 
@@ -258,3 +245,34 @@ class CreateOrderAsyncUseCase(IAsyncCommandUseCase[CreateOrderCommand, Order]):
             total_amount=command.total_amount,
         )
 ```
+
+---
+
+## 필드 선언과 상속
+
+`AbstractValueObject`, `AbstractEvent`, `AbstractCommand`, `AbstractQuery`는 `Immutable`을, `AbstractEntity`와 `AbstractAggregateRoot`는 `Mutable`을 상속합니다(`spakky.core.common.mutability`). 이 클래스들을 상속하면 어노테이션이 붙은 속성이 키워드 전용 생성자의 인자가 되고, 하위 클래스는 데코레이터 없이 필드를 더합니다.
+
+```python
+from spakky.core.common.mutability import field, fields, replace
+from spakky.domain.models.value_object import AbstractValueObject
+
+class Money(AbstractValueObject):
+    amount: int
+    currency: str = "KRW"
+
+class Price(Money):
+    tags: tuple[str, ...] = field(default_factory=tuple)
+
+price = Price(amount=1000, tags=("sale",))
+[item.name for item in fields(price)]   # ["amount", "currency", "tags"]
+replace(price, amount=2000)             # 새 Price. price는 그대로입니다
+```
+
+- 필드 설정은 `spakky.core.common.mutability.field()`로 합니다. `default`, `default_factory`, `init`, `repr`을 받습니다. `dataclasses.field()`를 쓰면 클래스를 정의할 때 `ForeignFieldError`가 납니다.
+- `Immutable` 인스턴스의 필드에 대입하면 `FrozenInstanceError`가 납니다. `AttributeError`의 하위 클래스입니다.
+- 표준 `dataclasses` 모듈을 쓰지 않으므로 `dataclasses.fields()`, `dataclasses.replace()`, `dataclasses.asdict()`는 동작하지 않습니다. `fields()`와 `replace()`는 위 모듈의 것을 씁니다.
+- 하위 클래스가 부모의 필드를 기본값 없이 다시 선언하면(`currency: str`) 그 필드는 필수 인자가 됩니다. 타입 검사기가 보는 생성자와 같습니다.
+- 클래스에 `__init__`을 직접 쓰면 그 클래스에서는 그것을 씁니다. 그 하위 클래스는 필드로 만든 생성자를 다시 받습니다.
+- 도메인 모델이 아닌 클래스도 `Mutable`이나 `Immutable`을 직접 상속하면 같은 방식으로 동작합니다.
+- pydantic의 `TypeAdapter`와 `BaseModel` 필드로 그대로 쓸 수 있습니다. pydantic이 필드를 검증해 인스턴스를 채운 뒤 `__post_init__`을 부르므로 `validate()`가 실행됩니다. 클래스에 직접 쓴 `__init__`은 이 경로에서 불리지 않습니다. 직렬화와 JSON 스키마에는 생성자가 받는 필드만 들어갑니다.
+- FastAPI 핸들러의 인자로 요청 본문을 받을 때는 `Annotated[PlaceOrder, Body()]`로 씁니다. FastAPI는 `BaseModel`과 표준 dataclass만 본문으로 추론하고, 그 밖의 타입은 쿼리 파라미터로 봅니다.

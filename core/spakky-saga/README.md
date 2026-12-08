@@ -67,7 +67,6 @@ from abc import ABC, abstractmethod
 from typing import override
 from uuid import UUID, uuid4
 
-from spakky.core.common.mutability import immutable
 from spakky.core.stereotype.usecase import UseCase
 from spakky.data.aspects.transactional import transactional
 from spakky.domain.application.command import AbstractCommand, IAsyncCommandUseCase
@@ -75,27 +74,23 @@ from spakky.domain.models.event import AbstractIntegrationEvent
 from spakky.event.event_publisher import IAsyncEventPublisher
 
 
-@immutable
 class DocumentSubmitted(AbstractIntegrationEvent):
     document_id: UUID
     owner_id: UUID
     size_bytes: int
 
 
-@immutable
 class QuotaReserved(AbstractIntegrationEvent):
     reservation_id: UUID
     document_id: UUID
 
 
-@immutable
 class ReserveQuotaCommand(AbstractCommand):
     document_id: UUID
     owner_id: UUID
     size_bytes: int
 
 
-@immutable
 class ReleaseQuotaCommand(AbstractCommand):
     reservation_id: UUID
 

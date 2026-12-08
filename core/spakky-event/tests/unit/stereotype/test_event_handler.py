@@ -1,4 +1,3 @@
-from spakky.core.common.mutability import immutable
 from spakky.domain.models.event import AbstractDomainEvent
 
 from spakky.event.stereotype.event_handler import (
@@ -24,7 +23,6 @@ def test_event_handler() -> None:
 def test_event_handler_with_callback() -> None:
     """@EventHandler와 @on_event 데코레이터가 함께 적용됨을 검증한다."""
 
-    @immutable
     class SampleEvent(AbstractDomainEvent): ...
 
     @EventHandler()

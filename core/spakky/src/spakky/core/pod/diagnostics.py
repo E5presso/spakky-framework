@@ -1,10 +1,9 @@
 """Structured diagnostics for Pod dependency resolution."""
 
-from spakky.core.common.mutability import immutable
+from spakky.core.common.mutability import Immutable
 
 
-@immutable
-class PodCandidateDiagnostic:
+class PodCandidateDiagnostic(Immutable):
     """One candidate Pod observed during dependency resolution."""
 
     pod_name: str
@@ -17,8 +16,7 @@ class PodCandidateDiagnostic:
     """Whether the candidate is marked with @Primary."""
 
 
-@immutable
-class PodDependencyPathNode:
+class PodDependencyPathNode(Immutable):
     """One Pod dependency graph edge observed during resolution."""
 
     pod_name: str
@@ -34,8 +32,7 @@ class PodDependencyPathNode:
     """Requested dependency type name for this graph edge."""
 
 
-@immutable
-class PodDependencyResolutionDiagnostic:
+class PodDependencyResolutionDiagnostic(Immutable):
     """Structured dependency resolution failure details."""
 
     failed_pod_name: str

@@ -104,10 +104,8 @@ Integration Event를 발행하면 `EventPublisher`가 `IEventBus`를 통해 `Kaf
 
 ```python
 from uuid import UUID
-from spakky.core.common.mutability import immutable
 from spakky.domain.models.event import AbstractIntegrationEvent
 
-@immutable
 class OrderPlacedEvent(AbstractIntegrationEvent):
     order_id: UUID
     total_amount: float
@@ -156,12 +154,10 @@ Kafka가 보장하는 순서는 파티션 안에서만 성립합니다. 파티�
 `AbstractIntegrationEvent.partition_key`를 오버라이드하면 같은 키를 가진 이벤트가 항상 같은 파티션으로 갑니다. 보통 aggregate id를 키로 씁니다. 파티션 키는 순서 보장의 **전제 조건**이며, 발행 경로가 그 키의 상대 순서를 함께 지켜야 순서가 완결됩니다(아래 참고 참조).
 
 ```python
-from spakky.core.common.mutability import immutable
 from spakky.domain.models.event import AbstractIntegrationEvent
 from typing import override
 
 
-@immutable
 class OrderPlacedEvent(AbstractIntegrationEvent):
     order_id: str
     total_amount: int
