@@ -19,7 +19,7 @@ test("routes are grouped by kind in a fixed order, an unknown kind last", () => 
   assert.deepStrictEqual(
     groups.map((group) => [group.kind.label, group.routes.length]),
     [
-      ["HTTP", 4],
+      ["HTTP", 3],
       ["Events", 1],
       ["Tasks", 1],
       ["Other", 1],
@@ -27,17 +27,38 @@ test("routes are grouped by kind in a fixed order, an unknown kind last", () => 
   );
 });
 
-test("within a kind routes are sorted by path then method, those of a plugin last", () => {
-  const [http] = groupRoutes(ROUTES);
+test("within a kind routes are sorted by path then method, those of a plugin apart by plugin", () => {
+  const more = [
+    ...ROUTES,
+    route({ path: "/info", controller: null, handler: null, file: null, line: null, provided_by: "spakky-actuator" }),
+    route({ path: "/docs", controller: null, handler: null, file: null, line: null, provided_by: "spakky-fastapi" }),
+  ];
+  const [http] = groupRoutes(more);
 
   assert.deepStrictEqual(
     http.routes.map((item) => `${item.method} ${item.path}`),
-    ["DELETE /items/{item_id}", "GET /orders", "POST /orders", "GET /health"],
+    ["DELETE /items/{item_id}", "GET /orders", "POST /orders"],
+  );
+  assert.deepStrictEqual(
+    http.provided.map((group) => [group.by, group.routes.map((item) => item.path)]),
+    [
+      ["spakky-actuator", ["/health", "/info"]],
+      ["spakky-fastapi", ["/docs"]],
+    ],
   );
 });
 
+test("a kind whose only routes come from a plugin is still listed", () => {
+  const groups = groupRoutes([route({ path: "/health", file: null, line: null, provided_by: "spakky-actuator" })]);
+
+  assert.deepStrictEqual(groups.map((group) => [group.kind.label, group.routes.length, group.provided.length]), [["HTTP", 0, 1]]);
+});
+
 test("the filter keeps the routes that have every word, in any of their fields", () => {
-  const titles = (filter: string) => groupRoutes(ROUTES, filter).flatMap((group) => group.routes.map(titleOf));
+  const titles = (filter: string) =>
+    groupRoutes(ROUTES, filter).flatMap((group) =>
+      [...group.routes, ...group.provided.flatMap((provided) => provided.routes)].map(titleOf),
+    );
 
   assert.deepStrictEqual(titles("orders"), ["/orders", "/orders"]);
   assert.deepStrictEqual(titles("POST orders"), ["/orders"]);

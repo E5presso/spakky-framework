@@ -119,6 +119,11 @@ async function projectScenes(): Promise<void> {
   await until(() => said("plan"), "the preview");
   await shoot("new-project");
   await shoot("feature-new-project");
+  // Further down, with the pointer on a plugin: what it adds is written below the chips.
+  page.fill({}, undefined, undefined, "redis");
+  await until(() => said("plan"), "the preview");
+  await pause(SETTLE_MS);
+  await shoot("new-project-plugin");
 
   // The preview goes below the form when the editor group is narrow.
   await vscode.commands.executeCommand("workbench.view.explorer");

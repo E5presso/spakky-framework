@@ -20,7 +20,7 @@ export function kind(name: string, category: string, requires: string[] = []): C
 
 export const CATALOG: Catalog = {
   templates: [
-    { name: "web", description: "HTTP API", icon: "globe", plugins: ["fastapi"], run: { kind: "asgi", target: "{package}.main:api" } },
+    { name: "web", description: "HTTP API", title: "HTTP API with FastAPI", example: "Starts with one controller.", icon: "globe", plugins: ["fastapi"], run: { kind: "asgi", target: "{package}.main:api" } },
     { name: "minimal", description: "Container only", icon: "symbol-class", plugins: [], run: { kind: "module", target: "{package}.main" } },
     { name: "odd", description: "Unknown kind", icon: "question", plugins: [], run: { kind: "wsgi", target: "{package}.main" } },
   ],
@@ -40,7 +40,7 @@ export const CATALOG: Catalog = {
     kind("saga", "orchestration"),
   ],
   run: [
-    { kind: "asgi", description: "ASGI", command: ["uvicorn", "{target}"], port: 8000 },
+    { kind: "asgi", description: "ASGI", summary: "Served by uvicorn", command: ["uvicorn", "{target}"], port: 8000 },
     { kind: "module", description: "Module", command: ["python", "-m", "{target}"] },
   ],
 };

@@ -3,17 +3,17 @@ import { test } from "node:test";
 import { categoryIcon, categoryTitle, frameworkVersion, pluginSections, versionWarnings } from "../pluginGroups";
 import { CATALOG, installed, project } from "./fixtures";
 
-test("packages are sorted into installed and available, by category, plugins before core", () => {
+test("installed packages are one list with the plugins first, available ones are by category", () => {
   const sections = pluginSections(
     CATALOG,
     project([installed("spakky-fastapi", "plugin", "16.0.0"), installed("spakky-data", "core", "16.0.0", null)]),
   );
 
   assert.deepStrictEqual(
-    sections.installed.map((category) => [category.category, category.rows.map((row) => row.package.name)]),
+    sections.installed.map((row) => [row.package.category, row.package.name]),
     [
-      ["web", ["fastapi"]],
-      ["core", ["data"]],
+      ["web", "fastapi"],
+      ["core", "data"],
     ],
   );
   assert.deepStrictEqual(
@@ -33,8 +33,7 @@ test("a package that came with another is marked, and its version is the locked 
     CATALOG,
     project([installed("spakky-fastapi", "plugin", null, ">=16"), installed("spakky-data", "core", "16.0.0", null)]),
   );
-  const [fastapi] = sections.installed[0].rows;
-  const [data] = sections.installed[1].rows;
+  const [fastapi, data] = sections.installed;
 
   assert.deepStrictEqual([fastapi.version, fastapi.transitive], [">=16", false]);
   assert.deepStrictEqual([data.version, data.transitive], ["16.0.0", true]);

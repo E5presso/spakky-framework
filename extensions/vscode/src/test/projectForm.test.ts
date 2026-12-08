@@ -5,16 +5,17 @@ import { CATALOG } from "./fixtures";
 
 const VALUES = { name: "shop", package: "", template: "web", plugins: ["redis"], python: "", docker: false };
 
-test("templates carry the program their run kind starts", () => {
+test("templates carry the words of the catalog, and its older words when it has no newer ones", () => {
   const model = formModel(CATALOG);
 
   assert.deepStrictEqual(
-    model.templates.map((template) => [template.name, template.runKind, template.runProgram, template.plugins]),
+    model.templates.map((template) => [template.name, template.title, template.example, template.runSummary, template.plugins]),
     [
-      ["web", "asgi", "uvicorn", ["fastapi"]],
-      ["minimal", "module", "python", []],
+      ["web", "HTTP API with FastAPI", "Starts with one controller.", "Served by uvicorn", ["fastapi"]],
+      // A catalog without a title, an example or a summary: the descriptions stand in.
+      ["minimal", "Container only", "", "Module", []],
       // A run kind the catalog does not describe is shown by its own name.
-      ["odd", "wsgi", "wsgi", []],
+      ["odd", "Unknown kind", "", "wsgi", []],
     ],
   );
 });
@@ -31,6 +32,7 @@ test("plugins are grouped by category in the order of the catalog, without the c
   );
   assert.strictEqual(model.groups[1].plugins[1].needsService, "redis");
   assert.strictEqual(model.groups[1].plugins[0].needsService, undefined);
+  assert.strictEqual(model.groups[1].plugins[1].package, "spakky-redis");
 });
 
 test("files become a tree with folders first and single-child folders joined", () => {
@@ -74,6 +76,32 @@ test("the preview is what the dry run reported", () => {
   assert.deepStrictEqual(shown.dependencies, ["spakky", "spakky-fastapi"]);
   assert.deepStrictEqual(shown.devDependencies, ["pytest"]);
   assert.strictEqual(shown.files[0].name, "src/shop");
+  assert.strictEqual(shown.markerCount, 0);
+});
+
+test("the preview leaves the package markers out of the tree and keeps their folders", () => {
+  const shown = preview({
+    project: "shop",
+    package: "shop",
+    template: "web",
+    plugins: [],
+    core: [],
+    python: "3.12",
+    directory: "/work/shop",
+    run: { kind: "asgi", target: "shop.main:api" },
+    synced: false,
+    files: ["src/shop/__init__.py", "src/shop/main.py", "src/shop/domain/__init__.py", "tests/__init__.py", "tests/test_main.py"],
+    dry_run: true,
+    dependencies: [],
+    dev_dependencies: [],
+  });
+
+  assert.deepStrictEqual(
+    shown.files.map((row) => `${"  ".repeat(row.depth)}${row.name}${row.folder ? "/" : ""}`),
+    ["src/shop/", "  domain/", "  main.py", "tests/", "  test_main.py"],
+  );
+  assert.strictEqual(shown.fileCount, 5);
+  assert.strictEqual(shown.markerCount, 3);
 });
 
 test("values of the form are trimmed and their plugins deduplicated", () => {

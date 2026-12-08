@@ -118,10 +118,15 @@ export async function run(): Promise<void> {
   assert.strictEqual(project.directory, root);
   const [projectRow] = spakky.dashboard.getChildren();
   assert.strictEqual(labelOf(projectRow), "shop");
-  assert.strictEqual(projectRow.description, "Python 3.12 · Spakky 16.0.0 · 2 plugins");
+  assert.strictEqual(projectRow.description, "0.1.0");
   assert.deepStrictEqual(
-    projectRow.children.map((row) => row.contextValue),
+    projectRow.children.map((row) => row.contextValue).filter(Boolean),
     ["spakky.app.stopped", "spakky.check", "spakky.tests", "spakky.image"],
+  );
+  // What the project is built on is one row a fact, so a narrow side bar does not cut it off.
+  assert.deepStrictEqual(
+    projectRow.children.filter((row) => !row.contextValue).map((row) => `${labelOf(row)} ${row.description}`),
+    ["Python 3.12", "Spakky 16.0.0", "Plugins fastapi, sqlalchemy"],
   );
   assert.strictEqual(labelOf(find(projectRow.children, "spakky.app.stopped")), "shop.main:api");
 
@@ -142,11 +147,16 @@ export async function run(): Promise<void> {
   const groups = () => spakky.endpoints.getChildren();
   assert.deepStrictEqual(
     groups().map((group) => `${labelOf(group)} ${group.description}`),
-    ["HTTP 9", "WebSocket 1", "Events 1", "Tasks 1", "Schedules 1"],
+    ["HTTP 5", "WebSocket 1", "Events 1", "Tasks 1", "Schedules 1"],
   );
+  // The routes of the actuator are below the project's own, under the plugin that registers them.
+  const provided = groups()[0].children[groups()[0].children.length - 1];
+  assert.strictEqual(`${labelOf(provided)} ${provided.description}`, "Provided by spakky-fastapi 4");
+  assert.ok(provided.children.every((row) => labelOf(row).startsWith("GET /actuator/")));
   const place = groups()[0].children.find((row) => labelOf(row) === "POST /orders");
   assert.ok(place, "POST /orders missing");
-  assert.strictEqual(place.description, "OrderController.place");
+  assert.strictEqual(place.description, "place");
+  assert.ok((place.tooltip as vscode.MarkdownString).value.includes("OrderController.place"));
   assert.strictEqual(place.contextValue, "spakky.route.path");
   assert.strictEqual((place.command?.arguments?.[0] as vscode.Uri).fsPath, path.join(root, "src/shop/interfaces/http/order_controller.py"));
   spakky.filterEndpoints("orders post");
@@ -214,7 +224,10 @@ export async function run(): Promise<void> {
   await until(() => spakky.runner.status(root).state === "running", "the application to run");
   assert.strictEqual(spakky.runner.status(root).url, `http://127.0.0.1:${port}`);
   assert.strictEqual(application().contextValue, "spakky.app.running");
-  assert.strictEqual(application().description, `Running · http://127.0.0.1:${port} · asgi`);
+  assert.strictEqual(application().description, "Running · asgi");
+  const address = find(spakky.dashboard.getChildren()[0].children, "spakky.app.address");
+  assert.strictEqual(labelOf(address), `http://127.0.0.1:${port}`);
+  assert.strictEqual(address.command?.command, "vscode.open");
   const orders = spakky.endpoints.getChildren()[0].children.find((row) => labelOf(row) === "GET /orders");
   assert.strictEqual(orders?.contextValue, "spakky.route.browser.request.path");
   await vscode.commands.executeCommand("spakky.copyRouteCurl", orders);
@@ -257,6 +270,10 @@ export async function run(): Promise<void> {
   await spakky.newProject.handle({ type: "open", how: "add" });
   await spakky.newProject.handle({ type: "open", how: "elsewhere" });
   assert.deepStrictEqual(opened, [`add ${path.join(scratch, "ledger")}`]);
+  // A next step of a project that is not in the workspace opens it first and waits for it.
+  await spakky.newProject.handle({ type: "next", step: "plugins" });
+  await spakky.newProject.handle({ type: "next", step: "format-the-disk" });
+  assert.deepStrictEqual(opened.slice(1), [`add ${path.join(scratch, "ledger")}`]);
 
   // A failure of `uv` is reported in the command's words.
   fs.writeFileSync(process.env.SPAKKY_FAKE_UV_CONTROL!, JSON.stringify({ fail: true }));
