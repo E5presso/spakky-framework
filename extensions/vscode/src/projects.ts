@@ -1,0 +1,166 @@
+import * as path from "path";
+import * as vscode from "vscode";
+import { Cli, CliError } from "./cli";
+import { Catalog, CheckReport, InfoProject, Route } from "./cliModel";
+import { isSpakkyProject } from "./runState";
+
+const MANIFEST = "pyproject.toml";
+const MANIFEST_PATTERN = `**/${MANIFEST}`;
+const LOCK_PATTERN = "**/uv.lock";
+const SKIPPED = "**/{.venv,venv,node_modules,.git,dist,build,__pycache__}/**";
+const MANIFEST_LIMIT = 200;
+const REFRESH_DELAY_MS = 400;
+/** Context key the welcome texts of the views read: `loading`, `missing`, `none` or `some`. */
+const STATE_CONTEXT = "spakky.projects";
+
+/** One folder with `[tool.spakky]` in its `pyproject.toml`, as `spakky info` describes it. */
+export interface Project {
+  directory: string;
+  /** `[project] name`, or the folder name when the manifest has none. */
+  name: string;
+  info: InfoProject;
+  /** Version of the `spakky` executable that answered. */
+  cliVersion: string;
+  routes: Route[];
+  /** Why the routes could not be read, in the command's words. */
+  routesError?: string;
+}
+
+/** `missing`: no executable. `none`: no project in the workspace. */
+export type ProjectsState = "loading" | "missing" | "none" | "some";
+
+/**
+ * The Spakky projects of the workspace and what the `spakky` command says about each.
+ *
+ * The views draw from it and listen to `onDidChange`. It reads again when a
+ * `pyproject.toml` or `uv.lock` changes.
+ */
+export class ProjectStore implements vscode.Disposable {
+  private readonly changed = new vscode.EventEmitter<void>();
+  readonly onDidChange = this.changed.event;
+  private readonly disposables: vscode.Disposable[] = [this.changed];
+  private timer: NodeJS.Timeout | undefined;
+  private reading = 0;
+  projects: Project[] = [];
+  catalog: Catalog | undefined;
+  state: ProjectsState = "loading";
+  /** The last result of `spakky check` per project folder. */
+  readonly checks = new Map<string, CheckReport>();
+  /** Project folders `spakky check` is running in. */
+  readonly checking = new Set<string>();
+
+  constructor(private readonly cli: Cli) {
+    for (const pattern of [MANIFEST_PATTERN, LOCK_PATTERN]) {
+      const watcher = vscode.workspace.createFileSystemWatcher(pattern);
+      this.disposables.push(
+        watcher,
+        watcher.onDidChange(() => this.schedule()),
+        watcher.onDidCreate(() => this.schedule()),
+        watcher.onDidDelete(() => this.schedule()),
+      );
+    }
+    this.disposables.push(vscode.workspace.onDidChangeWorkspaceFolders(() => this.schedule()));
+  }
+
+  dispose(): void {
+    clearTimeout(this.timer);
+    for (const disposable of this.disposables) {
+      disposable.dispose();
+    }
+  }
+
+  /** Reads again shortly, once the files have stopped changing (`uv add` writes several). */
+  schedule(): void {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => void this.refresh(), REFRESH_DELAY_MS);
+  }
+
+  /** Tells the views that something they draw from outside the projects changed. */
+  touch(): void {
+    this.changed.fire();
+  }
+
+  /** The project a file or folder belongs to: the one whose folder is the nearest above it. */
+  projectOf(file: string): Project | undefined {
+    return [...this.projects]
+      .sort((left, right) => right.directory.length - left.directory.length)
+      .find((project) => file === project.directory || file.startsWith(project.directory + path.sep));
+  }
+
+  private async directories(): Promise<string[]> {
+    const manifests = await vscode.workspace.findFiles(MANIFEST_PATTERN, SKIPPED, MANIFEST_LIMIT);
+    const found: string[] = [];
+    for (const manifest of manifests) {
+      try {
+        const text = Buffer.from(await vscode.workspace.fs.readFile(manifest)).toString("utf8");
+        if (isSpakkyProject(text)) {
+          found.push(path.dirname(manifest.fsPath));
+        }
+      } catch {
+        // A manifest that vanished between the search and the read is no project.
+      }
+    }
+    return found.sort();
+  }
+
+  /** Finds the projects and asks the command about each. */
+  async refresh(): Promise<void> {
+    const turn = ++this.reading;
+    let state: ProjectsState = "none";
+    const projects: Project[] = [];
+    let catalog = this.catalog;
+    try {
+      const directories = await this.directories();
+      if (directories.length > 0) {
+        catalog = await this.cli.catalog();
+      }
+      for (const directory of directories) {
+        const report = await this.cli.info(directory);
+        if (!report.project) {
+          continue;
+        }
+        const project: Project = {
+          directory,
+          name: report.project.name ?? path.basename(directory),
+          info: report.project,
+          cliVersion: report.cli.version,
+          routes: [],
+        };
+        await this.readRoutes(project);
+        projects.push(project);
+      }
+      state = projects.length > 0 ? "some" : "none";
+    } catch (error) {
+      state = error instanceof CliError && error.kind === "missing" ? "missing" : "none";
+    }
+    if (turn !== this.reading) {
+      return;
+    }
+    this.projects = projects;
+    this.catalog = catalog;
+    this.state = state;
+    for (const directory of [...this.checks.keys()]) {
+      if (!projects.some((project) => project.directory === directory)) {
+        this.checks.delete(directory);
+      }
+    }
+    await vscode.commands.executeCommand("setContext", STATE_CONTEXT, state);
+    this.changed.fire();
+  }
+
+  private async readRoutes(project: Project): Promise<void> {
+    try {
+      project.routes = (await this.cli.routes(project.directory)).routes;
+      project.routesError = undefined;
+    } catch (error) {
+      // A file that does not parse: the routes of the last analysis stay.
+      project.routesError = error instanceof Error ? error.message : String(error);
+    }
+  }
+
+  /** Reads the entry points again; the server says when it has analyzed the saved files. */
+  async refreshRoutes(): Promise<void> {
+    await Promise.all(this.projects.map((project) => this.readRoutes(project)));
+    this.changed.fire();
+  }
+}
