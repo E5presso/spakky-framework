@@ -1,0 +1,15 @@
+"""Tests of {{ stem.pascal }}UseCase."""
+
+from {{ module }} import (
+    {{ class_name }},
+    {{ stem.pascal }}UseCase,
+)
+
+
+async def test_run_with_command_expect_subject_returned() -> None:
+    """The use case carries the command out on its subject."""
+    command = {{ class_name }}(subject="sample")
+
+    result = await {{ stem.pascal }}UseCase().run(command)
+
+    assert result == "sample"

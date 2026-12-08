@@ -1,0 +1,21 @@
+"""Entry point: `python -m {{ run.target }}`."""
+
+from {{ package }}.application.usecases.greet_use_case import (
+    GreetUseCase,
+)
+from {{ package }}.bootstrap import (
+    create_application,
+)
+
+
+def main() -> None:
+    """Start the container, greet once and stop."""
+    application = create_application()
+    try:
+        print(application.container.get(GreetUseCase).execute("Spakky"))
+    finally:
+        application.stop()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,8 +1,8 @@
 [package]
 name = "spakky-cli"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
-description = "Static analysis of a Spakky project: pod injection and event flow"
+description = "Command line of the Spakky framework: project scaffolding, plugins, code generation and static analysis"
 license = "MIT"
 repository = "https://github.com/E5presso/spakky-framework"
 publish = false
@@ -12,11 +12,29 @@ name = "spakky"
 path = "src/main.rs"
 
 [dependencies]
+clap = { version = "4.6.10", features = ["derive"] }
+dialoguer = { version = "0.12.1", default-features = false }
+heck = "0.5.0"
+include_dir = "0.7.4"
 lsp-server = "0.10.0"
+minijinja = { version = "3.1.0", features = ["serde"] }
+notify = "9.0.0"
 rayon = "1.12.0"
 ruff_python_ast = "0.0.23"
 ruff_python_parser = "0.0.23"
 ruff_text_size = "0.0.23"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.157"
+strsim = "0.11.1"
 toml = "1.2.3"
+toml_edit = "0.25.21"
+
+[target."cfg(unix)".dependencies]
+nix = { version = "0.32.0", default-features = false, features = ["signal"] }
+signal-hook = "0.4.6"
+
+[target."cfg(unix)".dev-dependencies]
+nix = { version = "0.32.0", default-features = false, features = ["term"] }
+
+[target."cfg(windows)".dependencies]
+ctrlc = "3.5.4"

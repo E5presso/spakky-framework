@@ -84,6 +84,8 @@ pub struct Related {
 #[derive(Clone, Debug)]
 pub struct Finding {
     pub place: Place,
+    /// 1-based column, counted in bytes, the finding starts at; 1 when it is about the whole line.
+    pub column: u32,
     pub severity: Severity,
     pub message: String,
     /// The other lines involved: the candidates of an ambiguous parameter, the other members of a cycle.

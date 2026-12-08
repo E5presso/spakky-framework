@@ -1,0 +1,35 @@
+"""{{ class_name }} and the use case that carries it out."""
+
+from typing import override
+
+from spakky.core.stereotype.usecase import UseCase
+from spakky.domain.application.command import AbstractCommand, IAsyncCommandUseCase
+
+
+class {{ class_name }}(AbstractCommand):
+    """Request to {{ stem.words }}."""
+
+    subject: str
+    """What the command is about."""
+
+
+@UseCase()
+class {{ stem.pascal }}UseCase(
+    IAsyncCommandUseCase[{{ class_name }}, str],
+):
+    """Carries out {{ class_name }}."""
+
+    @override
+    async def run(
+        self,
+        command: {{ class_name }},
+    ) -> str:
+        """Carry out the command.
+
+        Args:
+            command: What to do.
+
+        Returns:
+            What the command was carried out on.
+        """
+        return command.subject

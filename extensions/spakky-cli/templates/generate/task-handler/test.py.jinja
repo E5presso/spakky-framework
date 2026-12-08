@@ -1,0 +1,22 @@
+"""Tests of {{ class_name }}."""
+
+from spakky.core.application.application import SpakkyApplication
+from spakky.core.application.application_context import ApplicationContext
+
+from {{ module }} import (
+    {{ class_name }},
+)
+
+
+def test_run_without_broker_expect_subject_returned() -> None:
+    """With no task plugin loaded, the task runs in this process."""
+    application = SpakkyApplication(ApplicationContext())
+    application.add({{ class_name }})
+    application.start()
+
+    try:
+        result = application.container.get({{ class_name }}).run("sample")
+    finally:
+        application.stop()
+
+    assert result == "sample"

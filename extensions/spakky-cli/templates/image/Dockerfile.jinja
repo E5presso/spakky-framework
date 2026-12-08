@@ -1,0 +1,48 @@
+# A multi-stage image, laid out the way uv's Docker guide and its example
+# project do: https://docs.astral.sh/uv/guides/integration/docker/
+
+# First, build the application in `/app` with uv.
+FROM ghcr.io/astral-sh/uv:python{{ python }}-trixie-slim AS builder
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
+
+# Leave out the development dependencies.
+ENV UV_NO_DEV=1
+
+# Use the interpreter of the image in both stages instead of downloading one.
+ENV UV_PYTHON_DOWNLOADS=0
+
+WORKDIR /app
+# The dependencies go into a layer of their own, which is rebuilt only when
+# `uv.lock` or `pyproject.toml` changes.
+RUN --mount=type=cache,target=/root/.cache/uv \
+    --mount=type=bind,source=uv.lock,target=uv.lock \
+    --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
+    uv sync --locked --no-install-project
+COPY . /app
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --locked
+
+
+# Then, the final image without uv. It has to be the image the builder is made
+# from: the virtual environment points at the interpreter by its path.
+FROM python:{{ python }}-slim-trixie
+
+RUN groupadd --system --gid 999 nonroot \
+ && useradd --system --gid 999 --uid 999 --create-home nonroot
+
+COPY --from=builder --chown=nonroot:nonroot /app /app
+
+# The executables of the virtual environment come first on the path.
+ENV PATH="/app/.venv/bin:$PATH"
+
+# Write output at once, so that a crash does not swallow the last lines.
+ENV PYTHONUNBUFFERED=1
+
+USER nonroot
+WORKDIR /app
+{% if port %}
+
+EXPOSE {{ port }}
+{% endif %}
+
+CMD {{ command }}

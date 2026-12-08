@@ -1,0 +1,16 @@
+"""{{ class_name }}."""
+
+from spakky.core.pod.annotations.pod import Pod
+
+
+@Pod()
+class {{ class_name }}:
+    """{{ stem.words | capitalize }}, provided by the container."""
+
+    def describe(self) -> str:
+        """Say what this Pod is.
+
+        Returns:
+            The name of this Pod.
+        """
+        return "{{ stem.kebab }}"

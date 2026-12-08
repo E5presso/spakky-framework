@@ -59,6 +59,35 @@ export SPAKKY_CELERY__APP_NAME=myapp
 
 ---
 
+## Worker 실행
+
+Celery worker는 `Celery` 인스턴스를 모듈 속성에서 찾습니다. 애플리케이션을 시작한 모듈에서 컨테이너의 `Celery` Pod를 속성으로 꺼내 둡니다.
+
+```python
+# apps/main.py
+from celery import Celery
+
+celery: Celery = app.container.get(Celery)
+```
+
+worker는 `celery -A <모듈>:<속성> worker`로 띄웁니다.
+
+```bash
+uv run celery -A apps.main:celery worker
+```
+
+`spakky init --template worker`로 만든 프로젝트는 `pyproject.toml`의 `[tool.spakky.run]`에 `kind = "celery"`, `target = "<패키지>.main:celery"`가 적혀 있어서 `spakky run`이 같은 명령을 실행합니다. 프로젝트에 `.env`가 있으면 그 파일의 환경 변수도 넘깁니다.
+
+```bash
+uv run spakky run            # uv run --env-file .env celery -A <패키지>.main:celery worker
+uv run spakky run --watch    # *.py, pyproject.toml, uv.lock, .env가 바뀌면 worker를 다시 띄웁니다
+uv run spakky run -- --loglevel=info --concurrency=2   # `--` 뒤는 celery worker의 인자입니다
+```
+
+worker는 `SPAKKY_CELERY__BROKER_URL`의 브로커에 연결합니다. `spakky run`의 옵션은 [개발 도구 가이드](developer-tools.md#실행하기)에 있습니다.
+
+---
+
 ## 태스크 정의
 
 ```python

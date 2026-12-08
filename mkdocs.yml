@@ -170,7 +170,7 @@ nav:
           - 분산 트레이싱: guides/tracing.md
           - OpenTelemetry 통합: guides/opentelemetry.md
           - Actuator 상태 확인: guides/actuator.md
-          - 개발 도구 (분석기와 VS Code 확장): guides/developer-tools.md
+          - 개발 도구 (spakky CLI와 VS Code 확장): guides/developer-tools.md
           - 애플리케이션 데이터 캐시: guides/cache.md
   - Agent:
       - 개요: sections/agent.md

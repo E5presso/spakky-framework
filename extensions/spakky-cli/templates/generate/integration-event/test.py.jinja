@@ -1,0 +1,22 @@
+"""Tests of {{ class_name }}."""
+
+from {{ module }} import (
+    {{ class_name }},
+)
+
+SUBJECT_ID = "subject-1"
+
+
+def test_init_with_subject_expect_named_event_of_that_subject() -> None:
+    """The event carries its subject and is named after its class."""
+    event = {{ class_name }}(subject_id=SUBJECT_ID)
+
+    assert event.subject_id == SUBJECT_ID
+    assert event.event_name == "{{ class_name }}"
+
+
+def test_partition_key_with_subject_expect_subject_id() -> None:
+    """Events of one subject share a partition key."""
+    event = {{ class_name }}(subject_id=SUBJECT_ID)
+
+    assert event.partition_key == SUBJECT_ID

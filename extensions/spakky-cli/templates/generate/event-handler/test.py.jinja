@@ -1,0 +1,19 @@
+"""Tests of {{ class_name }}."""
+
+from spakky.event.stereotype.event_handler import EventHandler
+
+{% for item in [{"module": target.module, "name": target.class_name}, {"module": module, "name": class_name}] | sort(attribute="module") %}
+from {{ item.module }} import (
+    {{ item.name }},
+)
+{% endfor %}
+
+
+def test_routes_of_handler_expect_one_async_route_for_the_event() -> None:
+    """The handler subscribes its `handle` method to {{ target.class_name }}."""
+    routes = EventHandler.get({{ class_name }}).routes()
+
+    assert len(routes) == 1
+    assert routes[0].method_name == "handle"
+    assert routes[0].route.event_type is {{ target.class_name }}
+    assert routes[0].asynchronous is True

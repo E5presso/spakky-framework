@@ -2,6 +2,26 @@
 
 Spakky VS Code 확장과 `spakky` CLI(0.2.2까지는 `spakky-analyzer`)의 변경 내역입니다. 두 도구는 같은 버전으로 함께 릴리스하고, 프레임워크 패키지의 버전과는 따로 올립니다.
 
+## 0.4.0
+
+- `spakky init [<이름>]`이 새 프로젝트를 만듭니다. 템플릿은 `web`(FastAPI), `cli`(Typer), `worker`(Celery), `minimal`이고, `--plugin`으로 플러그인을 함께 넣습니다. `pyproject.toml`, `README.md`, `.gitignore`, `.python-version`, `.env.example`, 레이어 폴더와 동작하는 예제, 테스트를 쓰고 `uv add`로 의존성을 설치합니다. `--no-sync`면 파일만 씁니다.
+- `spakky add <플러그인>...`, `spakky remove <플러그인>...`이 `pyproject.toml`의 의존성과 `.env.example`의 환경 변수를 넣고 뺍니다.
+- `spakky generate <종류> <이름>`(줄여서 `spakky g`)이 클래스 하나와 그 테스트를 만듭니다. 종류는 `entity`, `aggregate`, `value-object`, `domain-event`, `integration-event`, `usecase`, `command`, `query`, `repository`, `controller`, `grpc-controller`, `cli-controller`, `event-handler`, `task-handler`, `aspect`, `pod`, `configuration`, `plugin`입니다.
+- `spakky catalog`가 템플릿, 플러그인, `generate`의 종류, 실행 종류(`asgi`, `celery`, `module`)를 나열합니다.
+- `spakky run`이 `pyproject.toml`의 `[tool.spakky.run]`을 읽어 애플리케이션을 `uv run`으로 띄웁니다(`uvicorn`, `celery worker`, `python -m`). `--watch`는 소스가 바뀌면 다시 띄우고, `--print --json`은 실행할 명령을 실행하지 않고 냅니다. 종료 코드는 애플리케이션의 종료 코드입니다.
+- `spakky test`가 `uv run pytest`를 실행합니다. `--watch`는 소스가 바뀌면 다시 실행합니다.
+- `spakky check`가 Pod 주입과 이벤트 흐름의 진단을 `파일:줄:칸: severity: message`로 냅니다. 오류가 있으면 종료 코드 1이고, `--strict`면 경고도 1입니다. 에디터의 진단, `spakky pods`의 `findings`와 같은 분석 결과입니다.
+- `spakky routes`가 소스를 import하지 않고 HTTP 라우트, WebSocket, gRPC rpc, CLI 명령, `@on_event`, `@task`, `@schedule` 메서드를 나열합니다.
+- `spakky info`가 프로젝트의 이름, 패키지, 실행 대상, Python 버전, `uv.lock`의 Spakky 패키지 버전, CLI와 uv의 버전을 냅니다.
+- `spakky image`가 `Dockerfile`과 `.dockerignore`가 없으면 만들고 `docker build`(또는 `--engine podman`)를 실행합니다. `spakky init --docker`는 프로젝트를 만들 때 같은 파일을 씁니다.
+- `spakky add sqlalchemy`와 `spakky init --plugin sqlalchemy`가 SQLite 드라이버 `aiosqlite`를 함께 넣고, `.env.example`에 프로젝트 폴더의 SQLite 파일에 연결하는 문자열을 적습니다. `.env.example`을 `.env`로 복사하면 데이터베이스 서버 없이 시작합니다. `spakky remove sqlalchemy`는 `aiosqlite`도 뺍니다.
+- `spakky catalog`가 시작할 때 서버에 연결하는 플러그인(`redis`, `rabbitmq`, `kafka`)을 `needs a running redis`처럼 표시하고, `--json`에서는 `needs_service`로 냅니다.
+- `spakky init`, `add`, `remove`, `generate`, `run --print`, `image`의 `--json` 출력이 프로젝트 이름을 `project`로, 프로젝트 폴더의 절대 경로를 `directory`로 냅니다. `run --print --json`은 `cwd`, `kind`, `target` 대신 `directory`와 `run`(`kind`, `target`)을 냅니다.
+- `spakky init`이 만든 프로젝트의 `README.md`는 `uv run spakky run`, `uv run spakky test`, `uv run spakky check`로 안내하고, 개발 의존성을 `spakky-cli>=0.4.0`으로 적습니다.
+- `spakky --help`, `spakky <명령> --help`, `spakky --version`이 됩니다.
+- `pods`, `events`의 JSON 출력과 `serve`의 동작은 전과 같습니다. `--timings`도 0.3.0처럼 명령 앞(`spakky --timings pods .`)과 뒤(`spakky pods . --timings`) 어디에나 쓸 수 있습니다. 인자가 틀렸을 때 stderr에 쓰는 사용법 문구는 바뀌었습니다.
+- VS Code 확장은 버전만 올립니다.
+
 ## 0.3.0
 
 - 실행 파일 이름을 `spakky-analyzer`에서 `spakky`로 바꿉니다. 명령은 `spakky serve`, `spakky pods <폴더>`, `spakky events <폴더>`이고 동작은 전과 같습니다. `spakky-analyzer`라는 이름의 실행 파일은 더 내지 않습니다.

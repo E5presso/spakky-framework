@@ -1,0 +1,74 @@
+"""Tests of {{ class_name }} and Async{{ class_name }}."""
+
+from logging import INFO
+
+import pytest
+from spakky.core.application.application import SpakkyApplication
+from spakky.core.application.application_context import ApplicationContext
+from spakky.core.pod.annotations.pod import Pod
+
+from {{ module }} import (
+{% for name in ["Async" ~ class_name, stem.pascal, class_name] | sort %}
+    {{ name }},
+{% endfor %}
+)
+
+
+@Pod()
+class Sample:
+    """A Pod with one sync and one async method the aspects act on."""
+
+    @{{ stem.pascal }}()
+    def double(self, value: int) -> int:
+        return value + value
+
+    @{{ stem.pascal }}()
+    async def triple(self, value: int) -> int:
+        return value + value + value
+
+
+def application() -> SpakkyApplication:
+    """Start a container that holds both aspects and the sample Pod."""
+    started = SpakkyApplication(ApplicationContext())
+    started.add({{ class_name }})
+    started.add(Async{{ class_name }})
+    started.add(Sample)
+    return started.start()
+
+
+def test_around_with_sync_method_expect_result_kept_and_call_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The sync aspect logs around the call and returns its result."""
+    started = application()
+
+    try:
+        with caplog.at_level(INFO):
+            result = started.container.get(Sample).double(2)
+    finally:
+        started.stop()
+
+    assert result == 4
+    assert [message.split(" ")[1] for message in caplog.messages] == [
+        "before",
+        "after",
+    ]
+
+
+async def test_around_with_async_method_expect_result_kept_and_call_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The async aspect logs around the call and returns its result."""
+    started = application()
+
+    try:
+        with caplog.at_level(INFO):
+            result = await started.container.get(Sample).triple(2)
+    finally:
+        started.stop()
+
+    assert result == 6
+    assert [message.split(" ")[1] for message in caplog.messages] == [
+        "before",
+        "after",
+    ]

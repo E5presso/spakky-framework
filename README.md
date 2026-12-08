@@ -105,6 +105,19 @@ Spakky는 코어 프레임워크와 공식 플러그인을 함께 담은 모노�
 
 ## 🚀 빠른 시작
 
+### 새 프로젝트 만들기
+
+`spakky` CLI(`spakky-cli` 0.4.0부터)가 동작하는 예제와 테스트가 든 프로젝트를 만듭니다. [uv](https://docs.astral.sh/uv/)가 필요합니다.
+
+```bash
+uvx --from spakky-cli spakky init shop --template web
+cd shop
+uv run spakky test
+uv run spakky run --watch
+```
+
+템플릿은 `web`(FastAPI), `cli`(Typer), `worker`(Celery), `minimal`입니다. 그 뒤로는 프로젝트 안에서 `uv run spakky run --watch`로 띄우고, `uv run spakky test`와 `uv run spakky check`로 검사하고, `uv run spakky add sqlalchemy`로 플러그인을 넣고, `uv run spakky generate aggregate Order`로 클래스와 테스트를 만듭니다. 명령 전체는 [개발 도구 가이드](docs/guides/developer-tools.md)에 있습니다.
+
 ### 설치
 
 코어 프레임워크를 설치합니다.

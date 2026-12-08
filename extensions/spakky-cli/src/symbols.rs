@@ -240,14 +240,31 @@ impl<'a> SymbolTable<'a> {
     /// is found, and otherwise the last segment of the name it was imported as,
     /// so outside names compare by their original name rather than a local alias.
     pub fn resolve(&self, module: usize, dotted: &str) -> String {
-        let (head, rest) = dotted.split_once('.').unwrap_or((dotted, ""));
-        let mut target = self.lookup(Some(module), head, REEXPORT_DEPTH);
-        if !rest.is_empty() {
-            target = format!("{target}.{rest}");
-        }
+        let target = self.imported(module, dotted);
         match self.declared(&target) {
             Some(declared) => declared,
             None => target.rsplit('.').next().unwrap_or(&target).to_owned(),
+        }
+    }
+
+    /// Return the full dotted name `dotted` stands for when written in the module.
+    ///
+    /// Like [`Self::resolve`], but a name from outside the project keeps the
+    /// module it was imported from (`spakky.plugins.fastapi.routes.get`), so
+    /// two outside names that only share their last segment stay apart.
+    pub fn origin(&self, module: usize, dotted: &str) -> String {
+        let target = self.imported(module, dotted);
+        self.declared(&target).unwrap_or(target)
+    }
+
+    /// `dotted` with its first segment replaced by what the module imported it as.
+    fn imported(&self, module: usize, dotted: &str) -> String {
+        let (head, rest) = dotted.split_once('.').unwrap_or((dotted, ""));
+        let target = self.lookup(Some(module), head, REEXPORT_DEPTH);
+        if rest.is_empty() {
+            target
+        } else {
+            format!("{target}.{rest}")
         }
     }
 

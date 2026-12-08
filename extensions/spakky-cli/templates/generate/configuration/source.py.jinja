@@ -1,0 +1,28 @@
+"""{{ class_name }}: settings read from `{{ stem.upper }}_*` environment variables."""
+
+from typing import ClassVar
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from spakky.core.stereotype.configuration import Configuration
+
+{{ stem.upper }}_CONFIG_ENV_PREFIX = "{{ stem.upper }}_"
+"""What the names of the environment variables start with."""
+
+
+@Configuration()
+class {{ class_name }}(BaseSettings):
+    """Settings of {{ stem.words }}."""
+
+    model_config: ClassVar[SettingsConfigDict] = SettingsConfigDict(
+        env_prefix={{ stem.upper }}_CONFIG_ENV_PREFIX,
+        env_file_encoding="utf-8",
+        env_nested_delimiter="__",
+    )
+
+    enabled: bool = True
+    """`{{ stem.upper }}_ENABLED`."""
+
+    def __init__(self) -> None:
+        # The container builds a Pod from its constructor parameters, so the
+        # settings class takes none and reads everything from the environment.
+        super().__init__()

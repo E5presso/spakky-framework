@@ -1,0 +1,46 @@
+"""{{ class_name }} entity."""
+
+from typing import Self, override
+from uuid import UUID
+
+from spakky.core.utils.uuid import uuid7
+from spakky.domain.error import AbstractDomainValidationError
+from spakky.domain.models.entity import AbstractEntity
+
+
+class {{ class_name }}NameEmptyError(
+    AbstractDomainValidationError,
+):
+    """Raised when a {{ class_name }} has no name."""
+
+    message = "{{ class_name }} name must not be empty."
+
+
+class {{ class_name }}(AbstractEntity[UUID]):
+    """{{ class_name }}, identified by its uid."""
+
+    name: str
+
+    @classmethod
+    @override
+    def next_id(cls) -> UUID:
+        """Generate the uid of a new {{ class_name }}."""
+        return uuid7()
+
+    @classmethod
+    def create(cls, name: str) -> Self:
+        """Create a {{ class_name }} with a new uid.
+
+        Args:
+            name: Name of the new {{ class_name }}.
+
+        Returns:
+            The new {{ class_name }}.
+        """
+        return cls(uid=cls.next_id(), name=name)
+
+    @override
+    def validate(self) -> None:
+        """Check the invariants; runs on creation and on every change."""
+        if not self.name:
+            raise {{ class_name }}NameEmptyError

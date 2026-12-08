@@ -1,0 +1,55 @@
+"""{{ class_name }} aggregate."""
+
+from typing import Self, override
+from uuid import UUID
+
+from spakky.core.utils.uuid import uuid7
+from spakky.domain.error import AbstractDomainValidationError
+from spakky.domain.models.aggregate_root import AbstractAggregateRoot
+from spakky.domain.models.event import AbstractDomainEvent
+
+
+class {{ class_name }}NameEmptyError(
+    AbstractDomainValidationError,
+):
+    """Raised when a {{ class_name }} has no name."""
+
+    message = "{{ class_name }} name must not be empty."
+
+
+class {{ class_name }}(AbstractAggregateRoot[UUID]):
+    """{{ class_name }}, the root of its aggregate."""
+
+    name: str
+
+    class Created(AbstractDomainEvent):
+        """A {{ class_name }} was created."""
+
+        {{ snake }}_id: UUID
+
+    @classmethod
+    @override
+    def next_id(cls) -> UUID:
+        """Generate the uid of a new {{ class_name }}."""
+        return uuid7()
+
+    @classmethod
+    def create(cls, name: str) -> Self:
+        """Create a {{ class_name }} and record that it was created.
+
+        Args:
+            name: Name of the new {{ class_name }}.
+
+        Returns:
+            The new {{ class_name }}, holding a `Created` event.
+        """
+        created = cls(uid=cls.next_id(), name=name)
+        event = cls.Created({{ snake }}_id=created.uid)
+        created.add_event(event)
+        return created
+
+    @override
+    def validate(self) -> None:
+        """Check the invariants; runs on creation and on every change."""
+        if not self.name:
+            raise {{ class_name }}NameEmptyError

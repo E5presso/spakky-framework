@@ -1,0 +1,18 @@
+"""{{ class_name }} integration event."""
+
+from typing import override
+
+from spakky.domain.models.event import AbstractIntegrationEvent
+
+
+class {{ class_name }}(AbstractIntegrationEvent):
+    """{{ class_name }}: something other services are told about."""
+
+    subject_id: str
+    """The aggregate the event is about."""
+
+    @property
+    @override
+    def partition_key(self) -> str | None:
+        """Keep the events of one subject in publication order."""
+        return self.subject_id

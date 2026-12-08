@@ -1,0 +1,83 @@
+# {{ project }}
+
+{{ description }}
+
+Created with `spakky init --template {{ template }}`.
+
+## Setup
+
+```bash
+uv sync
+cp .env.example .env
+```
+
+`.env.example` lists the environment variables of the plugins this project
+uses. Variables that are not commented out are required.
+
+## Run
+
+```bash
+{% if run.kind == "asgi" %}
+uv run spakky run --watch
+{% elif template == "cli" %}
+uv run spakky run -- greetings greet Spakky
+{% else %}
+uv run spakky run
+{% endif %}
+```
+
+`spakky run` starts what `[tool.spakky.run]` in `pyproject.toml` names
+{% if run.kind == "asgi" %}
+(`uvicorn {{ run.target }}`)
+{% elif run.kind == "celery" %}
+(`celery -A {{ run.target }} worker`)
+{% else %}
+(`python -m {{ run.target }}`)
+{% endif %}
+with the variables of `.env`. `--watch` starts it again when a source file
+changes, and `--print` shows the command without running it.
+
+## Check
+
+```bash
+uv run ruff check .
+uv run ruff format --check .
+uv run pyrefly check
+uv run spakky test                       # pytest
+uv run spakky check                      # pod injection and event flow
+```
+
+```bash
+uv run spakky routes                     # the entry points of the application
+uv run spakky info                       # versions of the framework packages
+```
+
+## Image
+
+```bash
+{% if docker %}
+uv run spakky image                      # builds the Dockerfile
+{% else %}
+uv run spakky image                      # writes a Dockerfile and builds it
+{% endif %}
+```
+
+## Layout
+
+| Path | Holds |
+|------|-------|
+| `src/{{ package }}/main.py` | Entry point |
+| `src/{{ package }}/bootstrap.py` | `create_application()`: loads plugins and scans the package |
+| `src/{{ package }}/domain/` | Entities, value objects, events |
+| `src/{{ package }}/application/` | Use cases and handlers |
+| `src/{{ package }}/infrastructure/` | Repositories and settings |
+| `src/{{ package }}/interfaces/` | Controllers |
+| `tests/` | Tests, in the same layout as the package |
+
+## Grow
+
+```bash
+uv run spakky catalog                    # plugins, templates and generate kinds
+uv run spakky add sqlalchemy             # add a plugin
+uv run spakky generate usecase PlaceOrder
+```

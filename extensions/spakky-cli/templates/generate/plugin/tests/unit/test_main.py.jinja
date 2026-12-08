@@ -1,0 +1,22 @@
+"""Tests of the plugin entry point."""
+
+from spakky.core.application.application import SpakkyApplication
+from spakky.core.application.application_context import ApplicationContext
+
+from spakky.plugins.{{ stem.snake }} import PLUGIN_NAME
+from spakky.plugins.{{ stem.snake }}.main import initialize
+from spakky.plugins.{{ stem.snake }}.service import {{ stem.pascal }}Service
+
+
+def test_initialize_with_application_expect_service_registered() -> None:
+    """`initialize` registers the service Pod of the plugin."""
+    application = SpakkyApplication(ApplicationContext())
+    initialize(application)
+    application.start()
+
+    try:
+        service = application.container.get({{ stem.pascal }}Service)
+    finally:
+        application.stop()
+
+    assert service.describe() == PLUGIN_NAME.name

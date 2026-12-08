@@ -1,0 +1,15 @@
+"""Tests of {{ stem.pascal }}UseCase."""
+
+from {{ module }} import (
+    {{ class_name }},
+    {{ stem.pascal }}UseCase,
+)
+
+
+async def test_run_with_query_expect_subject_matched() -> None:
+    """The use case answers with what matches the subject."""
+    query = {{ class_name }}(subject="sample")
+
+    result = await {{ stem.pascal }}UseCase().run(query)
+
+    assert result == ("sample",)

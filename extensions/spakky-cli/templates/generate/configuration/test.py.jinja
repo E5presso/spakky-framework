@@ -1,0 +1,25 @@
+"""Tests of {{ class_name }}."""
+
+import pytest
+
+from {{ module }} import (
+    {{ class_name }},
+)
+
+
+def test_init_without_environment_expect_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With the variable unset, the default applies."""
+    monkeypatch.delenv("{{ stem.upper }}_ENABLED", raising=False)
+
+    assert {{ class_name }}().enabled is True
+
+
+def test_init_with_environment_expect_value_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The variable overrides the default."""
+    monkeypatch.setenv("{{ stem.upper }}_ENABLED", "false")
+
+    assert {{ class_name }}().enabled is False

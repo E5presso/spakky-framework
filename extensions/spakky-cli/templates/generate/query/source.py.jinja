@@ -1,0 +1,35 @@
+"""{{ class_name }} and the use case that answers it."""
+
+from typing import override
+
+from spakky.core.stereotype.usecase import UseCase
+from spakky.domain.application.query import AbstractQuery, IAsyncQueryUseCase
+
+
+class {{ class_name }}(AbstractQuery):
+    """Question: {{ stem.words }}."""
+
+    subject: str
+    """What the query asks about."""
+
+
+@UseCase()
+class {{ stem.pascal }}UseCase(
+    IAsyncQueryUseCase[{{ class_name }}, tuple[str, ...]],
+):
+    """Answers {{ class_name }}."""
+
+    @override
+    async def run(
+        self,
+        query: {{ class_name }},
+    ) -> tuple[str, ...]:
+        """Answer the query without changing state.
+
+        Args:
+            query: What is asked.
+
+        Returns:
+            The matches.
+        """
+        return (query.subject,)

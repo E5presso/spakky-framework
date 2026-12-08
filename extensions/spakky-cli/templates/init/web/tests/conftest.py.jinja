@@ -1,0 +1,19 @@
+"""Fixtures shared by the tests."""
+
+from collections.abc import Iterator
+
+import pytest
+import spakky.plugins.fastapi
+from spakky.core.application.application import SpakkyApplication
+
+from {{ package }}.bootstrap import (
+    create_application,
+)
+
+
+@pytest.fixture(name="application")
+def application_fixture() -> Iterator[SpakkyApplication]:
+    """The application with only the plugins the example code needs."""
+    application = create_application({spakky.plugins.fastapi.PLUGIN_NAME})
+    yield application
+    application.stop()

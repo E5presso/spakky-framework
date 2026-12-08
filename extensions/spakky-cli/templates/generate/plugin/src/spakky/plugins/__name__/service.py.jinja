@@ -1,0 +1,16 @@
+"""The Pod this plugin provides."""
+
+from spakky.core.pod.annotations.pod import Pod
+
+
+@Pod()
+class {{ stem.pascal }}Service:
+    """What applications get from the {{ stem.kebab }} plugin."""
+
+    def describe(self) -> str:
+        """Say which plugin provides this Pod.
+
+        Returns:
+            The distribution name of the plugin.
+        """
+        return "spakky-{{ stem.kebab }}"

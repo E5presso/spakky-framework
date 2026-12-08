@@ -1,0 +1,23 @@
+"""Tests of {{ class_name }}."""
+
+import pytest
+
+from {{ module }} import (
+    {{ class_name }},
+    {{ class_name }}EmptyError,
+)
+
+
+def test_equality_with_same_value_expect_equal_and_same_hash() -> None:
+    """Two {{ class_name }} objects with one value are equal."""
+    left = {{ class_name }}(value="sample")
+    right = {{ class_name }}(value="sample")
+
+    assert left == right
+    assert hash(left) == hash(right)
+
+
+def test_init_with_empty_value_expect_validation_error() -> None:
+    """An empty {{ class_name }} is rejected."""
+    with pytest.raises({{ class_name }}EmptyError):
+        {{ class_name }}(value="")
