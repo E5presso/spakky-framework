@@ -491,11 +491,17 @@ class _ModelBuilder:
         ) -> dict[str, Any]:  # Any: JSON 스키마의 값
             # 생성자가 받지 않는 필드는 입력으로 줄 수 없으므로 JSON 스키마에서 뺀다.
             described: dict[str, Any] = describe_inner(schema)
-            properties: dict[str, Any] = describe_inner.resolve_ref_schema(
-                described
-            ).get("properties", {})
+            resolved: dict[str, Any] = describe_inner.resolve_ref_schema(described)
+            properties: dict[str, Any] = resolved.get("properties", {})
             for name in hidden:
                 properties.pop(name, None)
+            required = [
+                name for name in resolved.get("required", ()) if name not in hidden
+            ]
+            if required:
+                resolved["required"] = required
+            else:
+                resolved.pop("required", None)
             return described
 
         return core_schema.dataclass_schema(
@@ -504,6 +510,9 @@ class _ModelBuilder:
             [item.name for item in origin.__spakky_fields__.values()],
             cls_name=origin.__name__,
             post_init=True,
+            # 값을 __dict__에 넣지 않고 필드마다 대입하게 한다. __slots__를 선언한
+            # 클래스에서는 __dict__에 넣은 값이 슬롯에 가려 읽히지 않는다.
+            slots=True,
             ref=reference,
             metadata={"pydantic_js_functions": [describe]},
             serialization=core_schema.wrap_serializer_function_ser_schema(

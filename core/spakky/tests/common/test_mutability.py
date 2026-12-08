@@ -454,6 +454,49 @@ def test_pydantic_init_false_field_expect_left_out_of_json_schema() -> None:
     assert schema["title"] == "Counter"
 
 
+def test_pydantic_init_false_field_without_default_expect_not_required() -> None:
+    """기본값 없는 init=False 필드는 JSON 스키마의 required에도 없다."""
+
+    class Summary(Immutable):
+        text: str
+        length: int = field(init=False)
+
+        def __post_init__(self) -> None:
+            object.__setattr__(self, "length", len(self.text))
+
+    adapter = TypeAdapter(Summary)
+    schema = adapter.json_schema()
+
+    assert schema["required"] == ["text"]
+    assert list(schema["properties"]) == ["text"]
+    assert adapter.validate_python({"text": "abc"}).length == 3
+
+
+def test_pydantic_only_init_false_fields_expect_no_required_key() -> None:
+    """필드가 모두 init=False이면 JSON 스키마에 required가 없다."""
+
+    class Stamp(Mutable):
+        value: int = field(init=False)
+
+        def __post_init__(self) -> None:
+            self.value = 1
+
+    assert "required" not in TypeAdapter(Stamp).json_schema()
+
+
+def test_pydantic_slotted_class_expect_fields_readable() -> None:
+    """__slots__를 선언한 클래스도 pydantic이 만든 인스턴스에서 필드가 읽힌다."""
+
+    class Slotted(Immutable):
+        __slots__ = ("x", "y")
+        x: int
+        y: int
+
+    slotted = TypeAdapter(Slotted).validate_python({"x": 1, "y": 2})
+
+    assert (slotted.x, slotted.y) == (1, 2)
+
+
 def test_pydantic_strict_json_expect_json_types_converted() -> None:
     """strict JSON 검증에서도 문자열 datetime과 배열 tuple을 받는다."""
 
