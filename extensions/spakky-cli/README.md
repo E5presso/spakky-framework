@@ -782,7 +782,7 @@ cargo test --locked
 | `tests/routes.rs` | 16 | `tests/routes/`의 Python 파일에서 읽은 HTTP·WebSocket·gRPC·CLI·이벤트·태스크 엔드포인트, 이름만 같은 데코레이터, `<dynamic>`, actuator 경로 |
 | `tests/info.rs` | 8 | `uv.lock`이 있을 때와 없을 때의 패키지와 버전, 프로젝트 밖에서의 출력, `uv` 버전 |
 | `tests/image.rs` | 16 | `image --no-build`와 `init --docker`가 쓰는 파일, `.dockerignore`가 `.env.*`를 빼고 `.env.example`을 남기는지, 이미 있는 `Dockerfile`, 가짜 엔진으로 본 `build`·`push`의 인자와 실패 |
-| `tests/manifest.rs` | 6 | `remove --no-sync`가 뺀 줄과 그 줄의 주석만 지우는지(가운데·첫·마지막 원소, 한 줄 배열, 빈 줄로 떨어진 주석) |
+| `tests/manifest.rs` | 7 | `remove --no-sync`가 뺀 줄과 그 줄의 주석만 지우는지(가운데·첫·마지막 원소, 한 줄 배열, 빈 줄로 떨어진 주석, 위아래가 빈 줄인 주석) |
 | `tests/envfile.rs` | 6 | `.env.example`에 구간이 없거나 끝 표시가 없을 때 그대로 두는지, `\r\n` 보존, 사용자가 고친 구간 |
 | `tests/naming.rs` | 6 | Python 키워드 이름(`None`, `True`, `import`)을 거부하거나, 만든 파일이 모두 파싱되는지 |
 | `tests/symlinks.rs` | 5 | 끊어진 심볼릭 링크가 있는 자리에 `init --force`, `generate`, `add`, `image`가 쓰지 않는지 (Unix) |

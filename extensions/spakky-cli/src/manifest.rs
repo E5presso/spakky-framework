@@ -367,7 +367,9 @@ impl Manifest {
     /// `lines` is what is written from the end of the previous line to the
     /// element: a line break, comment lines, and the indentation of the element.
     fn detached(lines: &str) -> &str {
-        let above = lines.rfind(LINE_FEED).map_or(lines, |at| &lines[..at]);
+        // The line break right above the element counts: a blank line there
+        // detaches everything above it, comments included.
+        let above = lines.rfind(LINE_FEED).map_or(lines, |at| &lines[..=at]);
         let mut kept = 0;
         let mut offset = 0;
         for line in above.split_inclusive(LINE_FEED) {

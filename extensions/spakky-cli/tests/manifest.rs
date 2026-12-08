@@ -97,6 +97,17 @@ fn remove_dependency_below_a_blank_line_expect_comments_above_the_blank_line_kep
 }
 
 #[test]
+fn remove_dependency_below_a_comment_and_a_blank_line_expect_the_detached_comment_kept() {
+    assert_eq!(
+        removed(
+            "dependencies = [\n    \"spakky\",\n\n    # detached comment\n\n    \"spakky-fastapi\",\n    \"httpx\",\n]",
+            &["spakky-fastapi"]
+        ),
+        "dependencies = [\n    \"spakky\",\n\n    # detached comment\n\n    \"httpx\",\n]"
+    );
+}
+
+#[test]
 fn remove_from_one_line_array_expect_one_line_array() {
     let inline = "dependencies = [\"spakky\", \"spakky-fastapi\", \"requests\"]";
 
