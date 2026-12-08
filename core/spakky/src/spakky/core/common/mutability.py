@@ -14,24 +14,23 @@ without a decorator on each one.
 
 The field model is small on purpose: every field is keyword-only, equality is
 left to the class, and a field is configured with `field()` from this module.
-The standard `dataclasses` module is not involved, and no constructor source is
-generated: `__init_subclass__` gives each class an `__init__` that is a closure
-over the class's field table.
+The standard `dataclasses` module is not involved. `__init_subclass__` gives each
+class an `__init__` with one keyword-only parameter per field, built from `ast`
+nodes rather than from source text.
 """
 
+import ast
 import sys
 from abc import ABC
 from collections.abc import Callable, Mapping
 from contextvars import ContextVar
 from enum import Enum, auto
-from inspect import Parameter, Signature
 from reprlib import recursive_repr
-from types import get_original_bases
+from types import CodeType, FunctionType, get_original_bases
 from typing import (
     Any,
     ClassVar,
     Final,
-    NoReturn,
     TypeVar,
     dataclass_transform,
     final,
@@ -46,7 +45,6 @@ from spakky.core.common.error import AbstractSpakkyFrameworkError
 
 _FIELDS: Final = "__spakky_fields__"
 _REPR_NAMES: Final = "__spakky_repr_names__"
-_SIGNATURE: Final = "__signature__"
 _SCHEMAS_IN_PROGRESS: Final[ContextVar[frozenset[str]]] = ContextVar(
     "spakky_model_schemas_in_progress", default=frozenset()
 )
@@ -107,18 +105,6 @@ class UnknownFieldError(AbstractFieldError):
     """Raised when `replace()` is given a name that is not an init field."""
 
     message = "The name is not a field that the constructor accepts."
-
-
-class MissingArgumentError(AbstractFieldError, TypeError):
-    """Raised when the constructor is called without a required field."""
-
-    message = "The constructor requires this field as a keyword argument."
-
-
-class UnexpectedArgumentError(AbstractFieldError, TypeError):
-    """Raised when the constructor gets a keyword that is not one of its fields."""
-
-    message = "The constructor does not accept this keyword argument."
 
 
 class ConflictingFieldDefaultError(AbstractSpakkyFrameworkError):
@@ -317,118 +303,133 @@ class _ModelBuilder:
     def constructor_of(
         cls: type, fields: dict[str, Field], frozen: bool
     ) -> Callable[..., None]:
-        """Build the `__init__` of one class as a closure over its field table.
+        """Build the `__init__` of one class from syntax tree nodes.
 
-        Everything that depends only on the class is worked out here, once,
-        so that a call does no more than check the keywords and assign.
+        The function has one keyword-only parameter per field, so the
+        interpreter binds, defaults and rejects arguments itself. The tree is
+        assembled from `ast` nodes and compiled; no source text is involved.
         """
-        accepted = frozenset(item.name for item in fields.values() if item.init)
-        required = frozenset(
-            item.name
-            for item in fields.values()
-            if item.init and item.default is MISSING and item.default_factory is MISSING
-        )
-        # (이름, 기본값, 기본값 팩토리 또는 None). 선언 순서대로 대입한다.
-        # 기본값이 없고 생성자가 받지도 않는 필드는 클래스가 직접 채우므로 뺀다.
-        plan: tuple[tuple[str, Any, Callable[[], Any] | None], ...] = tuple(
-            (
-                item.name,
-                item.default,
-                None if item.default_factory is MISSING else item.default_factory,
+        # 함수가 전역으로 읽는 이름. 필드 이름(인자 이름)과 겹치지 않는 접두사를 고른다.
+        prefix = "_spakky_"
+        while any(name.startswith(prefix) for name in fields):
+            prefix += "_"
+        missing, assign = f"{prefix}missing", f"{prefix}set"
+        scope: dict[str, object] = {missing: MISSING, assign: object.__setattr__}
+        defaults: dict[str, object] = {}
+        parameters: list[ast.arg] = []
+        placeholders: list[ast.expr | None] = []
+        body: list[ast.stmt] = []
+        this = ast.Name(id="self", ctx=ast.Load())
+        for index, item in enumerate(fields.values()):
+            given = ast.Name(id=item.name, ctx=ast.Load())
+            produced = ast.Call(
+                func=ast.Name(id=f"{prefix}factory_{index}", ctx=ast.Load()),
+                args=[],
+                keywords=[],
             )
-            for item in fields.values()
-            if item.init
-            or item.default is not MISSING
-            or item.default_factory is not MISSING
-        )
-        # Immutable.__setattr__은 항상 실패하므로 생성자는 그것을 거치지 않고 쓴다.
-        # Mutable은 일반 대입과 같은 경로로 써서 클래스가 재정의한 __setattr__을 거친다.
-        assign: Callable[[object, str, Any], None] = (
-            object.__setattr__ if frozen else setattr
-        )
+            value: ast.expr
+            if item.default_factory is not MISSING:
+                scope[f"{prefix}factory_{index}"] = item.default_factory
+                value = produced
+                if item.init:
+                    # 인자를 주지 않았을 때만 팩토리를 부른다.
+                    defaults[item.name] = MISSING
+                    value = ast.IfExp(
+                        test=ast.Compare(
+                            left=given,
+                            ops=[ast.Is()],
+                            comparators=[ast.Name(id=missing, ctx=ast.Load())],
+                        ),
+                        body=produced,
+                        orelse=given,
+                    )
+            elif item.default is not MISSING:
+                value = given
+                if item.init:
+                    defaults[item.name] = item.default
+                else:
+                    scope[f"{prefix}default_{index}"] = item.default
+                    value = ast.Name(id=f"{prefix}default_{index}", ctx=ast.Load())
+            elif item.init:
+                value = given
+            else:
+                # 기본값이 없고 생성자가 받지도 않는 필드는 클래스가 직접 채운다.
+                continue
+            if item.init:
+                parameters.append(ast.arg(arg=item.name))
+                # 기본값 객체는 아래에서 __kwdefaults__로 넣는다. 여기는 자리만 잡는다.
+                placeholders.append(
+                    ast.Constant(value=None) if item.name in defaults else None
+                )
+            if frozen:
+                # Immutable.__setattr__은 항상 실패하므로 그것을 거치지 않고 쓴다.
+                body.append(
+                    ast.Expr(
+                        value=ast.Call(
+                            func=ast.Name(id=assign, ctx=ast.Load()),
+                            args=[this, ast.Constant(value=item.name), value],
+                            keywords=[],
+                        )
+                    )
+                )
+            else:
+                # 일반 대입이다. 클래스가 재정의한 __setattr__을 거친다.
+                body.append(
+                    ast.Assign(
+                        targets=[
+                            ast.Attribute(value=this, attr=item.name, ctx=ast.Store())
+                        ],
+                        value=value,
+                    )
+                )
         base = Immutable if frozen else Mutable
-        notifies = vars(base)["__post_init__"] is not next(
+        overridden = next(
             vars(parent)["__post_init__"]
             for parent in cls.__mro__
             if "__post_init__" in vars(parent)
         )
-
-        # Any: 필드마다 타입이 다르다
-        init: Callable[..., None]
-        if len(plan) == len(required):
-            # 모든 필드가 필수다. 키워드가 필드와 정확히 같은지만 보면 된다.
-            names = tuple(name for name, _, _ in plan)
-
-            def init_required(self: Any, /, **values: Any) -> None:
-                if values.keys() != required:
-                    _ModelBuilder.reject(fields, values)
-                for name in names:
-                    assign(self, name, values[name])
-                if notifies:
-                    self.__post_init__()
-
-            init = init_required
-        else:
-
-            def init_defaulted(self: Any, /, **values: Any) -> None:
-                given = values.keys()
-                if not (given <= accepted and given >= required):
-                    _ModelBuilder.reject(fields, values)
-                for name, default, factory in plan:
-                    if name in values:
-                        value = values[name]
-                        if value is MISSING and factory is not None:
-                            # inspect.signature가 팩토리 필드의 기본값으로 보여 주는 표시다.
-                            value = factory()
-                        assign(self, name, value)
-                    elif factory is None:
-                        assign(self, name, default)
-                    else:
-                        assign(self, name, factory())
-                if notifies:
-                    self.__post_init__()
-
-            init = init_defaulted
-        init.__name__ = "__init__"
+        if overridden is not vars(base)["__post_init__"]:
+            body.append(
+                ast.Expr(
+                    value=ast.Call(
+                        func=ast.Attribute(
+                            value=this, attr="__post_init__", ctx=ast.Load()
+                        ),
+                        args=[],
+                        keywords=[],
+                    )
+                )
+            )
+        definition = ast.FunctionDef(
+            name="__init__",
+            args=ast.arguments(
+                posonlyargs=[ast.arg(arg="self")],
+                args=[],
+                kwonlyargs=parameters,
+                kw_defaults=placeholders,
+                defaults=[],
+            ),
+            body=body or [ast.Pass()],
+            decorator_list=[],
+            type_params=[],
+        )
+        module = ast.fix_missing_locations(
+            ast.Module(body=[definition], type_ignores=[])
+        )
+        compiled = compile(
+            module, f"<{cls.__module__}.{cls.__qualname__}.__init__>", "exec"
+        )
+        # 모듈 코드를 실행하지 않고, 그 안에 든 함수의 코드 객체로 함수를 만든다.
+        code = next(
+            constant
+            for constant in compiled.co_consts
+            if isinstance(constant, CodeType)
+        )
+        init = FunctionType(code, scope, "__init__")
+        init.__kwdefaults__ = defaults or None
         init.__qualname__ = f"{cls.__qualname__}.__init__"
         init.__module__ = cls.__module__
-        # inspect.signature가 필드를 키워드 전용 인자로 보여 주게 한다.
-        setattr(init, _SIGNATURE, _ModelBuilder.signature_of(fields))  # 함수 속성
         return init
-
-    @staticmethod
-    def reject(fields: dict[str, Field], values: dict[str, Any]) -> NoReturn:
-        """Raise for the first keyword the constructor does not accept or lacks."""
-        for name in values:
-            if name not in fields or not fields[name].init:
-                raise UnexpectedArgumentError(name)
-        raise MissingArgumentError(
-            next(
-                item.name
-                for item in fields.values()
-                if item.init
-                and item.default is MISSING
-                and item.default_factory is MISSING
-                and item.name not in values
-            )
-        )
-
-    @staticmethod
-    def signature_of(fields: dict[str, Field]) -> Signature:
-        """Describe the constructor for `inspect.signature`."""
-        parameters = [Parameter("self", Parameter.POSITIONAL_ONLY)]
-        for item in fields.values():
-            if not item.init:
-                continue
-            default: object = Parameter.empty
-            if item.default_factory is not MISSING:
-                default = MISSING
-            elif item.default is not MISSING:
-                default = item.default
-            parameters.append(
-                Parameter(item.name, Parameter.KEYWORD_ONLY, default=default)
-            )
-        return Signature(parameters)
 
     @staticmethod
     def build(cls: type, frozen: bool) -> None:

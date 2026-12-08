@@ -18,12 +18,10 @@ from spakky.core.common.mutability import (
     ForeignFieldError,
     FrozenInstanceError,
     Immutable,
-    MissingArgumentError,
     MixedMutabilityError,
     Mutable,
     MutableFieldDefaultError,
     UnannotatedFieldError,
-    UnexpectedArgumentError,
     UnknownFieldError,
     field,
     fields,
@@ -395,39 +393,35 @@ def test_generic_instantiation_expect_fields_set() -> None:
     assert envelope.item == 1
 
 
-def test_constructor_missing_field_expect_missing_argument_error() -> None:
-    """필수 필드를 빼고 만들면 그 필드 이름을 담은 MissingArgumentError가 난다."""
+def test_constructor_missing_field_expect_type_error() -> None:
+    """필수 필드를 빼고 만들면 그 필드 이름을 담은 TypeError가 난다."""
 
     class Money(Immutable):
         amount: int
         currency: str
 
-    with pytest.raises(MissingArgumentError) as raised:
+    with pytest.raises(TypeError, match="currency"):
         Money(amount=1)  # type: ignore[call-arg] - 필수 인자를 빼는 것을 시험한다
 
-    assert raised.value.field_name == "currency"
 
-
-def test_constructor_unknown_keyword_expect_unexpected_argument_error() -> None:
-    """필드가 아닌 키워드를 주면 그 이름을 담은 UnexpectedArgumentError가 난다."""
+def test_constructor_unknown_keyword_expect_type_error() -> None:
+    """필드가 아닌 키워드를 주면 그 이름을 담은 TypeError가 난다."""
 
     class Money(Mutable):
         amount: int
 
-    with pytest.raises(UnexpectedArgumentError) as raised:
+    with pytest.raises(TypeError, match="curency"):
         Money(amount=1, curency="KRW")  # type: ignore[call-arg] - 없는 인자를 시험한다
 
-    assert raised.value.field_name == "curency"
 
-
-def test_constructor_init_false_keyword_expect_unexpected_argument_error() -> None:
-    """init=False 필드를 키워드로 주면 UnexpectedArgumentError가 난다."""
+def test_constructor_init_false_keyword_expect_type_error() -> None:
+    """init=False 필드를 키워드로 주면 TypeError가 난다."""
 
     class Counter(Mutable):
         name: str
         hits: int = field(init=False, default=0)
 
-    with pytest.raises(UnexpectedArgumentError):
+    with pytest.raises(TypeError):
         Counter(name="a", hits=3)  # type: ignore[call-arg] - 받지 않는 인자를 시험한다
 
 
@@ -544,9 +538,9 @@ def test_constructor_rejected_keywords_expect_nothing_assigned() -> None:
             assigned.append(name)
             super().__setattr__(name, value)
 
-    with pytest.raises(UnexpectedArgumentError):
+    with pytest.raises(TypeError):
         Tracked(a=1, b=2, c=3)  # type: ignore[call-arg] - 없는 인자를 시험한다
-    with pytest.raises(MissingArgumentError):
+    with pytest.raises(TypeError):
         Tracked(a=1)  # type: ignore[call-arg] - 필수 인자를 빼는 것을 시험한다
 
     assert assigned == []
@@ -836,6 +830,19 @@ def test_field_named_like_generated_helper_expect_no_clash() -> None:
     odd = Odd()
 
     assert (odd._set, odd._MISSING) == (1, [])
+
+
+def test_field_named_with_generated_helper_prefix_expect_no_clash() -> None:
+    """필드 이름이 생성자가 전역으로 쓰는 이름의 접두사로 시작해도 값이 그대로다."""
+
+    class Odd(Immutable):
+        _spakky_missing: int = 1
+        _spakky_set: list[int] = field(default_factory=list)
+        _spakky_factory_1: int = field(default=3, init=False)
+
+    odd = Odd(_spakky_missing=2)
+
+    assert (odd._spakky_missing, odd._spakky_set, odd._spakky_factory_1) == (2, [], 3)
 
 
 def test_pydantic_self_referencing_type_expect_nested_instances() -> None:
