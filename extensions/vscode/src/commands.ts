@@ -341,6 +341,12 @@ function askName(tools: Tools, kind: CatalogKind, project: Project, target: stri
   });
 }
 
+/** The folder of the project a Dashboard row belongs to. */
+function projectFolder(row: ViewRow | undefined): vscode.Uri | undefined {
+  const directory = row?.data?.project?.directory;
+  return directory ? vscode.Uri.file(directory) : undefined;
+}
+
 /**
  * `Spakky: New...`: picks a kind, asks for the name, shows the files and writes them.
  * `folder` is the explorer folder the command was called on, if any.
@@ -516,7 +522,10 @@ export function registerCommands(context: vscode.ExtensionContext, tools: Tools,
   });
   register("spakky.removePlugin", (row?: ViewRow) => removePlugin(tools, row));
 
-  register("spakky.generate", (folder?: vscode.Uri) => generate(tools, undefined, folder instanceof vscode.Uri ? folder : undefined));
+  // The explorer passes the folder, the Dashboard the row of the project.
+  register("spakky.generate", (from?: vscode.Uri | ViewRow) =>
+    generate(tools, undefined, from instanceof vscode.Uri ? from : projectFolder(from)),
+  );
   // One command per kind for the explorer's submenu; the manifest lists them, the catalog describes them.
   const commands = (context.extension.packageJSON as { contributes: { commands: { command: string }[] } }).contributes.commands;
   for (const { command } of commands.filter((item) => item.command.startsWith(GENERATE_PREFIX))) {

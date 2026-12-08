@@ -133,7 +133,8 @@ export interface InfoProject {
   version: string | null;
   directory: string;
   package: string | null;
-  run: RunTarget | null;
+  /** Both are null when `pyproject.toml` has no `[tool.spakky.run]`. */
+  run: { kind: string | null; target: string | null };
   python: { pinned: string | null; requires: string | null };
   /** `uv.lock` or `pyproject.toml`. */
   packages_from: string;
@@ -199,4 +200,10 @@ export interface Launch {
   /** The Python module a debugger starts, and its arguments. */
   module: string;
   module_args: string[];
+}
+
+/** What `[tool.spakky.run]` starts, or `undefined` when the table or one of its keys is missing. */
+export function configuredRun(project: InfoProject): RunTarget | undefined {
+  const { kind, target } = project.run;
+  return kind && target ? { kind, target } : undefined;
 }

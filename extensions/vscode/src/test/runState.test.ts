@@ -1,6 +1,7 @@
 import * as assert from "node:assert";
 import { test } from "node:test";
-import { Launch } from "../cliModel";
+import { configuredRun, Launch } from "../cliModel";
+import { project } from "./fixtures";
 import { baseUrl, debugConfiguration, isSpakkyProject, listenAddress, next, STOPPED } from "../runState";
 
 function launch(extra: Partial<Launch> = {}): Launch {
@@ -121,4 +122,14 @@ test("a manifest is a Spakky project when it has a tool.spakky table", () => {
   assert.ok(isSpakkyProject('[tool.spakky.run]\nkind = "asgi"\n'));
   assert.ok(!isSpakkyProject('[project]\ndependencies = ["spakky"]\n'));
   assert.ok(!isSpakkyProject('# [tool.spakky]\n[tool.spakky-extra]\n'));
+});
+
+test("a project without [tool.spakky.run] has nothing to start", () => {
+  // `spakky info --json` always writes the object; without the table both values are null.
+  const without = { ...project([]), run: { kind: null, target: null } };
+  const half = { ...project([]), run: { kind: "asgi", target: null } };
+
+  assert.deepStrictEqual(configuredRun(project([])), { kind: "asgi", target: "shop.main:api" });
+  assert.strictEqual(configuredRun(without), undefined);
+  assert.strictEqual(configuredRun(half), undefined);
 });

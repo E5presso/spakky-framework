@@ -1,7 +1,7 @@
 import * as path from "path";
 import * as vscode from "vscode";
 import { Cli, CliError } from "./cli";
-import { Catalog, CheckReport, InfoProject, Route } from "./cliModel";
+import { Catalog, CheckReport, InfoProject, InfoReport, Route } from "./cliModel";
 import { isSpakkyProject } from "./runState";
 
 const MANIFEST = "pyproject.toml";
@@ -103,6 +103,22 @@ export class ProjectStore implements vscode.Disposable {
     return found.sort();
   }
 
+  /**
+   * What the command says about one project. A project it cannot read (a
+   * `pyproject.toml` that does not parse) is left out, so the others stay in
+   * the views; the command's message is in the Spakky output channel.
+   */
+  private async infoOf(directory: string): Promise<InfoReport | undefined> {
+    try {
+      return await this.cli.info(directory);
+    } catch (error) {
+      if (error instanceof CliError && error.kind === "missing") {
+        throw error;
+      }
+      return undefined;
+    }
+  }
+
   /** Finds the projects and asks the command about each. */
   async refresh(): Promise<void> {
     const turn = ++this.reading;
@@ -115,8 +131,8 @@ export class ProjectStore implements vscode.Disposable {
         catalog = await this.cli.catalog();
       }
       for (const directory of directories) {
-        const report = await this.cli.info(directory);
-        if (!report.project) {
+        const report = await this.infoOf(directory);
+        if (!report?.project) {
           continue;
         }
         const project: Project = {

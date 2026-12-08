@@ -163,7 +163,7 @@ export class Runner implements vscode.Disposable {
       watch,
       envFile: settings.get<string>(ENV_FILE_SETTING, "") || undefined,
       // Only uvicorn takes a port; the command refuses it for the other kinds.
-      port: project.info.run?.kind === ASGI ? port : null,
+      port: project.info.run.kind === ASGI ? port : null,
     };
   }
 

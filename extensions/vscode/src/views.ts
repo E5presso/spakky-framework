@@ -1,6 +1,6 @@
 import * as path from "path";
 import * as vscode from "vscode";
-import { CheckReport, Route } from "./cliModel";
+import { CheckReport, Route, configuredRun } from "./cliModel";
 import { categoryIcon, categoryTitle, frameworkVersion, PluginRow, pluginSections, versionWarnings } from "./pluginGroups";
 import { Project, ProjectsState } from "./projects";
 import { groupRoutes, handlerOf, hasRequest, opensInBrowser, titleOf } from "./routeGroups";
@@ -70,7 +70,7 @@ export const APP_STATE_WORDS = Object.values(APP_STATES).map((state) => state.wo
 
 function appRows(project: Project, status: AppStatus): ViewRow[] {
   const id = `project:${project.directory}/app`;
-  const run = project.info.run;
+  const run = configuredRun(project.info);
   if (!run) {
     return [
       new Row<RowData>(
