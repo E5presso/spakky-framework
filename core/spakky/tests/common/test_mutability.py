@@ -1,7 +1,9 @@
+import builtins
 import copy
 import dataclasses
 import datetime
 import inspect
+from keyword import iskeyword, softkwlist
 import pickle
 import sys
 import typing
@@ -305,14 +307,66 @@ def test_field_without_annotation_expect_unannotated_field_error() -> None:
 
 
 @pytest.mark.parametrize("base", [Mutable, Immutable])
-@pytest.mark.parametrize("name", ["a%s", "total amount", "1st", "", "class", "None"])
+@pytest.mark.parametrize(
+    "name", ["a%s", "total amount", "1st", "", "class", "None", "__debug__"]
+)
 def test_field_name_not_identifier_expect_invalid_field_name_error(
     base: type, name: str
 ) -> None:
-    """식별자가 아니거나 키워드인 필드 이름은 클래스 정의 시점에 거부한다."""
+    """식별자가 아니거나, 키워드이거나, 컴파일러가 대입을 막는 __debug__인 필드 이름은 클래스 정의 시점에 거부한다."""
     with pytest.raises(InvalidFieldNameError) as raised:
         type("Broken", (base,), {"__annotations__": {name: int}})
     assert raised.value.field_name == name
+
+
+@pytest.mark.parametrize("base", [Mutable, Immutable])
+@pytest.mark.parametrize(
+    "name",
+    [
+        *softkwlist,
+        "self",
+        "cls",
+        "__private",
+        "__name__",
+        "__init__",
+        "print",
+        "한글",
+        "_spakky_missing",
+    ],
+)
+def test_field_name_identifier_not_keyword_expect_constructor_accepts_it(
+    base: type, name: str
+) -> None:
+    """soft keyword, dunder, 유니코드, 빌트인과 같은 이름, self는 필드 이름으로 쓸 수 있다."""
+    model = type("Named", (base,), {"__annotations__": {name: int}})
+
+    instance = model(**{name: 1})
+
+    assert [declared.name for declared in fields(model)] == [name]
+    assert vars(instance) == {name: 1}
+    assert repr(instance) == f"Named({name}=1)"
+
+
+@pytest.mark.parametrize("base", [Mutable, Immutable])
+def test_every_builtin_and_soft_keyword_name_expect_only_debug_rejected(
+    base: type,
+) -> None:
+    """빌트인 이름과 soft keyword 가운데 생성자 인자가 될 수 없는 것은 __debug__뿐이다."""
+    candidates = sorted(
+        name
+        for name in {*dir(builtins), *softkwlist}
+        if name.isidentifier() and not iskeyword(name)
+    )
+    rejected: list[str] = []
+    for name in candidates:
+        try:
+            model = type("Named", (base,), {"__annotations__": {name: int}})
+        except InvalidFieldNameError:
+            rejected.append(name)
+            continue
+        assert vars(model(**{name: 1})) == {name: 1}
+
+    assert rejected == ["__debug__"]
 
 
 def test_class_var_name_not_identifier_expect_class_defined() -> None:
