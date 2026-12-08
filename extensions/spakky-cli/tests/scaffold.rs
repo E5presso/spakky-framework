@@ -738,6 +738,60 @@ fn generate_with_dry_run_no_test_and_path_expect_listed_files_only() {
 }
 
 #[test]
+fn generate_with_path_beside_the_package_expect_usage_failure_and_nothing_written() {
+    let scratch = Scratch::new("generate-path");
+    shop(&scratch);
+
+    // `src/shop_extra` starts with the letters of `src/shop` but is another directory.
+    for path in ["src/shop_extra/things", "src", "tools", "tests/helpers"] {
+        let output = scratch.spakky(&[
+            "generate",
+            "pod",
+            "Clock",
+            "--project",
+            "shop",
+            "--path",
+            path,
+            "--no-format",
+        ]);
+
+        assert_eq!(output.status.code(), Some(2), "{path}");
+        assert!(stderr(&output).contains("src/shop/"), "{path}");
+    }
+    assert!(!scratch.path("shop/src/shop/_extra").exists());
+    assert!(!scratch.path("shop/src/shop_extra").exists());
+    assert!(!scratch.path("shop/tools").exists());
+}
+
+#[test]
+fn generate_with_path_of_the_package_itself_expect_file_and_test_at_the_top() {
+    let scratch = Scratch::new("generate-path");
+    shop(&scratch);
+
+    let output = scratch.spakky(&[
+        "generate",
+        "pod",
+        "Clock",
+        "--project",
+        "shop",
+        "--path",
+        "./src/shop",
+        "--no-format",
+        "--json",
+    ]);
+
+    assert_eq!(
+        strings(&json(&output)["files"]),
+        ["src/shop/clock.py", "tests/test_clock.py"]
+    );
+    assert!(
+        scratch
+            .read("shop/tests/test_clock.py")
+            .contains("from shop.clock import Clock")
+    );
+}
+
+#[test]
 fn generate_existing_file_expect_failure_and_file_unchanged() {
     let scratch = Scratch::new("generate-exists");
     shop(&scratch);

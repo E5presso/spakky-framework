@@ -171,7 +171,7 @@ spakky g controller Order --dry-run
 | 옵션 | 뜻 |
 |------|----|
 | `--project <폴더>` | 프로젝트 폴더. 기본은 현재 폴더입니다. |
-| `--path <폴더>` | 종류의 기본 폴더 대신 쓸 곳. 프로젝트 폴더 기준입니다. |
+| `--path <폴더>` | 종류의 기본 폴더 대신 쓸 곳. 프로젝트 폴더 기준이고 `src/<패키지>/`이거나 그 아래여야 합니다(`src/shop/billing/services`). 그 밖의 폴더(`src/shop_extra`, `tools`)를 주면 종료 코드 2로 끝납니다. 만든 프로젝트의 wheel과 테스트의 import가 `[tool.spakky] package` 하나만 다루기 때문입니다. `plugin`은 이 제한이 없고, 준 폴더 아래에 `spakky-<이름>/`을 만듭니다. |
 | `--no-test` | 테스트 파일을 만들지 않습니다. |
 | `--no-format` | 쓴 파일에 프로젝트의 ruff를 돌리지 않습니다. |
 | `--dry-run` | 만들 파일의 목록만 냅니다. |

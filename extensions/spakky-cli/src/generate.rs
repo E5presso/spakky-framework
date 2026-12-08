@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use crate::catalog::{Catalog, DISTRIBUTION_PREFIX, Kind};
 use crate::failure::Failure;
 use crate::layout::DEFAULT_WIDTH;
-use crate::manifest::Manifest;
+use crate::manifest::{Manifest, PACKAGE_KEY, SPAKKY_TABLE};
 use crate::naming::Name;
 use crate::plan::Plan;
 use crate::templates::Templates;
@@ -159,6 +159,13 @@ fn class(
         Some(path) => relative_directory(path)?,
         None => format!("{package_directory}/{}", kind.directory),
     };
+    // Directories are compared whole: `src/shop_extra` is not inside `src/shop`.
+    let Some(inside) = below(&directory, &package_directory) else {
+        return Err(Failure::usage(format!(
+            "--path '{directory}' is outside the application package: \
+             give a directory at or below {package_directory}/, the package of [tool.{SPAKKY_TABLE}] {PACKAGE_KEY}"
+        )));
+    };
     let importable = directory
         .strip_prefix(&format!("{SOURCE_DIRECTORY}/"))
         .unwrap_or(&directory);
@@ -184,13 +191,11 @@ fn class(
     });
 
     let mut plan = Plan::new(&options.project);
-    if let Some(inside) = directory.strip_prefix(&package_directory) {
-        let mut current = package_directory.clone();
+    let mut current = package_directory.clone();
+    plan.add_if_missing(&format!("{current}/{PACKAGE_FILE}"), String::new());
+    for part in &inside {
+        current = format!("{current}/{part}");
         plan.add_if_missing(&format!("{current}/{PACKAGE_FILE}"), String::new());
-        for part in inside.split('/').filter(|part| !part.is_empty()) {
-            current = format!("{current}/{part}");
-            plan.add_if_missing(&format!("{current}/{PACKAGE_FILE}"), String::new());
-        }
     }
     let kind_templates = format!("{TEMPLATE_ROOT}/{}", kind.name);
     plan.add(
@@ -202,14 +207,10 @@ fn class(
         )?,
     );
     if options.test {
-        let mirrored = directory
-            .strip_prefix(&package_directory)
-            .map(|inside| inside.trim_matches('/'))
-            .filter(|inside| !inside.is_empty());
-        let test_directory = match mirrored {
-            Some(inside) => format!("{TEST_DIRECTORY}/{inside}"),
-            None => TEST_DIRECTORY.to_owned(),
-        };
+        let test_directory = std::iter::once(TEST_DIRECTORY)
+            .chain(inside.iter().copied())
+            .collect::<Vec<_>>()
+            .join("/");
         plan.add(
             &format!(
                 "{test_directory}/{TEST_PREFIX}{}{PYTHON_EXTENSION}",
@@ -251,6 +252,19 @@ fn plugin(options: &GenerateOptions, templates: &Templates) -> Result<(String, P
         }
     }
     Ok((distribution, plan))
+}
+
+/// The directories from `ancestor` down to `directory`, when `directory` is `ancestor` or below it.
+///
+/// Both are `/`-separated and compared one directory name at a time.
+fn below<'a>(directory: &'a str, ancestor: &str) -> Option<Vec<&'a str>> {
+    let mut parts = directory.split('/');
+    for expected in ancestor.split('/') {
+        if parts.next() != Some(expected) {
+            return None;
+        }
+    }
+    Some(parts.collect())
 }
 
 /// The spellings of a name the templates use.
