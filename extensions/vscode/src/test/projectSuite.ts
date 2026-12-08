@@ -1,0 +1,267 @@
+import * as assert from "assert";
+import * as fs from "fs";
+import * as net from "net";
+import * as path from "path";
+import * as vscode from "vscode";
+import type { SpakkyExtension } from "../extension";
+import type { ViewRow } from "../views";
+
+const WAIT_MS = 30_000;
+const POLL_MS = 100;
+
+async function until<T>(read: () => T | undefined | false | Promise<T | undefined | false>, what: string): Promise<T> {
+  const deadline = Date.now() + WAIT_MS;
+  while (Date.now() < deadline) {
+    const value = await read();
+    if (value !== undefined && value !== false) {
+      return value;
+    }
+    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+  }
+  throw new Error(`Timed out waiting for ${what}`);
+}
+
+function labelOf(row: ViewRow): string {
+  return typeof row.label === "string" ? row.label : (row.label?.label ?? "");
+}
+
+function find(rows: ViewRow[], context: string): ViewRow {
+  const row = rows.find((candidate) => candidate.contextValue === context);
+  assert.ok(row, `no row with ${context} among: ${rows.map((candidate) => candidate.contextValue).join(", ")}`);
+  return row;
+}
+
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.on("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const { port } = server.address() as net.AddressInfo;
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+/** Replaces a function of the editor's API for the time of `work`, as a test double for a dialog. */
+async function during<T extends object, K extends keyof T>(target: T, key: K, double: T[K], work: () => Promise<unknown>): Promise<void> {
+  const original = target[key];
+  target[key] = double;
+  try {
+    await work();
+  } finally {
+    target[key] = original;
+  }
+}
+
+/** An input box that types `value` by itself once it is shown, then presses Enter when its check is done. */
+function typingInputBox(value: string, seen: { message?: string }): () => vscode.InputBox {
+  return () => {
+    const changed = new vscode.EventEmitter<string>();
+    const accepted = new vscode.EventEmitter<void>();
+    const hidden = new vscode.EventEmitter<void>();
+    let message: vscode.InputBox["validationMessage"];
+    const box = {
+      value: "",
+      busy: false,
+      onDidChangeValue: changed.event,
+      onDidAccept: accepted.event,
+      onDidHide: hidden.event,
+      get validationMessage() {
+        return message;
+      },
+      set validationMessage(next: vscode.InputBox["validationMessage"]) {
+        message = next;
+        if (typeof next === "object" && next.severity === vscode.InputBoxValidationSeverity.Info) {
+          seen.message = next.message;
+          accepted.fire();
+        }
+      },
+      show() {
+        box.value = value;
+        changed.fire(value);
+      },
+      hide() {
+        hidden.fire();
+      },
+      dispose() {
+        changed.dispose();
+        accepted.dispose();
+        hidden.dispose();
+      },
+    };
+    return box as unknown as vscode.InputBox;
+  };
+}
+
+export async function run(): Promise<void> {
+  const root = vscode.workspace.workspaceFolders![0].uri.fsPath;
+  const extension = vscode.extensions.getExtension("spakky.spakky")!;
+  const spakky = (await extension.activate()) as SpakkyExtension;
+  const manifest = extension.packageJSON as {
+    contributes: { commands: { command: string }[]; menus: Record<string, { command?: string; group?: string }[]> };
+  };
+  const said: string[] = [];
+  const quiet = (async (message: string) => {
+    said.push(message);
+    return undefined;
+  }) as typeof vscode.window.showInformationMessage;
+
+  // Every command of the manifest has a handler.
+  const registered = new Set(await vscode.commands.getCommands(true));
+  const unregistered = manifest.contributes.commands.map((item) => item.command).filter((command) => !registered.has(command));
+  assert.deepStrictEqual(unregistered, []);
+
+  // The project is found and described by `spakky info`.
+  await until(() => spakky.projects.state === "some", "the projects");
+  const [project] = spakky.projects.projects;
+  assert.strictEqual(project.name, "shop");
+  assert.strictEqual(project.directory, root);
+  const [projectRow] = spakky.dashboard.getChildren();
+  assert.strictEqual(labelOf(projectRow), "shop");
+  assert.strictEqual(projectRow.description, "Python 3.12 · Spakky 16.0.0 · 2 plugins");
+  assert.deepStrictEqual(
+    projectRow.children.map((row) => row.contextValue),
+    ["spakky.app.stopped", "spakky.check", "spakky.tests", "spakky.image"],
+  );
+  assert.strictEqual(labelOf(find(projectRow.children, "spakky.app.stopped")), "shop.main:api");
+
+  // The explorer's submenu has one command per kind of `spakky generate`, in the layer the catalog names.
+  const kinds = spakky.projects.catalog!.generate;
+  const layers = new Map(
+    manifest.contributes.menus["spakky.new"].map((item) => [
+      item.command!.replace("spakky.generate.", ""),
+      item.group!.replace(/^\d+_|@\d+$/g, ""),
+    ]),
+  );
+  assert.deepStrictEqual(
+    [...layers].sort(),
+    kinds.map((kind): [string, string] => [kind.name, kind.category]).sort(),
+  );
+
+  // Endpoints: the routes of `spakky routes`, by kind, and the filter.
+  const groups = () => spakky.endpoints.getChildren();
+  assert.deepStrictEqual(
+    groups().map((group) => `${labelOf(group)} ${group.description}`),
+    ["HTTP 9", "WebSocket 1", "Events 1", "Tasks 1", "Schedules 1"],
+  );
+  const place = groups()[0].children.find((row) => labelOf(row) === "POST /orders");
+  assert.ok(place, "POST /orders missing");
+  assert.strictEqual(place.description, "OrderController.place");
+  assert.strictEqual(place.contextValue, "spakky.route.path");
+  assert.strictEqual((place.command?.arguments?.[0] as vscode.Uri).fsPath, path.join(root, "src/shop/interfaces/http/order_controller.py"));
+  spakky.filterEndpoints("orders post");
+  assert.deepStrictEqual(
+    groups().flatMap((group) => group.children.map(labelOf)),
+    ["POST /orders"],
+  );
+  await vscode.commands.executeCommand("spakky.clearEndpointFilter");
+  assert.strictEqual(groups().length, 5);
+
+  // Plugins: what the project has, and adding and removing one through `spakky add` and `spakky remove`.
+  const pluginNames = (context: string) =>
+    spakky.plugins
+      .rows()
+      .filter((row) => row.contextValue === context)
+      .map(labelOf);
+  assert.deepStrictEqual(pluginNames("spakky.plugin.installed"), ["fastapi", "sqlalchemy", "domain", "data"]);
+  assert.ok(pluginNames("spakky.plugin.transitive").includes("event"));
+  const redis = spakky.plugins.rows().find((row) => row.contextValue === "spakky.plugin.available" && labelOf(row) === "redis");
+  assert.ok(redis, "redis is not offered");
+  await during(vscode.window, "showInformationMessage", quiet, async () => {
+    await vscode.commands.executeCommand("spakky.addPlugin", redis);
+    await until(() => pluginNames("spakky.plugin.installed").includes("redis"), "redis among the installed plugins");
+    assert.ok(fs.readFileSync(path.join(root, "pyproject.toml"), "utf8").includes('"spakky-redis"'));
+    assert.ok(said.some((message) => message.includes("Added spakky-redis, spakky-cache.")), said.join(" | "));
+
+    const installed = spakky.plugins.rows().find((row) => row.contextValue === "spakky.plugin.installed" && labelOf(row) === "sqlalchemy");
+    const confirm = (async () => "Remove") as unknown as typeof vscode.window.showWarningMessage;
+    await during(vscode.window, "showWarningMessage", confirm, () =>
+      Promise.resolve(vscode.commands.executeCommand("spakky.removePlugin", installed)),
+    );
+    await until(() => !pluginNames("spakky.plugin.installed").includes("sqlalchemy"), "sqlalchemy removed");
+    const removal = said.find((message) => message.includes("Removed spakky-sqlalchemy, aiosqlite."));
+    assert.ok(removal, said.join(" | "));
+    // The core package the plugin came with stays, and the imports are the user's to delete.
+    assert.ok(removal.includes("Kept the core packages it came with: spakky-data, spakky-domain."), removal);
+    assert.ok(removal.includes("Imports of spakky.plugins.sqlalchemy in your source are not removed"), removal);
+  });
+
+  // Generate: the folder that was clicked is where the class goes, and the class opens.
+  const seen: { message?: string } = {};
+  const folder = vscode.Uri.file(path.join(root, "src", "shop", "domain"));
+  await during(vscode.window, "showInformationMessage", quiet, () =>
+    during(vscode.window, "createInputBox", typingInputBox("Order", seen), () =>
+      Promise.resolve(vscode.commands.executeCommand("spakky.generate.entity", folder)),
+    ),
+  );
+  assert.ok(seen.message?.startsWith("Creates Order: "), seen.message);
+  const written = vscode.window.activeTextEditor?.document;
+  assert.strictEqual(written?.uri.fsPath, path.join(root, "src", "shop", "domain", "order.py"));
+  assert.ok(written.getText().includes("class Order("), written.getText());
+
+  // Check: the summary of `spakky check` is shown on the project's row.
+  await during(vscode.window, "showInformationMessage", quiet, () =>
+    Promise.resolve(vscode.commands.executeCommand("spakky.check", projectRow)),
+  );
+  const checked = find(spakky.dashboard.getChildren()[0].children, "spakky.check");
+  assert.ok(String(checked.description).startsWith("No problems in "), String(checked.description));
+
+  // Run: the application is started as a task and runs once its port answers; then it is stopped.
+  const port = await freePort();
+  await vscode.workspace.getConfiguration("spakky").update("run.port", port, vscode.ConfigurationTarget.Workspace);
+  const application = () => spakky.dashboard.getChildren()[0].children.find((row) => row.contextValue?.startsWith("spakky.app."))!;
+  await vscode.commands.executeCommand("spakky.run", application());
+  await until(() => spakky.runner.status(root).state === "running", "the application to run");
+  assert.strictEqual(spakky.runner.status(root).url, `http://127.0.0.1:${port}`);
+  assert.strictEqual(application().contextValue, "spakky.app.running");
+  assert.strictEqual(application().description, `Running · http://127.0.0.1:${port} · asgi`);
+  const orders = spakky.endpoints.getChildren()[0].children.find((row) => labelOf(row) === "GET /orders");
+  assert.strictEqual(orders?.contextValue, "spakky.route.browser.request.path");
+  await vscode.commands.executeCommand("spakky.copyRouteCurl", orders);
+  assert.strictEqual(await vscode.env.clipboard.readText(), `curl -i 'http://127.0.0.1:${port}/orders'`);
+  await vscode.commands.executeCommand("spakky.stop", application());
+  assert.strictEqual(spakky.runner.status(root).state, "stopped");
+  assert.strictEqual(application().contextValue, "spakky.app.stopped");
+
+  // New project: the page is drawn from the catalog, previews with a dry run, and creates.
+  const scratch = process.env.SPAKKY_TEST_SCRATCH!;
+  const values = { name: "ledger", package: "", template: "cli", plugins: ["logging"], python: "", docker: true };
+  await vscode.commands.executeCommand("spakky.newProject");
+  await until(() => spakky.newProject.lastMessage?.type === "catalog", "the catalog on the page");
+  spakky.newProject.fill(values, scratch);
+  await spakky.newProject.handle({ type: "plan", turn: 1, values });
+  const plan = spakky.newProject.lastMessage as { type: string; preview?: { directory: string; dependencies: string[] } };
+  assert.strictEqual(plan.type, "plan");
+  assert.strictEqual(plan.preview?.directory, path.join(scratch, "ledger"));
+  assert.ok(plan.preview.dependencies.includes("spakky-typer"), plan.preview.dependencies.join(", "));
+  assert.ok(!fs.existsSync(path.join(scratch, "ledger")), "the preview wrote the project");
+
+  await spakky.newProject.handle({ type: "plan", turn: 2, values: { ...values, name: "--force" } });
+  assert.deepStrictEqual(
+    { type: spakky.newProject.lastMessage?.type, field: spakky.newProject.lastMessage?.field },
+    { type: "planError", field: "name" },
+  );
+  await spakky.newProject.handle({ type: "plan", turn: 3, values: { ...values, python: "2.7" } });
+  assert.strictEqual(spakky.newProject.lastMessage?.type, "planError");
+  // The words are the command's own.
+  assert.ok(String(spakky.newProject.lastMessage?.message).includes("2.7"), String(spakky.newProject.lastMessage?.message));
+
+  await spakky.newProject.handle({ type: "create", values });
+  assert.strictEqual(spakky.newProject.lastMessage?.type, "created");
+  assert.ok(fs.existsSync(path.join(scratch, "ledger", "Dockerfile")));
+  assert.ok(fs.readFileSync(path.join(scratch, "ledger", "pyproject.toml"), "utf8").includes('"spakky-typer"'));
+  const opened: string[] = [];
+  spakky.newProject.open = async (how, directory) => {
+    opened.push(`${how} ${directory}`);
+  };
+  await spakky.newProject.handle({ type: "open", how: "add" });
+  await spakky.newProject.handle({ type: "open", how: "elsewhere" });
+  assert.deepStrictEqual(opened, [`add ${path.join(scratch, "ledger")}`]);
+
+  // A failure of `uv` is reported in the command's words.
+  fs.writeFileSync(process.env.SPAKKY_FAKE_UV_CONTROL!, JSON.stringify({ fail: true }));
+  await spakky.newProject.handle({ type: "create", values: { ...values, name: "broken" } });
+  assert.strictEqual(spakky.newProject.lastMessage?.type, "failed");
+  assert.ok(String(spakky.newProject.lastMessage?.message).includes("uv add"), String(spakky.newProject.lastMessage?.message));
+  assert.ok(!fs.existsSync(path.join(scratch, "broken")), "the failed project was left behind");
+}

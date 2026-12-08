@@ -50,8 +50,178 @@ async function open(root: string, file: string, text: string, column = 0): Promi
   throw new Error(`"${text}" is not in ${file}`);
 }
 
-/** Arranges the window for each picture of the README, one after another. */
+/** Asks `screenshots.ts` to type into whatever has the keyboard focus, and waits until it has. */
+async function type(name: string, input: { text?: string; key?: string }): Promise<void> {
+  const scenes = process.env.SPAKKY_SCENES!;
+  fs.writeFileSync(path.join(scenes, `${name}.input`), JSON.stringify(input));
+  await until(() => fs.existsSync(path.join(scenes, `${name}.done`)), `the keys of ${name}`);
+  await pause(SETTLE_MS);
+}
+
 export async function run(): Promise<void> {
+  if (process.env.SPAKKY_SCENE_SET === "project") {
+    await projectScenes();
+  } else {
+    await podScenes();
+  }
+}
+
+const FORM = {
+  name: "bookstore",
+  package: "",
+  template: "web",
+  plugins: ["sqlalchemy", "redis", "opentelemetry"],
+  python: "",
+  docker: true,
+};
+/** A use case that asks for a pod nothing provides, so `spakky check` has something to report. */
+const BROKEN_USE_CASE = `"""Refunds an order."""
+
+from abc import ABC, abstractmethod
+
+from spakky.core.stereotype.usecase import UseCase
+
+
+class IPaymentGateway(ABC):
+    @abstractmethod
+    def refund(self, order_id: str) -> None: ...
+
+
+@UseCase()
+class RefundOrderUseCase:
+    _gateway: IPaymentGateway
+
+    def __init__(self, gateway: IPaymentGateway) -> None:
+        self._gateway = gateway
+
+    def execute(self, order_id: str) -> None:
+        self._gateway.refund(order_id)
+`;
+
+/** Arranges the window for the pictures that need a Spakky project: creating one, and working in one. */
+async function projectScenes(): Promise<void> {
+  const root = vscode.workspace.workspaceFolders![0].uri.fsPath;
+  const scratch = process.env.SPAKKY_TEST_SCRATCH!;
+  const control = (value: object) => fs.writeFileSync(process.env.SPAKKY_FAKE_UV_CONTROL!, JSON.stringify(value));
+  const spakky = (await vscode.extensions.getExtension("spakky.spakky")!.activate()) as SpakkyExtension;
+  const page = spakky.newProject;
+  const said = (type: string) => page.lastMessage?.type === type;
+  await until(() => spakky.projects.state === "some", "the projects");
+  await vscode.commands.executeCommand("workbench.action.closeSidebar");
+  await vscode.commands.executeCommand("workbench.action.closePanel");
+
+  // The form, with what it would create.
+  await vscode.commands.executeCommand("spakky.newProject");
+  await until(() => said("catalog"), "the catalog on the page");
+  // A short folder for the pictures: the scratch folder of the test is a long path under the system's temporary one.
+  const home = fs.mkdtempSync(path.join(process.platform === "win32" ? scratch : "/tmp", "projects-"));
+  page.fill(FORM, home);
+  await until(() => said("plan"), "the preview");
+  await shoot("new-project");
+  await shoot("feature-new-project");
+
+  // The preview goes below the form when the editor group is narrow.
+  await vscode.commands.executeCommand("workbench.view.explorer");
+  await vscode.commands.executeCommand("vscode.setEditorLayout", { orientation: 0, groups: [{}, {}] });
+  await shoot("new-project-narrow");
+  await vscode.commands.executeCommand("workbench.action.editorLayoutSingle");
+  await vscode.commands.executeCommand("workbench.action.closeSidebar");
+
+  // What the command says about a value it does not take.
+  page.fill({ ...FORM, python: "2.7" });
+  await until(() => said("planError"), "the refusal of the preview");
+  await shoot("new-project-invalid");
+  page.fill({ ...FORM, name: "" });
+  await pause(SETTLE_MS);
+  await shoot("new-project-empty");
+
+  // Creating, created, and a failure of uv.
+  control({ delayMs: 8_000 });
+  const created = page.handle({ type: "create", values: FORM });
+  await until(() => said("progress"), "the first line of uv");
+  await pause(SETTLE_MS);
+  await shoot("new-project-creating");
+  await created;
+  await until(() => said("created"), "the project");
+  await shoot("new-project-created");
+  control({ fail: true });
+  await page.handle({ type: "create", values: { ...FORM, name: "bookstore-api" } });
+  await shoot("new-project-failed");
+  control({});
+  fs.rmSync(home, { recursive: true, force: true });
+  await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+
+  // The Dashboard and the Endpoints of a running application, with a problem `spakky check` found.
+  fs.writeFileSync(path.join(root, "src", "shop", "application", "usecases", "refund_order_use_case.py"), BROKEN_USE_CASE);
+  await open(root, "src/shop/interfaces/http/order_controller.py", "class OrderController");
+  await vscode.commands.executeCommand("workbench.view.extension.spakky");
+  const hide = async (...views: string[]) => {
+    for (const view of views) {
+      await vscode.commands.executeCommand(`${view}.removeView`);
+    }
+  };
+  await hide("spakky.pods", "spakky.plugins");
+  await vscode.commands.executeCommand("spakky.dashboard.focus");
+  await pause(SETTLE_MS);
+  await shoot("dashboard-stopped");
+  await vscode.commands.executeCommand("spakky.run");
+  await until(() => spakky.runner.status(root).state === "running", "the application to run");
+  await shoot("dashboard-terminal");
+  await vscode.commands.executeCommand("workbench.action.closePanel");
+  void vscode.commands.executeCommand("spakky.check");
+  await until(() => spakky.projects.checks.has(root), "the check");
+  await spakky.projects.refreshRoutes();
+  await vscode.commands.executeCommand("spakky.dashboard.focus");
+  await shoot("dashboard");
+  await shoot("feature-dashboard");
+  spakky.filterEndpoints("orders");
+  await shoot("endpoints-filtered");
+  spakky.filterEndpoints("no-such-route");
+  await shoot("endpoints-none");
+  spakky.filterEndpoints("");
+  await vscode.commands.executeCommand("spakky.stop");
+  control({ exit: 3 });
+  await vscode.commands.executeCommand("spakky.run");
+  await until(() => spakky.runner.status(root).state === "failed", "the application to fail");
+  await vscode.commands.executeCommand("spakky.dashboard.focus");
+  await shoot("dashboard-failed");
+  control({});
+  await vscode.commands.executeCommand("spakky.stop");
+  await vscode.commands.executeCommand("workbench.action.closePanel");
+
+  // The Plugins view: what the project has and what it can add.
+  await vscode.commands.executeCommand("spakky.plugins.focus");
+  await hide("spakky.dashboard", "spakky.endpoints");
+  for (const row of spakky.plugins.getChildren()) {
+    for (const category of row.children.slice(0, 2)) {
+      await spakky.pluginView.reveal(category, { expand: true, select: false, focus: false });
+    }
+  }
+  await shoot("plugins");
+  await shoot("feature-plugins");
+  void vscode.commands.executeCommand("spakky.addPlugins");
+  await pause(SETTLE_MS);
+  await shoot("plugins-add");
+  await type("plugins-add-close", { key: "Escape" });
+
+  // Generating code: the kinds by layer, then the name with the files it creates.
+  await vscode.commands.executeCommand("workbench.view.explorer");
+  void vscode.commands.executeCommand("spakky.generate");
+  await pause(SETTLE_MS);
+  await shoot("generate-kinds");
+  await type("generate-kinds-close", { key: "Escape" });
+  void vscode.commands.executeCommand("spakky.generate.entity", vscode.Uri.file(path.join(root, "src", "shop", "domain")));
+  await pause(SETTLE_MS);
+  await type("generate-name-typed", { text: "OrderLine" });
+  await shoot("generate");
+  await shoot("feature-generate");
+  await type("generate-name-invalid", { text: " Item" });
+  await shoot("generate-invalid");
+  await type("generate-name-close", { key: "Escape" });
+}
+
+/** Arranges the window for each picture of the pods and the event flow, one after another. */
+async function podScenes(): Promise<void> {
   const root = vscode.workspace.workspaceFolders![0].uri.fsPath;
   const storage = await open(root, "storage/service.py", "storage: IBlobStorage");
   const spakky = (await vscode.extensions.getExtension("spakky.spakky")!.activate()) as SpakkyExtension;
@@ -98,4 +268,10 @@ export async function run(): Promise<void> {
     groups: [{ size: FLOW_EDITOR_SHARE }, { size: 1 - FLOW_EDITOR_SHARE }],
   });
   await shoot("feature-event-flow");
+
+  // A workspace without a Spakky project: what the views say instead of rows.
+  await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+  await vscode.commands.executeCommand("workbench.view.extension.spakky");
+  await vscode.commands.executeCommand("spakky.dashboard.focus");
+  await shoot("dashboard-empty");
 }

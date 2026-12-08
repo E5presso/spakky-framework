@@ -1,0 +1,48 @@
+version = 1
+revision = 3
+requires-python = ">=3.12"
+
+[[package]]
+name = "shop"
+version = "0.1.0"
+source = { editable = "." }
+
+[[package]]
+name = "spakky"
+version = "16.0.0"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "spakky-cli"
+version = "0.4.0"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "spakky-data"
+version = "16.0.0"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "spakky-domain"
+version = "16.0.0"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "spakky-event"
+version = "16.0.0"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "spakky-fastapi"
+version = "16.0.0"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "spakky-sqlalchemy"
+version = "16.0.0"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "spakky-task"
+version = "16.0.0"
+source = { registry = "https://pypi.org/simple" }
