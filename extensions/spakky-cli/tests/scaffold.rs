@@ -231,7 +231,9 @@ fn init_with_plugins_expect_unbounded_dependencies_and_their_environment_variabl
             "spakky-sqlalchemy",
             "spakky-domain",
             "spakky-data",
-            "spakky-logging"
+            "spakky-logging",
+            // The driver of the SQLite connection string in `.env.example`.
+            "aiosqlite"
         ]
     );
     let development: Vec<&str> = manifest["dependency-groups"]["dev"]
@@ -257,8 +259,22 @@ fn init_with_plugins_expect_unbounded_dependencies_and_their_environment_variabl
     );
     let environment = scratch.read("shop-api/.env.example");
     assert!(environment.contains("# SPAKKY_FASTAPI_TITLE=\"Spakky API\"\n"));
-    assert!(environment.contains("\nSPAKKY_SQLALCHEMY__CONNECTION_STRING="));
+    assert!(environment.contains(
+        "\nSPAKKY_SQLALCHEMY__CONNECTION_STRING=sqlite+aiosqlite:///./app.db\n\
+         SPAKKY_SQLALCHEMY__SYNC_CONNECTION_STRING=sqlite+pysqlite:///./app.db\n\
+         # SPAKKY_SQLALCHEMY__ECHO=false\n"
+    ));
+    assert!(environment.contains(
+        "# >>> spakky-sqlalchemy\n# SQLite file in the project directory: \
+         the application starts without a database server.\n"
+    ));
+    assert!(
+        environment.contains(
+            "#   SPAKKY_SQLALCHEMY__CONNECTION_STRING=postgresql+psycopg://user:password@localhost:5432/app\n"
+        )
+    );
     assert!(environment.contains("# >>> spakky-logging\n"));
+    assert!(scratch.read("shop-api/.gitignore").contains("\n*.db\n"));
     assert!(
         scratch
             .read("shop-api/src/shop/application/usecases/greet_use_case.py")
@@ -564,6 +580,81 @@ fn remove_without_uv_expect_dependency_and_environment_block_gone_and_core_kept(
     assert!(environment.contains("# <<< spakky-fastapi\n\n# >>> spakky-logging\n"));
 }
 
+#[test]
+fn add_and_remove_sqlalchemy_expect_its_driver_added_and_removed_with_it() {
+    let scratch = Scratch::new("driver");
+    scratch.spakky(&["init", "app", "--template", "minimal", "--no-sync"]);
+
+    let added = scratch.spakky(&[
+        "add",
+        "sqlalchemy",
+        "--project",
+        "app",
+        "--no-sync",
+        "--json",
+    ]);
+    let again = scratch.spakky(&[
+        "add",
+        "sqlalchemy",
+        "--project",
+        "app",
+        "--no-sync",
+        "--json",
+    ]);
+
+    assert_eq!(
+        strings(&json(&added)["added"]),
+        [
+            "spakky-sqlalchemy",
+            "spakky-domain",
+            "spakky-data",
+            "aiosqlite"
+        ]
+    );
+    assert!(strings(&json(&again)["added"]).is_empty());
+    assert!(strings(&json(&again)["unchanged"]).contains(&"aiosqlite"));
+    assert!(
+        scratch
+            .read("app/pyproject.toml")
+            .contains("    \"aiosqlite\",\n")
+    );
+
+    let removed = scratch.spakky(&[
+        "remove",
+        "sqlalchemy",
+        "--project",
+        "app",
+        "--no-sync",
+        "--json",
+    ]);
+
+    assert_eq!(
+        strings(&json(&removed)["removed"]),
+        ["spakky-sqlalchemy", "aiosqlite"]
+    );
+    assert_eq!(
+        strings(&json(&removed)["kept_core"]),
+        ["spakky-data", "spakky-domain"]
+    );
+    let manifest = scratch.read("app/pyproject.toml");
+    assert!(!manifest.contains("aiosqlite") && !manifest.contains("spakky-sqlalchemy"));
+    assert!(!scratch.read("app/.env.example").contains("SQLALCHEMY"));
+}
+
+#[test]
+fn remove_sqlalchemy_from_project_without_its_driver_expect_only_the_plugin_removed() {
+    let scratch = Scratch::new("driver");
+    scratch.write(
+        "pyproject.toml",
+        "[project]\nname = \"app\"\ndependencies = [\"spakky-sqlalchemy\", \"psycopg[binary]\"]\n",
+    );
+
+    let removed = scratch.spakky(&["remove", "sqlalchemy", "--no-sync", "--json"]);
+
+    assert_eq!(strings(&json(&removed)["removed"]), ["spakky-sqlalchemy"]);
+    assert!(scratch.read("pyproject.toml").contains("psycopg[binary]"));
+}
+
 #[cfg(unix)]
 #[test]
 fn add_and_remove_with_uv_expect_uv_called_and_manifest_left_to_it() {
@@ -580,7 +671,7 @@ fn add_and_remove_with_uv_expect_uv_called_and_manifest_left_to_it() {
     assert_eq!(json(&removed)["synced"], true);
     assert_eq!(
         scratch.read("uv.log"),
-        "add spakky-sqlalchemy spakky-domain spakky-data\nremove spakky-typer\n"
+        "add spakky-sqlalchemy spakky-domain spakky-data aiosqlite\nremove spakky-typer\n"
     );
     assert_eq!(scratch.read("pyproject.toml"), manifest);
     assert!(

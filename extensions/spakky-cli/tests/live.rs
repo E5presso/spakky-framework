@@ -23,6 +23,7 @@ mod support;
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -495,4 +496,367 @@ fn image_of_a_web_project_expect_an_image_whose_container_answers() {
     assert!(answer.starts_with(OK_STATUS), "{answer}");
     assert!(answer.contains("Spakky"), "{answer}");
     assert_eq!(stdout(&user).trim(), "nonroot");
+}
+
+/// Starts the entry module of a project the way its run kind does: the
+/// module is imported, which starts the application of `web`, `cli` and
+/// `worker`; a module with a `main()` instead (`minimal`) has it called.
+const START_SCRIPT: &str = "\
+import importlib
+import sys
+
+module = importlib.import_module(sys.argv[1])
+application = getattr(module, 'application', None)
+if application is None:
+    module.main()
+else:
+    application.stop()
+";
+/// How long a project may take to start, installed packages included.
+const START_LIMIT: Duration = Duration::from_secs(180);
+const DOCUMENTS: [&str; 3] = [
+    "../../README.md",
+    "../../docs/guides/developer-tools.md",
+    "README.md",
+];
+
+/// Copy `.env.example` to `.env` and start the entry module of the project in `directory`.
+///
+/// The error is the end of what the start printed.
+fn start(directory: &Path) -> Result<(), String> {
+    let example = std::fs::read_to_string(directory.join(".env.example"))
+        .map_err(|error| format!("no .env.example: {error}"))?;
+    std::fs::write(directory.join(".env"), example).map_err(|error| error.to_string())?;
+    let information = Command::new(env!("CARGO_BIN_EXE_spakky"))
+        .args(["info", "--json", "--project"])
+        .arg(directory)
+        .output()
+        .map_err(|error| error.to_string())?;
+    let target = json(&information)["project"]["run"]["target"]
+        .as_str()
+        .ok_or("the project has no [tool.spakky.run] target")?
+        .to_owned();
+    let module = target.split(':').next().unwrap_or(&target);
+    let log = directory.join("start.log");
+    let output = std::fs::File::create(&log).map_err(|error| error.to_string())?;
+    let mut child = Command::new("uv")
+        .args([
+            "run",
+            "--env-file",
+            ".env",
+            "python",
+            "-c",
+            START_SCRIPT,
+            module,
+        ])
+        .current_dir(directory)
+        .stdin(Stdio::null())
+        .stdout(output.try_clone().map_err(|error| error.to_string())?)
+        .stderr(output)
+        .spawn()
+        .map_err(|error| error.to_string())?;
+    let began = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().map_err(|error| error.to_string())? {
+            break Some(status);
+        }
+        if began.elapsed() > START_LIMIT {
+            // A start that hangs is a start that failed; the process must not outlive the test.
+            let _ = child.kill();
+            let _ = child.wait();
+            break None;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    };
+    let printed = std::fs::read_to_string(&log).unwrap_or_default();
+    let tail = printed
+        .lines()
+        .rev()
+        .take(3)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect::<Vec<_>>()
+        .join("\n    ");
+    match status {
+        Some(status) if status.success() => Ok(()),
+        Some(status) => Err(format!("{status}\n    {tail}")),
+        None => Err(format!("did not start within {START_LIMIT:?}\n    {tail}")),
+    }
+}
+
+/// Fail with every start that failed, so that one run shows all of them.
+fn assert_all_started(failures: &[String]) {
+    assert!(
+        failures.is_empty(),
+        "{} did not start:\n\n{}",
+        failures.len(),
+        failures.join("\n\n")
+    );
+}
+
+#[test]
+#[ignore = "needs uv and the network"]
+fn start_of_every_template_expect_entry_module_that_starts() {
+    let mut failures = Vec::new();
+    for template in TEMPLATES {
+        let scratch = Scratch::new("live-start");
+        let output = scratch.spakky(&["init", "app", "--template", template]);
+        assert!(output.status.success(), "{template}: {}", stderr(&output));
+
+        if let Err(failure) = start(&scratch.path("app")) {
+            failures.push(format!("{template}: {failure}"));
+        }
+    }
+    assert_all_started(&failures);
+}
+
+/// A project with one package of the catalog must start, unless the catalog
+/// says the package connects to a server when it starts. There is no other
+/// list of exceptions.
+#[test]
+#[ignore = "needs uv and the network"]
+fn start_with_each_catalog_package_expect_entry_module_that_starts() {
+    let catalog = spakky_cli::catalog::Catalog::load().expect("the catalog");
+    let names: Vec<&str> = catalog
+        .plugins
+        .iter()
+        .chain(&catalog.core)
+        .filter(|package| package.needs_service.is_none())
+        .map(|package| package.name.as_str())
+        .collect();
+    let mut failures: Vec<String> = Vec::new();
+
+    // A few at a time: each one resolves and installs its own environment.
+    for group in names.chunks(6) {
+        let results: Vec<Option<String>> = std::thread::scope(|scope| {
+            let running: Vec<_> = group
+                .iter()
+                .map(|name| {
+                    scope.spawn(move || {
+                        let scratch = Scratch::new("live-start-package");
+                        let output =
+                            scratch.spakky(&["init", "app", "--template", "minimal", "-p", name]);
+                        if !output.status.success() {
+                            return Some(format!("{name}: init failed: {}", stderr(&output)));
+                        }
+                        start(&scratch.path("app"))
+                            .err()
+                            .map(|failure| format!("{name}: {failure}"))
+                    })
+                })
+                .collect();
+            running
+                .into_iter()
+                .map(|thread| thread.join().expect("the start check"))
+                .collect()
+        });
+        failures.extend(results.into_iter().flatten());
+    }
+    assert_all_started(&failures);
+}
+
+/// One `spakky init`, `spakky add` or `spakky remove` written in a document.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Documented {
+    document: &'static str,
+    /// The words after `spakky`.
+    arguments: Vec<String>,
+}
+
+/// The `init`, `add` and `remove` commands in the code blocks of the documents, in the order written.
+///
+/// A line that only writes files (`--no-sync`, `--dry-run`) creates nothing
+/// that starts, and is left out.
+fn documented_commands() -> Vec<Documented> {
+    let mut commands = Vec::new();
+    for document in DOCUMENTS {
+        let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(document))
+            .unwrap_or_else(|error| panic!("read {document}: {error}"));
+        let mut in_code = false;
+        for line in text.lines() {
+            if line.trim_start().starts_with("```") {
+                in_code = !in_code;
+                continue;
+            }
+            let command = line.split(" #").next().unwrap_or(line);
+            let mut words = command
+                .split_whitespace()
+                .skip_while(|word| *word != "spakky");
+            if !in_code || words.next().is_none() {
+                continue;
+            }
+            let arguments: Vec<String> = words.map(str::to_owned).collect();
+            let known = matches!(
+                arguments.first().map(String::as_str),
+                Some("init" | "add" | "remove")
+            );
+            let writes_only = arguments
+                .iter()
+                .any(|argument| argument == "--no-sync" || argument == "--dry-run");
+            if known && !writes_only {
+                commands.push(Documented {
+                    document,
+                    arguments,
+                });
+            }
+        }
+    }
+    commands
+}
+
+/// The packages a documented command names: `--plugin` values of `init`, the names of `add` and `remove`.
+fn documented_packages(command: &Documented) -> Vec<&str> {
+    let arguments: Vec<&str> = command.arguments.iter().map(String::as_str).collect();
+    match arguments.first() {
+        Some(&"init") => arguments
+            .windows(2)
+            .filter(|pair| pair[0] == "--plugin" || pair[0] == "-p")
+            .map(|pair| pair[1])
+            .collect(),
+        _ => arguments[1..]
+            .iter()
+            .copied()
+            .filter(|argument| !argument.starts_with('-'))
+            .collect(),
+    }
+}
+
+/// The examples a reader copies must start on a machine with nothing but `uv`.
+#[test]
+fn documented_commands_expect_examples_in_every_document_and_no_package_that_needs_a_server() {
+    let catalog = spakky_cli::catalog::Catalog::load().expect("the catalog");
+    let commands = documented_commands();
+
+    for document in DOCUMENTS {
+        assert!(
+            commands
+                .iter()
+                .any(|command| command.document == document && command.arguments[0] == "init"),
+            "{document} shows no `spakky init`"
+        );
+    }
+    for command in &commands {
+        for name in documented_packages(command) {
+            let package = catalog
+                .package(name)
+                .unwrap_or_else(|| panic!("{}: unknown package {name}", command.document));
+            assert_eq!(
+                package.needs_service,
+                None,
+                "{}: `spakky {}` names {name}, which does not start without a server",
+                command.document,
+                command.arguments.join(" ")
+            );
+        }
+    }
+}
+
+/// Every documented `init` is run as written and started; the `add` and
+/// `remove` lines that follow it in the same document are run on that
+/// project, which is started again after each.
+#[test]
+#[ignore = "needs uv and the network"]
+fn start_of_every_documented_example_expect_entry_module_that_starts() {
+    let mut failures: Vec<String> = Vec::new();
+    let mut scratch = Scratch::new("live-documented");
+    let mut project: Option<(&'static str, std::path::PathBuf)> = None;
+
+    for command in documented_commands() {
+        let shown = format!(
+            "{}: spakky {}",
+            command.document,
+            command.arguments.join(" ")
+        );
+        let mut arguments: Vec<String> = command.arguments.clone();
+        arguments.push("--json".to_owned());
+        if command.arguments[0] == "init" {
+            scratch = Scratch::new("live-documented");
+        } else {
+            match &project {
+                Some((document, directory)) if *document == command.document => {
+                    arguments.extend(["--project".to_owned(), directory.display().to_string()]);
+                }
+                _ => panic!("{shown} comes before any `spakky init` of its document"),
+            }
+        }
+        let borrowed: Vec<&str> = arguments.iter().map(String::as_str).collect();
+        let output = scratch.spakky(&borrowed);
+        assert!(output.status.success(), "{shown}: {}", stderr(&output));
+        if command.arguments[0] == "init" {
+            let directory = json(&output)["directory"]
+                .as_str()
+                .expect("the project directory")
+                .to_owned();
+            project = Some((command.document, scratch.root.join(directory)));
+        }
+        let (_, directory) = project.as_ref().expect("a project");
+        if let Err(failure) = start(directory) {
+            failures.push(format!("{shown}: {failure}"));
+        }
+    }
+    assert_all_started(&failures);
+}
+
+/// `spakky generate event-handler` in a project without `spakky-event` says
+/// `Run `spakky add event` first.`; the project must still start after doing so.
+#[test]
+#[ignore = "needs uv and the network"]
+fn start_after_following_the_hint_of_generate_expect_entry_module_that_starts() {
+    let scratch = Scratch::new("live-hint");
+    let created = scratch.spakky(&["init", "app", "--template", "minimal"]);
+    assert!(created.status.success(), "{}", stderr(&created));
+    let run = |arguments: &[&str]| {
+        let mut arguments = arguments.to_vec();
+        arguments.extend(["--project", "app"]);
+        scratch.spakky(&arguments)
+    };
+    let added = run(&["add", "domain"]);
+    assert!(added.status.success(), "{}", stderr(&added));
+    let event = run(&["generate", "domain-event", "OrderPlaced"]);
+    assert!(event.status.success(), "{}", stderr(&event));
+    let refused = run(&["generate", "event-handler", "OrderPlaced"]);
+    assert!(
+        stderr(&refused).contains("Run `spakky add event` first."),
+        "{}",
+        stderr(&refused)
+    );
+    let hinted = run(&["add", "event"]);
+    assert!(hinted.status.success(), "{}", stderr(&hinted));
+    let handler = run(&["generate", "event-handler", "OrderPlaced"]);
+    assert!(handler.status.success(), "{}", stderr(&handler));
+
+    let started = start(&scratch.path("app"));
+
+    assert_all_started(&started.err().into_iter().collect::<Vec<_>>());
+}
+
+/// `spakky remove sqlalchemy` keeps `spakky-data` and `spakky-domain`; the
+/// project must start with what is left.
+#[test]
+#[ignore = "needs uv and the network"]
+fn start_after_adding_and_removing_sqlalchemy_expect_entry_module_that_starts() {
+    let scratch = Scratch::new("live-leftover");
+    let created = scratch.spakky(&["init", "app", "--template", "minimal"]);
+    assert!(created.status.success(), "{}", stderr(&created));
+    let mut failures = Vec::new();
+
+    let added = scratch.spakky(&["add", "sqlalchemy", "--project", "app"]);
+    assert!(added.status.success(), "{}", stderr(&added));
+    if let Err(failure) = start(&scratch.path("app")) {
+        failures.push(format!("after `add sqlalchemy`: {failure}"));
+    }
+    let removed = scratch.spakky(&["remove", "sqlalchemy", "--project", "app", "--json"]);
+    assert!(removed.status.success(), "{}", stderr(&removed));
+    assert_eq!(
+        support::strings(&json(&removed)["kept_core"]),
+        ["spakky-data", "spakky-domain"]
+    );
+    let manifest = scratch.read("app/pyproject.toml");
+    assert!(!manifest.contains("aiosqlite"), "{manifest}");
+    if let Err(failure) = start(&scratch.path("app")) {
+        failures.push(format!("after `remove sqlalchemy`: {failure}"));
+    }
+
+    assert_all_started(&failures);
 }

@@ -5,8 +5,13 @@
 # here, and the variables of a package must be exactly the fields of the
 # settings classes under its `src/`.
 #
+# `dependencies` are added and removed with the package. `needs_service`
+# names the server an application with the package connects to when it
+# starts; `tests/live.rs` starts a project with every package that has none.
+#
 # `env` lists the variables written to `.env.example`; `required` marks a
-# field without a default. `env_omitted` lists the remaining fields, which are
+# field without a default, `set` one that is written although it has a
+# default. `env_omitted` lists the remaining fields, which are
 # left out of `.env.example`: a field added to a settings class has to be put
 # in one of the two lists.
 
@@ -215,14 +220,24 @@ package = "spakky-sqlalchemy"
 description = "SQLAlchemy ORM repositories and transactions"
 category = "data"
 core = ["spakky-domain", "spakky-data"]
+# The example connects to a SQLite file, so that a new project starts without
+# a database server. The async engine reads CONNECTION_STRING and needs the
+# `aiosqlite` driver; the sync engine reads SYNC_CONNECTION_STRING.
+dependencies = ["aiosqlite"]
 env_prefix = "SPAKKY_SQLALCHEMY__"
+env_note = [
+  "SQLite file in the project directory: the application starts without a database server.",
+  "For PostgreSQL, run `uv add \"psycopg[binary]\"`, set",
+  "  SPAKKY_SQLALCHEMY__CONNECTION_STRING=postgresql+psycopg://user:password@localhost:5432/app",
+  "and remove SPAKKY_SQLALCHEMY__SYNC_CONNECTION_STRING: psycopg serves both engines.",
+]
 env = [
-  { name = "SPAKKY_SQLALCHEMY__CONNECTION_STRING", example = "postgresql+psycopg://user:password@localhost:5432/app", required = true },
+  { name = "SPAKKY_SQLALCHEMY__CONNECTION_STRING", example = "sqlite+aiosqlite:///./app.db", required = true },
+  { name = "SPAKKY_SQLALCHEMY__SYNC_CONNECTION_STRING", example = "sqlite+pysqlite:///./app.db", set = true },
   { name = "SPAKKY_SQLALCHEMY__ECHO", example = "false" },
   { name = "SPAKKY_SQLALCHEMY__POOL_SIZE", example = "5" },
 ]
 env_omitted = [
-  "SPAKKY_SQLALCHEMY__SYNC_CONNECTION_STRING",
   "SPAKKY_SQLALCHEMY__ECHO_POOL",
   "SPAKKY_SQLALCHEMY__POOL_MAX_OVERFLOW",
   "SPAKKY_SQLALCHEMY__POOL_TIMEOUT",
@@ -237,6 +252,7 @@ env_omitted = [
 [[plugin]]
 name = "redis"
 package = "spakky-redis"
+needs_service = "redis"
 description = "Redis backend for the application data cache"
 category = "data"
 core = ["spakky-cache"]
@@ -264,6 +280,7 @@ core = ["spakky-domain", "spakky-event"]
 [[plugin]]
 name = "rabbitmq"
 package = "spakky-rabbitmq"
+needs_service = "rabbitmq"
 description = "Integration events over RabbitMQ"
 category = "messaging"
 core = ["spakky-domain", "spakky-event"]
@@ -287,6 +304,7 @@ env_omitted = [
 [[plugin]]
 name = "kafka"
 package = "spakky-kafka"
+needs_service = "kafka"
 description = "Integration events over Apache Kafka"
 category = "messaging"
 core = ["spakky-domain", "spakky-event"]

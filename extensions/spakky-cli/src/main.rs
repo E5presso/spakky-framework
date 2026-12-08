@@ -561,8 +561,13 @@ fn describe_packages(packages: &[Package]) -> String {
     packages
         .iter()
         .map(|package| {
+            let service = package
+                .needs_service
+                .as_ref()
+                .map(|service| format!(" (needs a running {service})"))
+                .unwrap_or_default();
             format!(
-                "  {:<18} {:<14} {}\n",
+                "  {:<18} {:<14} {}{service}\n",
                 package.name, package.category, package.description
             )
         })

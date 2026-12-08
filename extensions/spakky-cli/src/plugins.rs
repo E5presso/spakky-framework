@@ -26,7 +26,8 @@ pub struct PluginOptions {
 #[derive(Debug, Serialize)]
 pub struct AddReport {
     pub project: String,
-    /// Distributions that became dependencies, the plugins' core packages included.
+    /// Distributions that became dependencies: the plugins, their core
+    /// packages, and what the catalog adds with them (a database driver).
     pub added: Vec<String>,
     /// Distributions that were dependencies already.
     pub unchanged: Vec<String>,
@@ -39,7 +40,7 @@ pub struct AddReport {
 #[derive(Debug, Serialize)]
 pub struct RemoveReport {
     pub project: String,
-    /// Distributions that are no longer dependencies.
+    /// Distributions that are no longer dependencies: the plugins and what the catalog added with them.
     pub removed: Vec<String>,
     /// Named distributions that were not dependencies.
     pub unchanged: Vec<String>,
@@ -72,10 +73,15 @@ pub fn add(options: &PluginOptions, catalog: &Catalog, uv: &Uv) -> Result<AddRep
             }
         }
     }
-    let (unchanged, added): (Vec<&Package>, Vec<&Package>) = packages
-        .iter()
-        .partition(|package| manifest.requires(&package.package));
-    let added = distributions(&added);
+    let mut wanted = distributions(&packages);
+    for dependency in packages.iter().flat_map(|package| &package.dependencies) {
+        if !wanted.contains(dependency) {
+            wanted.push(dependency.clone());
+        }
+    }
+    let (unchanged, added): (Vec<String>, Vec<String>) = wanted
+        .into_iter()
+        .partition(|distribution| manifest.requires(distribution));
 
     let before = read_environment(&options.project);
     let after = packages.iter().fold(before.clone(), |text, package| {
@@ -104,7 +110,7 @@ pub fn add(options: &PluginOptions, catalog: &Catalog, uv: &Uv) -> Result<AddRep
     Ok(AddReport {
         project: options.project.display().to_string(),
         added,
-        unchanged: distributions(&unchanged),
+        unchanged,
         env: variables,
         synced: options.sync,
     })
@@ -130,7 +136,25 @@ pub fn remove(
     let (removed, unchanged): (Vec<&Package>, Vec<&Package>) = packages
         .iter()
         .partition(|package| manifest.requires(&package.package));
-    let removed_names = distributions(&removed);
+    let mut removed_names = distributions(&removed);
+    // What came with a removed package goes with it, unless a package that stays needs it too.
+    let staying: Vec<&String> = catalog
+        .plugins
+        .iter()
+        .chain(&catalog.core)
+        .filter(|package| {
+            manifest.requires(&package.package) && !removed_names.contains(&package.package)
+        })
+        .flat_map(|package| &package.dependencies)
+        .collect();
+    for dependency in removed.iter().flat_map(|package| &package.dependencies) {
+        if manifest.requires(dependency)
+            && !staying.contains(&dependency)
+            && !removed_names.contains(dependency)
+        {
+            removed_names.push(dependency.clone());
+        }
+    }
     let mut kept_core: Vec<String> = removed
         .iter()
         .flat_map(|package| package.core.iter().cloned())

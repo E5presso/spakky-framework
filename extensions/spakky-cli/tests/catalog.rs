@@ -363,3 +363,33 @@ fn run_kinds_expect_every_kind_a_template_starts_as_with_a_command_for_its_targe
     let kinds: Vec<&str> = catalog.run.iter().map(|run| run.kind.as_str()).collect();
     assert_eq!(kinds, ["asgi", "celery", "module"]);
 }
+
+/// What starts without a server must not be skipped by the start check, and
+/// what is added with a package must not be a package of the catalog itself.
+#[test]
+fn services_and_dependencies_expect_names_and_no_framework_package() {
+    let catalog = Catalog::load().expect("the catalog");
+    let mut services = BTreeSet::new();
+
+    for package in catalog.plugins.iter().chain(&catalog.core) {
+        if let Some(service) = &package.needs_service {
+            assert!(!service.is_empty(), "{}", package.name);
+            services.insert((package.name.as_str(), service.as_str()));
+        }
+        for dependency in &package.dependencies {
+            assert!(
+                catalog.package(dependency).is_none() && dependency != FRAMEWORK,
+                "{}: {dependency} belongs in `core`",
+                package.name
+            );
+        }
+    }
+    assert_eq!(
+        services,
+        BTreeSet::from([
+            ("kafka", "kafka"),
+            ("rabbitmq", "rabbitmq"),
+            ("redis", "redis")
+        ])
+    );
+}

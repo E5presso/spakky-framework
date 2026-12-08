@@ -164,9 +164,14 @@ pub fn init(
     }
 
     let run = template.run.for_package(&package);
-    let distributions: Vec<String> = std::iter::once(FRAMEWORK.to_owned())
+    let mut distributions: Vec<String> = std::iter::once(FRAMEWORK.to_owned())
         .chain(packages.iter().map(|package| package.package.clone()))
         .collect();
+    for dependency in packages.iter().flat_map(|package| &package.dependencies) {
+        if !distributions.contains(dependency) {
+            distributions.push(dependency.clone());
+        }
+    }
     let development: Vec<String> = DEVELOPMENT_TOOLS
         .iter()
         .map(|tool| (*tool).to_owned())

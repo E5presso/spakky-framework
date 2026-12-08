@@ -48,7 +48,7 @@ uv run spakky run --watch
 - `--no-sync`를 주면 `uv`를 실행하지 않고 파일만 씁니다. 이때 의존성은 버전 없이 적힙니다(`spakky-cli`만 하한이 붙습니다).
 - `--docker`를 주면 `Dockerfile`과 `.dockerignore`도 씁니다. [컨테이너 이미지](#컨테이너-이미지)의 `spakky image`가 만드는 것과 같은 파일입니다.
 - 프로젝트 폴더가 비어 있지 않으면 멈춥니다. `--force`를 주면 진행하지만, 쓰려는 파일이 이미 있으면 덮어쓰지 않고 오류로 끝납니다.
-- 플러그인의 설정 클래스는 `.env` 파일을 읽지 않고 환경 변수만 읽습니다. `.env.example`을 `.env`로 복사해 두면 `spakky run`이 `uv run --env-file .env`로 넘깁니다.
+- 플러그인의 설정 클래스는 `.env` 파일을 읽지 않고 환경 변수만 읽습니다. `.env.example`을 `.env`로 복사해 두면 `spakky run`이 `uv run --env-file .env`로 넘깁니다. `.env.example`의 값은 그대로 복사하면 시작하도록 적혀 있습니다.
 
 `pyproject.toml`의 `[tool.spakky] package`는 애플리케이션이 든 `src/` 아래의 패키지 이름이고, `spakky generate`가 파일을 쓸 곳을 여기서 읽습니다. `[tool.spakky.run]`의 `kind`(`asgi`, `celery`, `module`)와 `target`(`library.main:api`)은 애플리케이션을 띄우는 방식을 적어 둔 것이고, `spakky run`과 `spakky image`가 읽습니다.
 
@@ -56,11 +56,11 @@ uv run spakky run --watch
 
 ```bash
 uv run spakky catalog
-uv run spakky add rabbitmq logging
+uv run spakky add grpc logging
 uv run spakky remove logging
 ```
 
-`add`는 `uv add`로 플러그인과 그 플러그인이 기대는 코어 패키지를 넣고, 플러그인이 읽는 환경 변수를 `.env.example`에 적습니다. 예를 들어 `rabbitmq`를 넣으면 `spakky-rabbitmq`, `spakky-domain`, `spakky-event`가 들어갑니다. `remove`는 준 플러그인의 패키지와 `.env.example`의 그 구간만 지웁니다. 함께 들어간 코어 패키지와, 그 플러그인을 import하는 소스는 그대로 둡니다. 모르는 이름을 주면 가까운 이름을 알려 줍니다.
+`add`는 `uv add`로 플러그인과 그 플러그인이 기대는 코어 패키지를 넣고, 플러그인이 읽는 환경 변수를 `.env.example`에 적습니다. 예를 들어 `sqlalchemy`를 넣으면 `spakky-sqlalchemy`, `spakky-domain`, `spakky-data`와 SQLite 드라이버 `aiosqlite`가 들어가고, `.env.example`에는 프로젝트 폴더의 SQLite 파일에 연결하는 문자열이 적힙니다. 그래서 데이터베이스 서버 없이 바로 시작합니다. PostgreSQL로 바꾸는 방법은 `.env.example`의 그 구간 주석에 있습니다. `remove`는 준 플러그인의 패키지, 그 플러그인에 딸려 들어간 패키지(`aiosqlite`), `.env.example`의 그 구간을 지웁니다. 함께 들어간 코어 패키지와, 그 플러그인을 import하는 소스는 그대로 둡니다. `redis`, `rabbitmq`, `kafka`는 시작할 때 서버에 연결하므로 서버가 떠 있어야 애플리케이션이 시작합니다(`spakky catalog`에 `needs a running redis`처럼 나옵니다). 모르는 이름을 주면 가까운 이름을 알려 줍니다.
 
 ### 클래스 만들기
 

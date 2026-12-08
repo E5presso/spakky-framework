@@ -127,11 +127,23 @@ pub struct Package {
     /// Core packages application code imports when it uses this one.
     #[serde(default)]
     pub core: Vec<String>,
+    /// Other distributions that are added with it, and removed with it:
+    /// what the values of its `env` need to start (the database driver of
+    /// the example connection string).
+    #[serde(default)]
+    pub dependencies: Vec<String>,
+    /// The server an application with this package connects to when it starts (`redis`).
+    /// Such an application does not start on a machine without that server.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub needs_service: Option<String>,
     /// What the names of its environment variables start with.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub env_prefix: Option<String>,
     #[serde(default)]
     pub env: Vec<EnvironmentVariable>,
+    /// Lines written as comments above the variables in `.env.example`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub env_note: Vec<String>,
     /// Variables the package reads that `.env.example` leaves out.
     #[serde(default, skip_serializing)]
     pub env_omitted: Vec<String>,
@@ -151,6 +163,10 @@ pub struct EnvironmentVariable {
     /// Whether the package fails to start without it.
     #[serde(default)]
     pub required: bool,
+    /// Whether `.env.example` sets it although it has a default: the other
+    /// values of the example only work together with this one.
+    #[serde(default)]
+    pub set: bool,
 }
 
 /// One thing `spakky generate` writes.

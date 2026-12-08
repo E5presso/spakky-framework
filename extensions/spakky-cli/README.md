@@ -48,7 +48,7 @@ wheel은 Linux x86_64·aarch64, macOS x86_64·arm64, Windows x64용으로 올립
 ## 프로젝트 만들기: `spakky init`
 
 ```bash
-spakky init shop --template web --plugin sqlalchemy --plugin logging
+spakky init shop --template web --plugin logging
 ```
 
 `./shop/`을 만들고 그 안에 아래 파일을 씁니다. 패키지 이름은 프로젝트 이름을 snake_case로 바꾼 것입니다(`my-shop` → `my_shop`).
@@ -57,7 +57,7 @@ spakky init shop --template web --plugin sqlalchemy --plugin logging
 |------|------|
 | `pyproject.toml` | 의존성, 개발 의존성(`pytest`, `pytest-asyncio`, `ruff`, `pyrefly`, `spakky-cli>=<이 CLI의 버전>`), `[tool.spakky]`, pytest·ruff·pyrefly 설정 |
 | `README.md`, `.gitignore`, `.python-version` | 실행 방법과 검사 명령, Python 버전 |
-| `.env.example` | 넣은 플러그인이 읽는 환경 변수. 값이 없으면 시작하지 못하는 변수만 주석 없이 적습니다. |
+| `.env.example` | 넣은 플러그인이 읽는 환경 변수. 값이 없으면 시작하지 못하는 변수와, 그 변수의 예시 값과 짝을 이루는 변수(`sqlalchemy`의 동기 연결 문자열)만 주석 없이 적습니다. 이 파일을 `.env`로 복사하면 애플리케이션이 시작합니다(`redis`, `rabbitmq`, `kafka`는 서버가 떠 있어야 합니다). |
 | `src/<패키지>/main.py` | 진입점. `web`은 `api`(ASGI 앱), `worker`는 `celery`, `cli`와 `minimal`은 `main()` |
 | `src/<패키지>/bootstrap.py` | `create_application(plugins=None)`. 패키지를 스캔해 `SpakkyApplication`을 시작합니다. 테스트도 이 함수를 씁니다. |
 | `src/<패키지>/{domain,application,infrastructure,interfaces}/` | 레이어 폴더와 동작하는 예제(`GreetUseCase`, 템플릿마다 컨트롤러나 핸들러 하나) |
@@ -113,13 +113,15 @@ spakky init shop --template web --plugin sqlalchemy --plugin logging
 ## 플러그인 넣고 빼기: `spakky add`, `spakky remove`
 
 ```bash
-spakky add sqlalchemy rabbitmq
-spakky remove rabbitmq
+spakky add sqlalchemy grpc
+spakky remove grpc
 ```
 
 - 이름은 `spakky catalog`에 나오는 이름입니다(`sqlalchemy`, `spakky-sqlalchemy` 둘 다 됩니다). 모르는 이름이면 가까운 이름을 알려 주며 종료 코드 2로 끝납니다(`unknown plugin 'fastapy' (did you mean 'fastapi'?)`).
-- `add`는 플러그인이 기대는 코어 패키지도 함께 넣습니다. `sqlalchemy`를 넣으면 `spakky-sqlalchemy`, `spakky-domain`, `spakky-data`가 들어갑니다. 코어 패키지 이름(`domain`, `event`)을 직접 줄 수도 있습니다.
-- `remove`는 준 이름의 패키지만 뺍니다. 함께 들어간 코어 패키지는 다른 코드가 쓸 수 있어서 남기고, 남긴 이름을 `kept_core`로 알립니다.
+- `add`는 플러그인이 기대는 코어 패키지와, 카탈로그가 그 플러그인에 딸려 적어 둔 패키지도 함께 넣습니다. `sqlalchemy`를 넣으면 `spakky-sqlalchemy`, `spakky-domain`, `spakky-data`, `aiosqlite`가 들어갑니다. 코어 패키지 이름(`domain`, `event`)을 직접 줄 수도 있습니다.
+- `sqlalchemy`의 `.env.example`은 프로젝트 폴더의 SQLite 파일(`app.db`)에 연결합니다. 데이터베이스 서버 없이 바로 시작하게 하기 위해서입니다. 플러그인은 비동기 엔진을 `SPAKKY_SQLALCHEMY__CONNECTION_STRING`(`sqlite+aiosqlite:///./app.db`)으로, 동기 엔진을 `SPAKKY_SQLALCHEMY__SYNC_CONNECTION_STRING`(`sqlite+pysqlite:///./app.db`)으로 만들고 둘 다 시작할 때 드라이버를 import합니다. 그래서 두 변수를 모두 주석 없이 적고 `aiosqlite`를 함께 넣습니다. PostgreSQL로 바꾸는 방법은 그 구간의 주석에 있습니다.
+- `remove`는 준 이름의 패키지와 그 플러그인에 딸려 들어간 패키지(`aiosqlite`)를 뺍니다. 딸려 들어간 패키지를 남아 있는 다른 플러그인도 쓰면 남깁니다. 함께 들어간 코어 패키지는 다른 코드가 쓸 수 있어서 남기고, 남긴 이름을 `kept_core`로 알립니다.
+- `redis`, `rabbitmq`, `kafka`는 애플리케이션이 시작할 때 서버에 연결합니다. 서버가 떠 있지 않으면 애플리케이션이 시작하지 못합니다. `spakky catalog`는 이 플러그인들에 `(needs a running redis)`처럼 적고, `--json`에서는 `needs_service`로 냅니다.
 - `.env.example`에는 패키지마다 `# >>> spakky-sqlalchemy`와 `# <<< spakky-sqlalchemy` 사이에 환경 변수를 적습니다. `remove`는 시작 표시와 끝 표시를 둘 다 찾았을 때만 그 사이를 지웁니다. 표시가 없거나 끝 표시가 없으면 파일을 쓰지 않고, 출력의 `env`도 비어 있습니다. 그 밖의 줄과 줄바꿈 문자(`\r\n`)는 건드리지 않습니다. `add`는 시작 표시가 이미 있으면 그 구간을 다시 적지 않으므로, 주석을 풀고 값을 넣은 줄이 그대로 남습니다.
 - `--no-sync`가 없으면 `uv add`, `uv remove`를 실행합니다. `--no-sync`면 `pyproject.toml`의 `dependencies`만 고칩니다. 주석과 줄바꿈은 그대로 둡니다. `remove --no-sync`는 뺀 줄과 함께 그 줄 끝의 주석, 그 줄 바로 위에 붙은 주석 줄을 지웁니다. 빈 줄로 떨어져 있는 주석과 다른 줄의 주석은 남깁니다.
 - `remove`는 소스를 고치지 않습니다. 뺀 플러그인을 import하는 코드는 직접 지웁니다.
@@ -199,7 +201,7 @@ spakky g controller Order --dry-run
 
 ## 목록 보기: `spakky catalog`
 
-템플릿, 플러그인, 코어 패키지, `generate`의 종류, 실행 종류를 냅니다. `--json`이면 `{"templates": [...], "core": [...], "plugins": [...], "generate": [...], "run": [...]}`이고, 플러그인마다 `name`, `package`, `description`, `category`, `core`(함께 넣는 코어 패키지), `env_prefix`, `env`(`name`, `example`, `required`)가 있습니다.
+템플릿, 플러그인, 코어 패키지, `generate`의 종류, 실행 종류를 냅니다. `--json`이면 `{"templates": [...], "core": [...], "plugins": [...], "generate": [...], "run": [...]}`이고, 플러그인마다 `name`, `package`, `description`, `category`, `core`(함께 넣는 코어 패키지), `dependencies`(함께 넣고 함께 빼는 그 밖의 패키지), `needs_service`(시작할 때 연결하는 서버, 있을 때만), `env_prefix`, `env_note`(`.env.example`의 그 구간 위에 적는 주석, 있을 때만), `env`(`name`, `example`, `required`, `set`)가 있습니다. `required`는 값이 없으면 시작하지 못하는 변수이고, `set`은 기본값이 있지만 `.env.example`에 주석 없이 적는 변수입니다.
 
 `run`은 `[tool.spakky.run] kind`에 쓸 수 있는 값의 목록입니다. 항목마다 `kind`, `description`, `target`(target의 모양, `<module>:<attribute>`), `command`(`uv run` 뒤에 오는 명령, `{target}` 자리에 target이 들어갑니다), `module`과 `arguments`(디버거가 실행할 Python 모듈과 인자), `container`(이미지 안에서 명령 뒤에 붙는 인자), `port`(이미지가 여는 포트, `asgi`만)가 있습니다.
 

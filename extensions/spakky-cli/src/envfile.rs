@@ -21,12 +21,19 @@ pub struct EnvFile;
 impl EnvFile {
     /// The block of one package, or nothing when it reads no variable.
     ///
-    /// Required variables are set; the others are commented out and show their default.
+    /// Required variables, and those the catalog marks `set`, are set; the
+    /// others are commented out and show their default.
     pub fn block(package: &Package) -> String {
         if package.env.is_empty() {
             return String::new();
         }
         let mut lines = vec![format!("{BLOCK_START}{}", package.package)];
+        lines.extend(
+            package
+                .env_note
+                .iter()
+                .map(|note| format!("{COMMENT}{note}").trim_end().to_owned()),
+        );
         lines.extend(package.env.iter().map(Self::line));
         lines.push(format!("{BLOCK_END}{}", package.package));
         lines.join("\n") + "\n"
@@ -34,7 +41,7 @@ impl EnvFile {
 
     fn line(variable: &EnvironmentVariable) -> String {
         let assignment = format!("{}={}", variable.name, Self::quoted(&variable.example));
-        if variable.required {
+        if variable.required || variable.set {
             assignment
         } else {
             format!("{COMMENT}{assignment}")
