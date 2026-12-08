@@ -9,6 +9,7 @@ so a handler parameter of such a type is marked with `Body()` here, exactly as
 
 from inspect import Parameter, Signature, unwrap
 from logging import getLogger
+from types import SimpleNamespace
 from typing import Annotated, Any, get_args, get_origin, get_type_hints
 
 from pydantic.fields import FieldInfo
@@ -51,18 +52,48 @@ class ModelBodyParameters:
     def _resolved_annotations(
         parameters: list[Parameter], handler: Func
     ) -> dict[str, object]:
-        """Resolve string annotations the way FastAPI does, by the handler's globals."""
+        """Resolve string annotations the way FastAPI does, by the handler's globals.
+
+        Each parameter is resolved on its own, so a name that cannot be
+        resolved (one imported only under `TYPE_CHECKING`) leaves the other
+        parameters of the same handler resolved.
+        """
         if not any(isinstance(parameter.annotation, str) for parameter in parameters):
             return {}
-        try:
-            return get_type_hints(unwrap(handler), include_extras=True)
-        except NameError as error:
-            # A name only FastAPI can resolve, or cannot either: leave the
-            # annotations as written so FastAPI reports or resolves them itself.
-            logger.debug(
-                f"Cannot resolve annotations of {handler.__qualname__}: {error!r}"
+        target = unwrap(handler)
+        namespace: dict[str, object] = getattr(
+            target, "__globals__", {}
+        )  # introspection reads the module names of the handler, as FastAPI does
+        written: dict[str, object] = getattr(
+            target, "__annotations__", {}
+        )  # introspection reads the annotations as the handler wrote them
+        type_parameters: tuple[object, ...] = getattr(
+            target, "__type_params__", ()
+        )  # introspection keeps PEP 695 parameters of the handler resolvable
+        resolved: dict[str, object] = {}
+        for parameter in parameters:
+            annotation = parameter.annotation
+            if not isinstance(annotation, str) or written.get(parameter.name) != (
+                annotation
+            ):
+                continue
+            # get_type_hints()는 대상의 어노테이션을 한꺼번에 풀므로 하나씩 담아 넘긴다.
+            single = SimpleNamespace(
+                __annotations__={parameter.name: annotation},
+                __type_params__=type_parameters,
             )
-            return {}
+            try:
+                hints = get_type_hints(single, globalns=namespace, include_extras=True)
+            except NameError as error:
+                # A name only FastAPI can resolve, or cannot either: leave the
+                # annotation as written so FastAPI reports or resolves it itself.
+                logger.debug(
+                    f"Cannot resolve annotation of {handler.__qualname__}"
+                    f"({parameter.name}): {error!r}"
+                )
+                continue
+            resolved[parameter.name] = hints[parameter.name]
+        return resolved
 
     @staticmethod
     def _marked(parameter: Parameter, resolved: dict[str, object]) -> Parameter:

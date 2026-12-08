@@ -16,6 +16,7 @@ from spakky.plugins.fastapi.body import ModelBodyParameters
 from spakky.plugins.fastapi.routes import get, post, sse
 from spakky.plugins.fastapi.routes.route import HTTPMethod
 from spakky.plugins.fastapi.stereotypes.api_controller import ApiController
+from tests.unresolvable_annotation_app import Refund, RefundController
 
 
 class PlaceOrder(Immutable):
@@ -205,6 +206,37 @@ def test_mark_unresolvable_string_annotation_expect_annotation_left_to_fastapi()
 
     original = signature(handler)
     assert ModelBodyParameters.mark(original, handler) == original
+
+
+def test_mark_one_unresolvable_annotation_expect_other_parameters_marked() -> None:
+    """한 인자의 이름을 풀 수 없어도 같은 핸들러의 모델 인자에는 Body 표식을 더한다."""
+    handler = RefundController.refund
+
+    marked = ModelBodyParameters.mark(signature(handler), handler)
+
+    declared, marker = get_args(marked.parameters["command"].annotation)
+    assert declared is Refund
+    assert type(marker) is type(Body())
+    assert marked.parameters["amount"] == signature(handler).parameters["amount"]
+
+
+def test_post_handler_with_one_unresolvable_annotation_expect_model_read_from_body() -> (
+    None
+):
+    """TYPE_CHECKING 안에서만 import한 이름이 다른 인자에 있어도 모델 인자는 본문에서 읽는다."""
+    app = (
+        SpakkyApplication(ApplicationContext())
+        .load_plugins(include={spakky.plugins.fastapi.PLUGIN_NAME})
+        .add(RefundController)
+    )
+    app.start()
+    try:
+        client = TestClient(app.container.get(type_=FastAPI))
+        response = client.post("/refunds", json={"order_id": "order-1"})
+    finally:
+        app.stop()
+    assert response.status_code == 200
+    assert response.json() == {"order_id": "order-1", "amount": None}
 
 
 def test_mark_string_annotation_added_outside_handler_expect_parameter_unchanged() -> (
