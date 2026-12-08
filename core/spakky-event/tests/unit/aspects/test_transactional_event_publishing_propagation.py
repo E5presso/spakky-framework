@@ -171,7 +171,7 @@ class InnerUseCase:
         self.collector.collect(Account.open("inner"))
         raise InnerFailureError()
 
-    @Transactional(propagation=Propagation.REQUIRES_NEW)
+    @Transactional(propagation=Propagation.SEPARATE)
     def separate(self) -> None:
         self.collector.collect(Account.open("inner"))
 
@@ -184,7 +184,7 @@ class InnerUseCase:
         self.collector.collect(Account.open("inner"))
         raise InnerFailureError()
 
-    @Transactional(propagation=Propagation.REQUIRES_NEW)
+    @Transactional(propagation=Propagation.SEPARATE)
     async def separate_async(self) -> None:
         self.collector.collect(Account.open("inner"))
 
@@ -278,10 +278,10 @@ def test_joined_failure_swallowed_expect_rollback_and_no_events(
     assert context.get(type_=Ledger).lines == ["rollback:1"]
 
 
-def test_requires_new_call_expect_inner_events_after_inner_commit(
+def test_separate_call_expect_inner_events_after_inner_commit(
     context: ApplicationContext,
 ) -> None:
-    """REQUIRES_NEW 안쪽의 이벤트는 안쪽 commit 직후, 바깥 이벤트는 바깥 commit 뒤에 발행된다."""
+    """SEPARATE 안쪽의 이벤트는 안쪽 commit 직후, 바깥 이벤트는 바깥 commit 뒤에 발행된다."""
     context.get(type_=OuterUseCase).call_separate()
 
     assert context.get(type_=Ledger).lines == [
@@ -315,10 +315,10 @@ async def test_async_joined_failure_swallowed_expect_rollback_and_no_events(
     assert context.get(type_=Ledger).lines == ["rollback:1"]
 
 
-async def test_async_requires_new_call_expect_inner_events_after_inner_commit(
+async def test_async_separate_call_expect_inner_events_after_inner_commit(
     context: ApplicationContext,
 ) -> None:
-    """비동기 REQUIRES_NEW 안쪽의 이벤트는 안쪽 commit 직후에 발행된다."""
+    """비동기 SEPARATE 안쪽의 이벤트는 안쪽 commit 직후에 발행된다."""
     await context.get(type_=OuterUseCase).call_separate_async()
 
     assert context.get(type_=Ledger).lines == [

@@ -65,9 +65,9 @@ class SessionManager(IApplicationContextAware):
 
     Each execution context keeps a stack of session slots that mirrors its
     transaction scopes. ``open()`` pushes a new session bound to a new
-    physical transaction (the outermost scope or ``Propagation.REQUIRES_NEW``)
+    physical transaction (the outermost scope or ``Propagation.SEPARATE``)
     and ``close()`` pops and closes it. ``join()`` pushes the slot of the
-    transaction a ``Propagation.REQUIRED`` scope joined and ``leave()`` pops
+    transaction a ``Propagation.JOIN`` scope joined and ``leave()`` pops
     it. ``session`` is the session of the top slot, that is, of the physical
     transaction the current scope belongs to.
 
@@ -172,9 +172,9 @@ class AsyncSessionManager(IApplicationContextAware):
 
     Each execution context keeps a stack of session slots that mirrors its
     transaction scopes. ``open()`` pushes a new session bound to a new
-    physical transaction (the outermost scope or ``Propagation.REQUIRES_NEW``)
+    physical transaction (the outermost scope or ``Propagation.SEPARATE``)
     and ``close()`` pops and closes it. ``join()`` pushes the slot of the
-    transaction a ``Propagation.REQUIRED`` scope joined and ``leave()`` pops
+    transaction a ``Propagation.JOIN`` scope joined and ``leave()`` pops
     it. ``session`` is the session of the top slot, that is, of the physical
     transaction the current scope belongs to.
 

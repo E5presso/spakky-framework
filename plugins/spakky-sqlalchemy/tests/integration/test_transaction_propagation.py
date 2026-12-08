@@ -61,7 +61,7 @@ def stored_sync(transaction: Transaction, uid: UUID) -> bool:
 
 
 @pytest.mark.asyncio
-async def test_async_required_inside_required_expect_same_session_single_commit(
+async def test_async_join_inside_join_expect_same_session_single_commit(
     schema_registry: SchemaRegistry,
     async_transaction: AsyncTransaction,
     unique_id: str,
@@ -73,7 +73,7 @@ async def test_async_required_inside_required_expect_same_session_single_commit(
     async with async_transaction.scope():
         outer_session = async_transaction.session
         async_transaction.session.add(schema_registry.from_domain(outer_user))
-        async with async_transaction.scope(Propagation.REQUIRED):
+        async with async_transaction.scope(Propagation.JOIN):
             assert async_transaction.session is outer_session
             async_transaction.session.add(schema_registry.from_domain(inner_user))
         assert async_transaction.session is outer_session
@@ -109,12 +109,12 @@ async def test_async_joined_failure_swallowed_expect_nothing_committed(
 
 
 @pytest.mark.asyncio
-async def test_async_requires_new_expect_inner_survives_outer_rollback(
+async def test_async_separate_expect_inner_survives_outer_rollback(
     schema_registry: SchemaRegistry,
     async_transaction: AsyncTransaction,
     unique_id: str,
 ) -> None:
-    """REQUIRES_NEW 안쪽은 새 session으로 따로 commit되어 바깥 rollback 뒤에도 남는다."""
+    """SEPARATE 안쪽은 새 session으로 따로 commit되어 바깥 rollback 뒤에도 남는다."""
     outer_user = new_user(f"new_outer_{unique_id}")
     inner_user = new_user(f"new_inner_{unique_id}")
 
@@ -123,7 +123,7 @@ async def test_async_requires_new_expect_inner_survives_outer_rollback(
             outer_session = async_transaction.session
             async_transaction.session.add(schema_registry.from_domain(outer_user))
             await async_transaction.session.flush()
-            async with async_transaction.scope(Propagation.REQUIRES_NEW):
+            async with async_transaction.scope(Propagation.SEPARATE):
                 assert async_transaction.session is not outer_session
                 unseen = (
                     await async_transaction.session.execute(
@@ -140,19 +140,19 @@ async def test_async_requires_new_expect_inner_survives_outer_rollback(
 
 
 @pytest.mark.asyncio
-async def test_async_requires_new_failure_expect_outer_still_commits(
+async def test_async_separate_failure_expect_outer_still_commits(
     schema_registry: SchemaRegistry,
     async_transaction: AsyncTransaction,
     unique_id: str,
 ) -> None:
-    """REQUIRES_NEW 안쪽만 rollback되고 바깥은 commit된다."""
+    """SEPARATE 안쪽만 rollback되고 바깥은 commit된다."""
     outer_user = new_user(f"newfail_outer_{unique_id}")
     inner_user = new_user(f"newfail_inner_{unique_id}")
 
     async with async_transaction.scope():
         async_transaction.session.add(schema_registry.from_domain(outer_user))
         try:
-            async with async_transaction.scope(Propagation.REQUIRES_NEW):
+            async with async_transaction.scope(Propagation.SEPARATE):
                 async_transaction.session.add(schema_registry.from_domain(inner_user))
                 raise InnerFailureError()
         except InnerFailureError:
@@ -162,12 +162,12 @@ async def test_async_requires_new_failure_expect_outer_still_commits(
     assert not await stored(async_transaction, inner_user.uid)
 
 
-def test_sync_requires_new_expect_inner_survives_outer_rollback(
+def test_sync_separate_expect_inner_survives_outer_rollback(
     schema_registry: SchemaRegistry,
     transaction: Transaction,
     unique_id: str,
 ) -> None:
-    """동기 REQUIRES_NEW도 따로 commit되어 바깥 rollback 뒤에 남는다."""
+    """동기 SEPARATE도 따로 commit되어 바깥 rollback 뒤에 남는다."""
     outer_user = new_user(f"sync_new_outer_{unique_id}")
     inner_user = new_user(f"sync_new_inner_{unique_id}")
 
@@ -175,7 +175,7 @@ def test_sync_requires_new_expect_inner_survives_outer_rollback(
         with transaction.scope():
             outer_session = transaction.session
             transaction.session.add(schema_registry.from_domain(outer_user))
-            with transaction.scope(Propagation.REQUIRES_NEW):
+            with transaction.scope(Propagation.SEPARATE):
                 assert transaction.session is not outer_session
                 transaction.session.add(schema_registry.from_domain(inner_user))
             assert transaction.session is outer_session
@@ -206,12 +206,12 @@ def test_sync_joined_failure_swallowed_expect_nothing_committed(
 
 
 @pytest.mark.asyncio
-async def test_async_concurrent_requires_new_expect_each_task_commits_own_session(
+async def test_async_concurrent_separate_expect_each_task_commits_own_session(
     schema_registry: SchemaRegistry,
     async_transaction: AsyncTransaction,
     unique_id: str,
 ) -> None:
-    """한 요청의 두 task가 동시에 연 REQUIRES_NEW는 각자의 session으로만 commit·rollback한다."""
+    """한 요청의 두 task가 동시에 연 SEPARATE는 각자의 session으로만 commit·rollback한다."""
     outer_user = new_user(f"conc_outer_{unique_id}")
     a_user = new_user(f"conc_a_{unique_id}")
     b_user = new_user(f"conc_b_{unique_id}")
@@ -220,7 +220,7 @@ async def test_async_concurrent_requires_new_expect_each_task_commits_own_sessio
     a_finished = asyncio.Event()
 
     async def a() -> None:
-        async with async_transaction.scope(Propagation.REQUIRES_NEW):
+        async with async_transaction.scope(Propagation.SEPARATE):
             mine = async_transaction.session
             mine.add(schema_registry.from_domain(a_user))
             await mine.flush()
@@ -231,7 +231,7 @@ async def test_async_concurrent_requires_new_expect_each_task_commits_own_sessio
 
     async def b() -> None:
         await a_opened.wait()
-        async with async_transaction.scope(Propagation.REQUIRES_NEW):
+        async with async_transaction.scope(Propagation.SEPARATE):
             mine = async_transaction.session
             mine.add(schema_registry.from_domain(b_user))
             await mine.flush()
@@ -263,7 +263,7 @@ async def test_async_joined_failure_in_child_task_expect_nothing_committed(
     outer_user = new_user(f"child_ro_outer_{unique_id}")
 
     async def child() -> None:
-        async with async_transaction.scope(Propagation.REQUIRED):
+        async with async_transaction.scope(Propagation.JOIN):
             raise InnerFailureError()
 
     with pytest.raises(TransactionRollbackOnlyError):
@@ -274,12 +274,12 @@ async def test_async_joined_failure_in_child_task_expect_nothing_committed(
     assert not await stored(async_transaction, outer_user.uid)
 
 
-def test_sync_concurrent_requires_new_threads_expect_each_thread_commits_own(
+def test_sync_concurrent_separate_threads_expect_each_thread_commits_own(
     schema_registry: SchemaRegistry,
     transaction: Transaction,
     unique_id: str,
 ) -> None:
-    """context를 복사한 두 thread의 REQUIRES_NEW는 각자의 session으로만 commit·rollback한다."""
+    """context를 복사한 두 thread의 SEPARATE는 각자의 session으로만 commit·rollback한다."""
     outer_user = new_user(f"sync_conc_outer_{unique_id}")
     users = {
         "a": new_user(f"sync_conc_a_{unique_id}"),
@@ -288,7 +288,7 @@ def test_sync_concurrent_requires_new_threads_expect_each_thread_commits_own(
     barrier = threading.Barrier(2)
 
     def child(name: str) -> None:
-        with transaction.scope(Propagation.REQUIRES_NEW):
+        with transaction.scope(Propagation.SEPARATE):
             mine = transaction.session
             mine.add(schema_registry.from_domain(users[name]))
             mine.flush()
@@ -321,14 +321,14 @@ async def test_async_child_task_after_outer_finished_expect_child_write_committe
     async_transaction: AsyncTransaction,
     unique_id: str,
 ) -> None:
-    """바깥이 끝난 뒤 도는 fire-and-forget 자식 task의 REQUIRED는 새 session으로 자기 쓰기를 commit한다."""
+    """바깥이 끝난 뒤 도는 fire-and-forget 자식 task의 JOIN은 새 session으로 자기 쓰기를 commit한다."""
     outer_user = new_user(f"ff_outer_{unique_id}")
     child_user = new_user(f"ff_child_{unique_id}")
     outer_finished = asyncio.Event()
 
     async def child() -> None:
         await outer_finished.wait()
-        async with async_transaction.scope(Propagation.REQUIRED):
+        async with async_transaction.scope(Propagation.JOIN):
             async_transaction.session.add(schema_registry.from_domain(child_user))
 
     async with async_transaction.scope():
@@ -346,14 +346,14 @@ def test_sync_thread_after_outer_finished_expect_thread_write_committed(
     transaction: Transaction,
     unique_id: str,
 ) -> None:
-    """바깥이 끝난 뒤 도는 thread의 REQUIRED는 새 session으로 자기 쓰기를 commit한다."""
+    """바깥이 끝난 뒤 도는 thread의 JOIN은 새 session으로 자기 쓰기를 commit한다."""
     outer_user = new_user(f"ff_sync_outer_{unique_id}")
     child_user = new_user(f"ff_sync_child_{unique_id}")
     outer_finished = threading.Event()
 
     def child() -> None:
         outer_finished.wait()
-        with transaction.scope(Propagation.REQUIRED):
+        with transaction.scope(Propagation.JOIN):
             transaction.session.add(schema_registry.from_domain(child_user))
 
     with ThreadPoolExecutor(max_workers=1) as executor:
@@ -373,7 +373,7 @@ async def test_async_child_joined_to_finished_inner_expect_write_not_in_outer(
     async_transaction: AsyncTransaction,
     unique_id: str,
 ) -> None:
-    """안쪽 REQUIRES_NEW에 합친 자식 task가 안쪽이 끝난 뒤 쓰려 하면 거절되고, 바깥과 함께 commit되지 않는다."""
+    """안쪽 SEPARATE에 합친 자식 task가 안쪽이 끝난 뒤 쓰려 하면 거절되고, 바깥과 함께 commit되지 않는다."""
     outer_user = new_user(f"late_outer_{unique_id}")
     child_user = new_user(f"late_child_{unique_id}")
     child_joined = asyncio.Event()
@@ -381,7 +381,7 @@ async def test_async_child_joined_to_finished_inner_expect_write_not_in_outer(
     refused: list[type[BaseException]] = []
 
     async def child() -> None:
-        async with async_transaction.scope(Propagation.REQUIRED):
+        async with async_transaction.scope(Propagation.JOIN):
             child_joined.set()
             await inner_finished.wait()
             with pytest.raises(TransactionAlreadyFinishedError) as raised:
@@ -390,7 +390,7 @@ async def test_async_child_joined_to_finished_inner_expect_write_not_in_outer(
 
     async with async_transaction.scope():
         async_transaction.session.add(schema_registry.from_domain(outer_user))
-        async with async_transaction.scope(Propagation.REQUIRES_NEW):
+        async with async_transaction.scope(Propagation.SEPARATE):
             task = asyncio.create_task(child())
             await child_joined.wait()
         inner_finished.set()
@@ -407,7 +407,7 @@ def test_sync_thread_joined_to_finished_inner_expect_write_not_in_outer(
     transaction: Transaction,
     unique_id: str,
 ) -> None:
-    """안쪽 REQUIRES_NEW에 합친 thread가 안쪽이 끝난 뒤 쓰려 하면 거절되고, 바깥과 함께 commit되지 않는다."""
+    """안쪽 SEPARATE에 합친 thread가 안쪽이 끝난 뒤 쓰려 하면 거절되고, 바깥과 함께 commit되지 않는다."""
     outer_user = new_user(f"late_sync_outer_{unique_id}")
     child_user = new_user(f"late_sync_child_{unique_id}")
     child_joined = threading.Event()
@@ -415,7 +415,7 @@ def test_sync_thread_joined_to_finished_inner_expect_write_not_in_outer(
     refused: list[type[BaseException]] = []
 
     def child() -> None:
-        with transaction.scope(Propagation.REQUIRED):
+        with transaction.scope(Propagation.JOIN):
             child_joined.set()
             inner_finished.wait()
             with pytest.raises(TransactionAlreadyFinishedError) as raised:
@@ -425,7 +425,7 @@ def test_sync_thread_joined_to_finished_inner_expect_write_not_in_outer(
     with ThreadPoolExecutor(max_workers=1) as executor:
         with transaction.scope():
             transaction.session.add(schema_registry.from_domain(outer_user))
-            with transaction.scope(Propagation.REQUIRES_NEW):
+            with transaction.scope(Propagation.SEPARATE):
                 future = executor.submit(copy_context().run, child)
                 child_joined.wait()
             inner_finished.set()

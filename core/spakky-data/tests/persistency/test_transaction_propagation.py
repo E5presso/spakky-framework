@@ -79,14 +79,12 @@ class RollbackFailureError(Exception):
     """rollback 자체가 실패하는 상황을 흉내 낸다."""
 
 
-def test_transaction_required_inside_required_expect_single_commit_by_outermost() -> (
-    None
-):
-    """REQUIRED 안의 REQUIRED는 바깥에 합쳐져 가장 바깥에서 한 번만 commit·close한다."""
+def test_transaction_join_inside_join_expect_single_commit_by_outermost() -> None:
+    """JOIN 안의 JOIN은 바깥에 합쳐져 가장 바깥에서 한 번만 commit·close한다."""
     transaction = RecordingTransaction()
 
     with transaction.scope():
-        with transaction.scope(Propagation.REQUIRED):
+        with transaction.scope(Propagation.JOIN):
             assert transaction.events == ["open:1"]
         assert transaction.events == ["open:1"]
         assert transaction.is_active
@@ -96,7 +94,7 @@ def test_transaction_required_inside_required_expect_single_commit_by_outermost(
 
 
 def test_transaction_plain_with_inside_with_expect_joined() -> None:
-    """기존 `with transaction:` 중첩도 REQUIRED로 합쳐진다."""
+    """기존 `with transaction:` 중첩도 JOIN으로 합쳐진다."""
     transaction = RecordingTransaction()
 
     with transaction:
@@ -158,12 +156,12 @@ def test_transaction_rollback_only_survives_later_successful_join_expect_rollbac
     assert transaction.events == ["open:1", "rollback:1", "close:1"]
 
 
-def test_transaction_requires_new_inside_required_expect_separate_commit() -> None:
-    """REQUIRES_NEW는 새 physical transaction을 열고 따로 commit한 뒤 바깥으로 돌아간다."""
+def test_transaction_separate_inside_join_expect_separate_commit() -> None:
+    """SEPARATE는 새 physical transaction을 열고 따로 commit한 뒤 바깥으로 돌아간다."""
     transaction = RecordingTransaction()
 
     with transaction.scope():
-        with transaction.scope(Propagation.REQUIRES_NEW):
+        with transaction.scope(Propagation.SEPARATE):
             pass
         assert transaction.events == ["open:1", "open:2", "commit:2", "close:2"]
 
@@ -177,13 +175,13 @@ def test_transaction_requires_new_inside_required_expect_separate_commit() -> No
     ]
 
 
-def test_transaction_requires_new_failure_caught_expect_outer_still_commits() -> None:
-    """REQUIRES_NEW 안쪽의 실패는 그 transaction만 rollback하고 바깥은 commit한다."""
+def test_transaction_separate_failure_caught_expect_outer_still_commits() -> None:
+    """SEPARATE 안쪽의 실패는 그 transaction만 rollback하고 바깥은 commit한다."""
     transaction = RecordingTransaction()
 
     with transaction.scope():
         try:
-            with transaction.scope(Propagation.REQUIRES_NEW):
+            with transaction.scope(Propagation.SEPARATE):
                 raise InnerFailureError()
         except InnerFailureError:
             assert not transaction.is_rollback_only
@@ -198,11 +196,11 @@ def test_transaction_requires_new_failure_caught_expect_outer_still_commits() ->
     ]
 
 
-def test_transaction_requires_new_without_outer_expect_same_as_required() -> None:
-    """바깥이 없으면 REQUIRES_NEW도 한 번 열고 commit하고 닫는다."""
+def test_transaction_separate_without_outer_expect_same_as_join() -> None:
+    """바깥이 없으면 SEPARATE도 한 번 열고 commit하고 닫는다."""
     transaction = RecordingTransaction()
 
-    with transaction.scope(Propagation.REQUIRES_NEW):
+    with transaction.scope(Propagation.SEPARATE):
         pass
 
     assert transaction.events == ["open:1", "commit:1", "close:1"]
@@ -245,10 +243,8 @@ def test_transaction_exit_without_enter_expect_not_active_error() -> None:
         transaction.__exit__(None, None, None)
 
 
-async def test_async_transaction_required_inside_required_expect_single_commit() -> (
-    None
-):
-    """비동기 REQUIRED 중첩도 가장 바깥에서 한 번만 commit·close한다."""
+async def test_async_transaction_join_inside_join_expect_single_commit() -> None:
+    """비동기 JOIN 중첩도 가장 바깥에서 한 번만 commit·close한다."""
     transaction = AsyncRecordingTransaction()
 
     async with transaction.scope():
@@ -291,12 +287,12 @@ async def test_async_transaction_joined_failure_propagated_expect_original_error
     assert transaction.events == ["open:1", "rollback:1", "close:1"]
 
 
-async def test_async_transaction_requires_new_expect_separate_commit() -> None:
-    """비동기 REQUIRES_NEW는 따로 열고 따로 commit한다."""
+async def test_async_transaction_separate_expect_separate_commit() -> None:
+    """비동기 SEPARATE는 따로 열고 따로 commit한다."""
     transaction = AsyncRecordingTransaction()
 
     async with transaction.scope():
-        async with transaction.scope(Propagation.REQUIRES_NEW):
+        async with transaction.scope(Propagation.SEPARATE):
             pass
 
     assert transaction.events == [
@@ -309,13 +305,13 @@ async def test_async_transaction_requires_new_expect_separate_commit() -> None:
     ]
 
 
-async def test_async_transaction_requires_new_failure_expect_outer_commits() -> None:
-    """비동기 REQUIRES_NEW 안쪽의 실패는 바깥 commit을 막지 않는다."""
+async def test_async_transaction_separate_failure_expect_outer_commits() -> None:
+    """비동기 SEPARATE 안쪽의 실패는 바깥 commit을 막지 않는다."""
     transaction = AsyncRecordingTransaction()
 
     async with transaction.scope():
         try:
-            async with transaction.scope(Propagation.REQUIRES_NEW):
+            async with transaction.scope(Propagation.SEPARATE):
                 raise InnerFailureError()
         except InnerFailureError:
             assert not transaction.is_rollback_only
@@ -406,7 +402,7 @@ def test_transaction_current_frame_inside_scopes_expect_owner_and_joined() -> No
 
     with transaction.scope():
         outer = transaction.current_frame
-        with transaction.scope(Propagation.REQUIRED):
+        with transaction.scope(Propagation.JOIN):
             joined = transaction.current_frame
 
     assert outer.owner is True
@@ -435,7 +431,7 @@ def test_transaction_join_failure_expect_outer_scope_restored() -> None:
     with transaction.scope():
         outer = transaction.current_frame
         with pytest.raises(BindingFailureError):
-            with transaction.scope(Propagation.REQUIRED):
+            with transaction.scope(Propagation.JOIN):
                 pass
         assert transaction.current_frame is outer
 
@@ -472,7 +468,7 @@ async def test_async_transaction_join_failure_expect_outer_scope_restored() -> N
     async with transaction.scope():
         outer = transaction.current_frame
         with pytest.raises(BindingFailureError):
-            async with transaction.scope(Propagation.REQUIRED):
+            async with transaction.scope(Propagation.JOIN):
                 pass
         assert transaction.current_frame is outer
 

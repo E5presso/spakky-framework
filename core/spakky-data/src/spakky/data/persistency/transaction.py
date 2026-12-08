@@ -19,10 +19,10 @@ from spakky.data.persistency.error import (
 class Propagation(StrEnum):
     """How a transaction scope relates to a transaction already in progress."""
 
-    REQUIRED = "required"
+    JOIN = "join"
     """Join the transaction in progress, or start a new one when there is none."""
 
-    REQUIRES_NEW = "requires_new"
+    SEPARATE = "separate"
     """Always start a separate transaction that commits on its own."""
 
 
@@ -61,7 +61,7 @@ class TransactionFrame:
     """One open transaction scope in the current execution context.
 
     Frames are kept in an immutable tuple stored in a ``ContextVar``. A child
-    task or thread copies the tuple, so scopes it opens (``REQUIRES_NEW``)
+    task or thread copies the tuple, so scopes it opens (``SEPARATE``)
     stay in its own context, while scopes it joins still point at the shared
     ``PhysicalTransaction`` of the parent. Frames whose transaction has
     finished stay in such a copy but are skipped.
@@ -77,17 +77,17 @@ class TransactionFrame:
 class AbstractTransaction(IDisposable, ABC):
     """Abstract base for synchronous transaction context managers.
 
-    Scopes nest per execution context. ``Propagation.REQUIRED`` joins the
+    Scopes nest per execution context. ``Propagation.JOIN`` joins the
     transaction in progress, and only the scope that opened the physical
     transaction commits, rolls back and disposes it.
-    ``Propagation.REQUIRES_NEW`` always opens a separate physical transaction
+    ``Propagation.SEPARATE`` always opens a separate physical transaction
     through ``initialize()``; implementations must keep the outer one intact
     and restore it in ``dispose()``.
 
     A child task or thread that copied the execution context inherits the
-    open scopes. A ``REQUIRED`` scope it begins joins the parent's physical
+    open scopes. A ``JOIN`` scope it begins joins the parent's physical
     transaction, and a failure there marks that transaction rollback-only for
-    the parent too. A ``REQUIRES_NEW`` scope it begins stays in its own
+    the parent too. A ``SEPARATE`` scope it begins stays in its own
     context, so implementations must keep the per-transaction resource (e.g.
     the session) in execution-context-local state, not in state shared by
     every task of a request.
@@ -150,7 +150,7 @@ class AbstractTransaction(IDisposable, ABC):
         """Find the innermost physical transaction that has not finished.
 
         Returns:
-            The transaction a ``REQUIRED`` scope would join, or ``None`` (none
+            The transaction a ``JOIN`` scope would join, or ``None`` (none
             applicable) when every inherited transaction has finished.
         """
         for frame in reversed(self._frames.get()):
@@ -160,7 +160,7 @@ class AbstractTransaction(IDisposable, ABC):
 
     @final
     @contextmanager
-    def scope(self, propagation: Propagation = Propagation.REQUIRED) -> Generator[Self]:
+    def scope(self, propagation: Propagation = Propagation.JOIN) -> Generator[Self]:
         """Run a block inside a transaction scope with the given propagation.
 
         Args:
@@ -186,7 +186,7 @@ class AbstractTransaction(IDisposable, ABC):
 
     @final
     def __enter__(self) -> Self:
-        self._begin(Propagation.REQUIRED)
+        self._begin(Propagation.JOIN)
         return self
 
     @final
@@ -203,7 +203,7 @@ class AbstractTransaction(IDisposable, ABC):
     def _begin(self, propagation: Propagation) -> None:
         frames = self._frames.get()
         joined = self._live_transaction()
-        if propagation is Propagation.REQUIRED and joined is not None:
+        if propagation is Propagation.JOIN and joined is not None:
             self._frames.set((*frames, TransactionFrame(joined, owner=False)))
             try:
                 self.join()
@@ -264,7 +264,7 @@ class AbstractTransaction(IDisposable, ABC):
     def initialize(self) -> None:
         """Open a new physical transaction (e.g. open a session).
 
-        Called for the outermost scope and for every ``REQUIRES_NEW`` scope,
+        Called for the outermost scope and for every ``SEPARATE`` scope,
         after its frame was pushed: ``current_frame.transaction`` is the new
         physical transaction to bind the resource to.
         """
@@ -273,7 +273,7 @@ class AbstractTransaction(IDisposable, ABC):
     def join(self) -> None:
         """Bind the current context to the resource of the joined transaction.
 
-        Called when a ``REQUIRED`` scope joins a transaction in progress, after
+        Called when a ``JOIN`` scope joins a transaction in progress, after
         its frame was pushed: ``current_frame.transaction`` is the joined
         transaction. It is below the innermost frame when the innermost one
         has already finished. Implementations that keep no resource per
@@ -305,17 +305,17 @@ class AbstractTransaction(IDisposable, ABC):
 class AbstractAsyncTransaction(IAsyncDisposable, ABC):
     """Abstract base for asynchronous transaction context managers.
 
-    Scopes nest per execution context. ``Propagation.REQUIRED`` joins the
+    Scopes nest per execution context. ``Propagation.JOIN`` joins the
     transaction in progress, and only the scope that opened the physical
     transaction commits, rolls back and disposes it.
-    ``Propagation.REQUIRES_NEW`` always opens a separate physical transaction
+    ``Propagation.SEPARATE`` always opens a separate physical transaction
     through ``initialize()``; implementations must keep the outer one intact
     and restore it in ``dispose()``.
 
     A child task or thread that copied the execution context inherits the
-    open scopes. A ``REQUIRED`` scope it begins joins the parent's physical
+    open scopes. A ``JOIN`` scope it begins joins the parent's physical
     transaction, and a failure there marks that transaction rollback-only for
-    the parent too. A ``REQUIRES_NEW`` scope it begins stays in its own
+    the parent too. A ``SEPARATE`` scope it begins stays in its own
     context, so implementations must keep the per-transaction resource (e.g.
     the session) in execution-context-local state, not in state shared by
     every task of a request.
@@ -378,7 +378,7 @@ class AbstractAsyncTransaction(IAsyncDisposable, ABC):
         """Find the innermost physical transaction that has not finished.
 
         Returns:
-            The transaction a ``REQUIRED`` scope would join, or ``None`` (none
+            The transaction a ``JOIN`` scope would join, or ``None`` (none
             applicable) when every inherited transaction has finished.
         """
         for frame in reversed(self._frames.get()):
@@ -389,7 +389,7 @@ class AbstractAsyncTransaction(IAsyncDisposable, ABC):
     @final
     @asynccontextmanager
     async def scope(
-        self, propagation: Propagation = Propagation.REQUIRED
+        self, propagation: Propagation = Propagation.JOIN
     ) -> AsyncGenerator[Self]:
         """Run a block inside a transaction scope with the given propagation.
 
@@ -416,7 +416,7 @@ class AbstractAsyncTransaction(IAsyncDisposable, ABC):
 
     @final
     async def __aenter__(self) -> Self:
-        await self._begin(Propagation.REQUIRED)
+        await self._begin(Propagation.JOIN)
         return self
 
     @final
@@ -433,7 +433,7 @@ class AbstractAsyncTransaction(IAsyncDisposable, ABC):
     async def _begin(self, propagation: Propagation) -> None:
         frames = self._frames.get()
         joined = self._live_transaction()
-        if propagation is Propagation.REQUIRED and joined is not None:
+        if propagation is Propagation.JOIN and joined is not None:
             self._frames.set((*frames, TransactionFrame(joined, owner=False)))
             try:
                 await self.join()
@@ -494,7 +494,7 @@ class AbstractAsyncTransaction(IAsyncDisposable, ABC):
     async def initialize(self) -> None:
         """Open a new physical transaction (e.g. open a session).
 
-        Called for the outermost scope and for every ``REQUIRES_NEW`` scope,
+        Called for the outermost scope and for every ``SEPARATE`` scope,
         after its frame was pushed: ``current_frame.transaction`` is the new
         physical transaction to bind the resource to.
         """
@@ -503,7 +503,7 @@ class AbstractAsyncTransaction(IAsyncDisposable, ABC):
     async def join(self) -> None:
         """Bind the current context to the resource of the joined transaction.
 
-        Called when a ``REQUIRED`` scope joins a transaction in progress, after
+        Called when a ``JOIN`` scope joins a transaction in progress, after
         its frame was pushed: ``current_frame.transaction`` is the joined
         transaction. It is below the innermost frame when the innermost one
         has already finished. Implementations that keep no resource per
