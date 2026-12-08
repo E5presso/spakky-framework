@@ -105,6 +105,11 @@ fn check_as_json_expect_diagnostics_and_summary_and_nothing_else_on_stdout() {
     assert_eq!(ambiguous["column"], 9);
     assert_eq!(ambiguous["severity"], "error");
     assert_eq!(ambiguous["source"], "pods");
+    assert_eq!(ambiguous["code"], "ambiguous-injection");
+    assert_eq!(
+        ambiguous["arguments"],
+        json!({"type": "INotifier", "candidates": ["EmailNotifier", "SmsNotifier"]})
+    );
     assert_eq!(
         ambiguous["related"],
         json!([
@@ -112,6 +117,31 @@ fn check_as_json_expect_diagnostics_and_summary_and_nothing_else_on_stdout() {
             {"path": LENDING_FILE, "line": line_of("class SmsNotifier"), "message": "Candidate: SmsNotifier"},
         ])
     );
+}
+
+/// An editor words a finding itself from `code` and `arguments`, so every finding has a known code.
+#[test]
+fn check_as_json_expect_every_diagnostic_to_name_its_rule_and_arguments() {
+    let project = Project::write();
+
+    let report = stdout_json(&check(&project, &["--json"]));
+
+    let diagnostics = report["diagnostics"].as_array().expect("diagnostics");
+    let codes: Vec<&str> = diagnostics
+        .iter()
+        .map(|diagnostic| diagnostic["code"].as_str().expect("code"))
+        .collect();
+    assert!(
+        codes
+            .iter()
+            .all(|code| spakky_cli::places::RULES.contains(code))
+    );
+    assert!(diagnostics.iter().all(|d| d["arguments"].is_object()));
+    let missing = diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic["code"] == "missing-pod")
+        .expect("a missing pod");
+    assert!(missing["arguments"]["type"].is_string());
 }
 
 /// `check` prints what `pods` lists and the language server marks: one analysis, three outlets.

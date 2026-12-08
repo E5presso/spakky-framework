@@ -17,9 +17,12 @@ use ruff_python_ast::{
 };
 use ruff_python_parser::parse_expression;
 use ruff_text_size::Ranged;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
-use crate::places::{Finding, Lens, LensAction, Place, Related, Severity};
+use crate::places::{
+    EVENT_CYCLE, Finding, Lens, LensAction, NO_FAULT_HANDLER, NO_RECEIVER, Place, Related,
+    Severity, UNREADABLE_EMISSION, arguments,
+};
 use crate::symbols::{ClassSymbol, SymbolTable, dotted_name};
 use crate::text::Language;
 
@@ -1632,8 +1635,14 @@ impl EventFlow {
     /// Return every problem of the flow, each on the line that causes it.
     pub fn findings(&self) -> Vec<Finding> {
         let mut found = Vec::new();
-        let finding = |place: Place, severity: Severity, message: String| Finding {
+        let finding = |place: Place,
+                       severity: Severity,
+                       code: &'static str,
+                       arguments: Map<String, Value>,
+                       message: String| Finding {
             place,
+            code,
+            arguments,
             // The flow model keeps the line of an emission, not where in the line it is.
             column: WHOLE_LINE,
             severity,
@@ -1664,15 +1673,25 @@ impl EventFlow {
                         &emission.event,
                         node.event.as_deref().unwrap_or_default(),
                     );
-                    members.push((member, message));
+                    let named = arguments([
+                        ("chain", json!(names)),
+                        ("emitted", json!(emission.event)),
+                        ("back_to", json!(node.event.as_deref().unwrap_or_default())),
+                    ]);
+                    members.push((member, message, named));
                 }
             }
-            for (member, message) in &members {
-                let mut cycle_finding =
-                    finding(member.place.clone(), Severity::Error, message.clone());
+            for (member, message, named) in &members {
+                let mut cycle_finding = finding(
+                    member.place.clone(),
+                    Severity::Error,
+                    EVENT_CYCLE,
+                    named.clone(),
+                    message.clone(),
+                );
                 cycle_finding.related = members
                     .iter()
-                    .map(|(other, _)| other)
+                    .map(|(other, _, _)| other)
                     .filter(|other| *other != member)
                     .cloned()
                     .collect();
@@ -1684,6 +1703,8 @@ impl EventFlow {
                 "unresolved_emission" => found.push(finding(
                     Place::parse(&issue.subject),
                     Severity::Warning,
+                    UNREADABLE_EMISSION,
+                    Map::new(),
                     self.language.unreadable_emission(),
                 )),
                 "no_subscriber" => {
@@ -1691,6 +1712,8 @@ impl EventFlow {
                         finding(
                             place,
                             Severity::Information,
+                            NO_RECEIVER,
+                            arguments([("event", json!(issue.subject))]),
                             self.language.no_receiver(&issue.subject),
                         )
                     }));
@@ -1700,6 +1723,8 @@ impl EventFlow {
                         finding(
                             place,
                             Severity::Information,
+                            NO_FAULT_HANDLER,
+                            arguments([("event", json!(issue.subject))]),
                             self.language.no_fault_handler(&issue.subject),
                         )
                     }));

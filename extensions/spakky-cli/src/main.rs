@@ -131,6 +131,9 @@ struct InitArguments {
     /// Only list the files and dependencies of the project: write nothing, do not run uv
     #[arg(long)]
     dry_run: bool,
+    /// With --dry-run --json: also print the content of every file
+    #[arg(long, requires = "dry_run", requires = "json")]
+    contents: bool,
     /// Print the result as JSON
     #[arg(long)]
     json: bool,
@@ -469,6 +472,7 @@ fn run_init(arguments: &InitArguments) -> Result<InitReport, Failure> {
         force: arguments.force,
         docker: arguments.docker,
         dry_run: arguments.dry_run,
+        contents: arguments.contents,
     };
     // Questions go to stderr, so only stdin and stderr have to be a terminal.
     let interactive = std::io::stdin().is_terminal() && std::io::stderr().is_terminal();

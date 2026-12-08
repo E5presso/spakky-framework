@@ -1,6 +1,7 @@
 //! What an editor is told about a line: where it leads and what is wrong with it.
 
 use serde::Serialize;
+use serde_json::{Map, Value};
 
 /// A line of a file, relative to the analyzed root.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
@@ -73,6 +74,34 @@ impl Severity {
     }
 }
 
+/// The rules of the pod analysis, as `spakky check --json` names them.
+pub const AMBIGUOUS_INJECTION: &str = "ambiguous-injection";
+pub const MISSING_POD: &str = "missing-pod";
+pub const POD_CYCLE: &str = "pod-cycle";
+/// The rules of the event analysis.
+pub const EVENT_CYCLE: &str = "event-cycle";
+pub const UNREADABLE_EMISSION: &str = "unreadable-emission";
+pub const NO_RECEIVER: &str = "no-receiver";
+pub const NO_FAULT_HANDLER: &str = "no-fault-handler";
+/// Every rule a finding can come from.
+pub const RULES: [&str; 7] = [
+    AMBIGUOUS_INJECTION,
+    MISSING_POD,
+    POD_CYCLE,
+    EVENT_CYCLE,
+    UNREADABLE_EMISSION,
+    NO_RECEIVER,
+    NO_FAULT_HANDLER,
+];
+
+/// The arguments of a finding: each name with its value.
+pub fn arguments<const N: usize>(pairs: [(&str, Value); N]) -> Map<String, Value> {
+    pairs
+        .into_iter()
+        .map(|(name, value)| (name.to_owned(), value))
+        .collect()
+}
+
 /// Another line a finding is about, which an editor links from the finding.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Related {
@@ -87,6 +116,10 @@ pub struct Finding {
     /// 1-based column, counted in bytes, the finding starts at; 1 when it is about the whole line.
     pub column: u32,
     pub severity: Severity,
+    /// Which rule found it (`missing-pod`); the same in every wording of `message`.
+    pub code: &'static str,
+    /// The names `message` is worded with, by what they are (`type`, `event`, `chain`).
+    pub arguments: Map<String, Value>,
     pub message: String,
     /// The other lines involved: the candidates of an ambiguous parameter, the other members of a cycle.
     pub related: Vec<Related>,

@@ -1217,6 +1217,7 @@ fn init_options(scratch: &Scratch) -> spakky_cli::init::InitOptions {
         force: false,
         docker: false,
         dry_run: false,
+        contents: false,
     }
 }
 
@@ -1595,6 +1596,73 @@ fn init_with_dry_run_expect_files_and_dependencies_listed_and_nothing_written() 
     assert!(files.contains(&"pyproject.toml"));
     assert!(files.contains(&"src/my_shop/main.py"));
     assert!(files.contains(&"Dockerfile"));
+    assert!(!scratch.root.join("my-shop").exists());
+}
+
+#[test]
+fn init_with_dry_run_and_contents_expect_the_text_of_every_file_and_nothing_written() {
+    let scratch = Scratch::new("init-dry-run-contents");
+
+    let dry = scratch.spakky(&[
+        "init",
+        "my-shop",
+        "--template",
+        "web",
+        "--dry-run",
+        "--contents",
+        "--json",
+    ]);
+    let report = json(&dry);
+
+    assert_eq!(dry.status.code(), Some(0), "{}", stderr(&dry));
+    let contents = report["contents"].as_array().expect("contents");
+    let paths: Vec<&str> = contents
+        .iter()
+        .map(|file| file["path"].as_str().expect("path"))
+        .collect();
+    assert_eq!(paths, strings(&report["files"]));
+    let text_of = |path: &str| {
+        contents
+            .iter()
+            .find(|file| file["path"] == path)
+            .and_then(|file| file["content"].as_str())
+            .expect("content")
+    };
+    assert!(text_of("src/my_shop/main.py").contains("my_shop.bootstrap"));
+    assert!(text_of("pyproject.toml").contains("\"spakky-fastapi\""));
+    assert!(!scratch.root.join("my-shop").exists());
+}
+
+#[test]
+fn init_with_dry_run_without_contents_expect_no_contents_key() {
+    let scratch = Scratch::new("init-dry-run-no-contents");
+
+    let dry = scratch.spakky(&[
+        "init",
+        "my-shop",
+        "--template",
+        "web",
+        "--dry-run",
+        "--json",
+    ]);
+
+    assert!(json(&dry).get("contents").is_none());
+}
+
+#[test]
+fn init_with_contents_without_dry_run_expect_usage_failure() {
+    let scratch = Scratch::new("init-contents-alone");
+
+    let output = scratch.spakky(&[
+        "init",
+        "my-shop",
+        "--template",
+        "web",
+        "--contents",
+        "--json",
+    ]);
+
+    assert_eq!(output.status.code(), Some(2));
     assert!(!scratch.root.join("my-shop").exists());
 }
 

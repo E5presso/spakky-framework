@@ -9,7 +9,10 @@ use ruff_text_size::Ranged;
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::places::{Finding, Hint, Insertion, Lens, LensAction, Place, Related, Severity};
+use crate::places::{
+    AMBIGUOUS_INJECTION, Finding, Hint, Insertion, Lens, LensAction, MISSING_POD, POD_CYCLE, Place,
+    Related, Severity, arguments,
+};
 use crate::projects::Projects;
 use crate::source::Module;
 use crate::symbols::{ClassSymbol, SymbolTable};
@@ -459,6 +462,11 @@ impl PodGraph {
                         place: dependency.place.clone(),
                         column: dependency.column + 1,
                         severity: Severity::Error,
+                        code: AMBIGUOUS_INJECTION,
+                        arguments: arguments([
+                            ("type", json!(dependency.type_name)),
+                            ("candidates", json!(names)),
+                        ]),
                         message: self.language.ambiguous_injection(
                             dependency.candidates.len(),
                             &dependency.type_name,
@@ -480,6 +488,8 @@ impl PodGraph {
                         place: dependency.place.clone(),
                         column: dependency.column + 1,
                         severity: Severity::Warning,
+                        code: MISSING_POD,
+                        arguments: arguments([("type", json!(dependency.type_name))]),
                         message: self.language.missing_pod(&dependency.type_name),
                         related: Vec::new(),
                         parameter: None,
@@ -520,6 +530,8 @@ impl PodGraph {
                     place: member.place.clone(),
                     column,
                     severity: Severity::Error,
+                    code: POD_CYCLE,
+                    arguments: arguments([("chain", json!(names))]),
                     message: message.clone(),
                     related: members
                         .iter()

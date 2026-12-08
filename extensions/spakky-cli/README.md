@@ -76,6 +76,7 @@ spakky init shop --template web --plugin logging
 | `--docker` | `Dockerfile`과 `.dockerignore`도 씁니다. |
 | `--force` | 프로젝트 폴더가 비어 있지 않아도 진행합니다. 쓰려는 파일이 이미 있으면 덮어쓰지 않고 오류로 끝납니다. |
 | `--dry-run` | 만들 파일과 의존성만 냅니다. 파일을 쓰지 않고 `uv`를 실행하지 않습니다. 이름, 템플릿, 플러그인, Python 버전이 틀렸거나 프로젝트 폴더가 비어 있지 않으면 실제 실행과 같은 오류로 끝납니다. |
+| `--contents` | `--dry-run --json`과 함께 씁니다. 출력에 `contents`를 더해 만들 파일마다 내용을 냅니다. |
 | `--json` | 결과를 JSON으로 냅니다. |
 
 - 이름과 템플릿이 없으면 터미널에서는 물어봅니다. 이때 `--plugin`도 없으면 플러그인도 고르게 합니다. 터미널이 아니면(CI, 파이프) 묻지 않고, 빠진 값을 알려 주며 종료 코드 2로 끝납니다.
@@ -141,6 +142,8 @@ spakky init shop --template web --plugin logging
 ```
 
 `dependencies`와 `dev_dependencies`는 `pyproject.toml`에 들어가는 배포 패키지 이름입니다. `--dry-run`이면 `dry_run`이 `true`, `synced`가 `false`이고, `files`는 만들 파일입니다. VS Code 확장의 새 프로젝트 화면이 이 출력으로 미리보기를 그립니다.
+
+`--dry-run --contents --json`이면 `contents`가 더해집니다. `files`와 같은 순서로 `{"path": "pyproject.toml", "content": "[project]\n..."}`가 하나씩 들어갑니다. 이때 `pyproject.toml`의 의존성에는 버전이 없습니다. 버전 범위는 실제로 만들 때 `uv`가 적습니다. `--contents`를 주지 않으면 `contents` 키가 없습니다.
 
 `--json` 출력에서 같은 뜻의 값은 모든 명령이 같은 키로 냅니다.
 
@@ -374,7 +377,17 @@ Checked 22 files: 1 error, 1 warning, 0 information
 - 경로는 준 `<root>`에서 시작합니다(`spakky check src`면 `src/shop/...`). `<root>`의 기본은 현재 폴더입니다. 칸은 바이트 단위이고 1부터 셉니다. 이벤트 흐름의 진단은 줄만 알기 때문에 칸이 1입니다.
 - 파싱되지 않는 파일이 있으면 진단을 내지 않고, 그 파일과 오류를 stderr에 쓰고 1로 끝납니다.
 
-`--json`의 출력입니다. `path`는 `<root>` 기준이고, `source`는 `pods`나 `events`입니다.
+`--json`의 출력입니다. `path`는 `<root>` 기준이고, `source`는 `pods`나 `events`입니다. `code`는 진단을 낸 규칙이고 `arguments`는 `message`에 들어간 이름입니다. 편집기는 이 둘로 문장을 직접 만들 수 있습니다.
+
+| `code` | severity | `arguments` |
+|--------|----------|-------------|
+| `ambiguous-injection` | error | `type`(요청한 타입), `candidates`(후보 Pod 이름 배열) |
+| `missing-pod` | warning | `type` |
+| `pod-cycle` | error | `chain`(순환하는 Pod 이름 배열. 첫 이름이 끝에 한 번 더 나옵니다) |
+| `event-cycle` | error | `chain`(순환하는 이벤트 이름 배열), `emitted`(이 줄이 발행하는 이벤트), `back_to`(다시 이어지는 이벤트) |
+| `unreadable-emission` | warning | 없음 |
+| `no-receiver` | information | `event` |
+| `no-fault-handler` | information | `event` |
 
 ```json
 {
@@ -386,6 +399,11 @@ Checked 22 files: 1 error, 1 warning, 0 information
       "column": 9,
       "severity": "error",
       "source": "pods",
+      "code": "ambiguous-injection",
+      "arguments": {
+        "candidates": ["EmailNotifier", "SmsNotifier"],
+        "type": "INotifier"
+      },
       "message": "2 pods provide INotifier (EmailNotifier, SmsNotifier). Mark one with @Primary, or select one with a Qualifier.",
       "related": [
         {
@@ -406,6 +424,10 @@ Checked 22 files: 1 error, 1 warning, 0 information
       "column": 9,
       "severity": "warning",
       "source": "pods",
+      "code": "missing-pod",
+      "arguments": {
+        "type": "IClock"
+      },
       "message": "No pod in this workspace provides IClock.",
       "related": []
     }
@@ -776,10 +798,10 @@ cargo test --locked
 | `tests/projects.rs` | 4 | `pyproject.toml`에서 읽는 프로젝트와 애플리케이션 |
 | `tests/cli.rs` | 10 | `--help`, `--version`, 종료 코드, `pods`·`events`의 출력이 라이브러리의 결과와 같은지, 명령 앞뒤의 `--timings` |
 | `tests/catalog.rs` | 11 | `catalog.toml`이 저장소의 `plugins/*`, `core/*`와 맞는지, 패키지의 `env`와 `env_omitted`가 설정 클래스의 필드 전체와 같고 `required`가 기본값 없는 필드와 같은지, 템플릿의 실행 종류가 목록에 있는지, `needs_service`가 붙은 패키지, `generate` 종류의 `category`와 템플릿·종류의 `icon`, 템플릿의 `title`·`example`과 실행 종류의 `summary` |
-| `tests/scaffold.rs` | 41 | `init`, `add`, `remove`, `generate`를 임시 폴더에서 `--no-sync`로 실행한 결과, `init`의 질문, 짧은 패키지 이름과 46자 패키지 이름에서 import가 접히는 자리, 만든 README의 실행 안내, `--path`가 패키지 밖일 때의 거부, 가상 환경이 없을 때 `uv`를 실행하지 않는지, `sqlalchemy`와 함께 들어가고 빠지는 `aiosqlite`, 출력의 `project`(이름)와 `directory`(절대 경로), `--path`에 `\`를 줘도 `files`가 `/`로 나오는지, `init --dry-run`이 파일을 쓰지 않고 만들 파일과 의존성을 내는지, 이미 있던 폴더에서 `uv`가 실패했을 때 `uv`가 만든 `.venv`·`uv.lock`만 지우는지, `--python 3.012` 같은 버전의 거부 |
+| `tests/scaffold.rs` | 44 | `init`, `add`, `remove`, `generate`를 임시 폴더에서 `--no-sync`로 실행한 결과, `init`의 질문, 짧은 패키지 이름과 46자 패키지 이름에서 import가 접히는 자리, 만든 README의 실행 안내, `--path`가 패키지 밖일 때의 거부, 가상 환경이 없을 때 `uv`를 실행하지 않는지, `sqlalchemy`와 함께 들어가고 빠지는 `aiosqlite`, 출력의 `project`(이름)와 `directory`(절대 경로), `--path`에 `\`를 줘도 `files`가 `/`로 나오는지, `init --dry-run`이 파일을 쓰지 않고 만들 파일과 의존성을 내는지, `--contents`를 줬을 때만 파일 내용을 내는지, 이미 있던 폴더에서 `uv`가 실패했을 때 `uv`가 만든 `.venv`·`uv.lock`만 지우는지, `--python 3.012` 같은 버전의 거부 |
 | `tests/run.rs` | 23 | `run --print`가 실행 종류와 옵션마다 내는 명령, `[tool.spakky.run]`이 없을 때의 오류, 가짜 `uv`로 본 `run`·`test`의 인자와 종료 코드, `SIGTERM`·`SIGINT` 전달, `--watch`의 종료, 표준 입력이 터미널일 때 `--watch`로 띄운 프로그램이 `SIGINT`를 한 번 받는지, `SIGTERM`을 무시하는 프로그램과 그 자식이 다시 띄우기 전에 모두 끝나는지 |
 | `tests/watch.rs` | 5 | 다시 띄우는 파일과 무시하는 경로(`.venv`, `__pycache__`, `.git`, 에디터 임시 파일), 실행 중에 생기면 감시를 더하는 폴더 |
-| `tests/check.rs` | 8 | `check`의 줄 형식, 요약, 종료 코드, `--strict`, `--json`, 진단이 `pods`의 `findings`와 이벤트 흐름의 진단과 같은지 |
+| `tests/check.rs` | 9 | `check`의 줄 형식, 요약, 종료 코드, `--strict`, `--json`, 진단마다 `code`와 `arguments`가 있는지, 진단이 `pods`의 `findings`와 이벤트 흐름의 진단과 같은지 |
 | `tests/routes.rs` | 16 | `tests/routes/`의 Python 파일에서 읽은 HTTP·WebSocket·gRPC·CLI·이벤트·태스크 엔드포인트, 이름만 같은 데코레이터, `<dynamic>`, actuator 경로 |
 | `tests/info.rs` | 8 | `uv.lock`이 있을 때와 없을 때의 패키지와 버전, 프로젝트 밖에서의 출력, `uv` 버전 |
 | `tests/image.rs` | 17 | `image --no-build`와 `init --docker`가 쓰는 파일, `.dockerignore`가 `.env.*`를 빼고 `.env.example`을 남기는지, 이미 있는 `Dockerfile`, 가짜 엔진으로 본 `build`·`push`의 인자와 실패, 빈 `--tag`의 거부 |
