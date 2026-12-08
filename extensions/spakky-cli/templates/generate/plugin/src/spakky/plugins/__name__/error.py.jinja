@@ -1,0 +1,11 @@
+"""Errors of the {{ stem.kebab }} plugin."""
+
+from abc import ABC
+
+from spakky.core.common.error import AbstractSpakkyFrameworkError
+
+
+class AbstractSpakky{{ stem.pascal }}Error(AbstractSpakkyFrameworkError, ABC):
+    """Base class of every error this plugin raises."""
+
+    ...

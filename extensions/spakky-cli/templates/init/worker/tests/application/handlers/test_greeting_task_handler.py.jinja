@@ -1,0 +1,16 @@
+"""Tests of GreetingTaskHandler."""
+
+from spakky.core.application.application import SpakkyApplication
+
+from {{ package }}.application.handlers.greeting_task_handler import (
+    GreetingTaskHandler,
+)
+
+
+def test_greet_without_broker_expect_greeting_returned(
+    application: SpakkyApplication,
+) -> None:
+    """With no task plugin loaded, the task runs in this process."""
+    handler = application.container.get(GreetingTaskHandler)
+
+    assert handler.greet("Spakky") == "Hello, Spakky!"

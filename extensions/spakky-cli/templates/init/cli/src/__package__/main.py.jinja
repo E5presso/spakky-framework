@@ -1,0 +1,13 @@
+"""Command line entry point: `python -m {{ run.target }}`."""
+
+from typer import Typer
+
+from {{ package }}.bootstrap import (
+    create_application,
+)
+
+application = create_application()
+cli: Typer = application.container.get(Typer)
+
+if __name__ == "__main__":
+    cli()

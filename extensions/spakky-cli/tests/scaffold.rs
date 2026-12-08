@@ -1,0 +1,996 @@
+//! `init`, `add`, `remove` and `generate`, run as commands in a temporary directory without `uv`.
+
+mod support;
+
+use support::{Scratch, json, stderr, strings};
+
+const FAILURE_EXIT_CODE: i32 = 1;
+const USAGE_EXIT_CODE: i32 = 2;
+const KINDS: [(&str, &str, &str); 17] = [
+    ("entity", "Customer", "src/shop/domain/models/customer.py"),
+    ("aggregate", "Order", "src/shop/domain/models/order.py"),
+    ("value-object", "money", "src/shop/domain/models/money.py"),
+    (
+        "domain-event",
+        "OrderPlaced",
+        "src/shop/domain/events/order_placed.py",
+    ),
+    (
+        "integration-event",
+        "order-shipped",
+        "src/shop/domain/events/order_shipped_integration_event.py",
+    ),
+    (
+        "usecase",
+        "place_order",
+        "src/shop/application/usecases/place_order_use_case.py",
+    ),
+    (
+        "command",
+        "CancelOrder",
+        "src/shop/application/commands/cancel_order_command.py",
+    ),
+    (
+        "query",
+        "FindOrders",
+        "src/shop/application/queries/find_orders_query.py",
+    ),
+    (
+        "repository",
+        "Order",
+        "src/shop/infrastructure/repositories/order_repository.py",
+    ),
+    (
+        "controller",
+        "Order",
+        "src/shop/interfaces/http/order_controller.py",
+    ),
+    (
+        "grpc-controller",
+        "Order",
+        "src/shop/interfaces/grpc/order_grpc_controller.py",
+    ),
+    (
+        "cli-controller",
+        "Order",
+        "src/shop/interfaces/cli/order_cli_controller.py",
+    ),
+    (
+        "event-handler",
+        "OrderPlaced",
+        "src/shop/application/handlers/order_placed_event_handler.py",
+    ),
+    (
+        "task-handler",
+        "Report",
+        "src/shop/application/handlers/report_task_handler.py",
+    ),
+    ("aspect", "Audited", "src/shop/aspects/audited_aspect.py"),
+    (
+        "pod",
+        "PriceCalculator",
+        "src/shop/application/services/price_calculator.py",
+    ),
+    (
+        "configuration",
+        "Payment",
+        "src/shop/infrastructure/config/payment_config.py",
+    ),
+];
+
+/// A `web` project called `shop` with every distribution the generate kinds need.
+fn shop(scratch: &Scratch) {
+    let output = scratch.spakky(&[
+        "init",
+        "shop",
+        "--template",
+        "web",
+        "--no-sync",
+        "--plugin",
+        "sqlalchemy",
+        "--plugin",
+        "mediator",
+        "--plugin",
+        "celery",
+        "--plugin",
+        "grpc",
+        "--plugin",
+        "typer",
+    ]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    let manifest = scratch.read("shop/pyproject.toml");
+    scratch.write(
+        "shop/pyproject.toml",
+        &manifest.replace(
+            "    \"spakky\",\n",
+            "    \"spakky\",\n    \"pydantic-settings\",\n",
+        ),
+    );
+}
+
+#[test]
+fn init_for_every_template_expect_project_files_and_run_table() {
+    let expected = [
+        (
+            "web",
+            "asgi",
+            "app.main:api",
+            "src/app/interfaces/http/greeting_controller.py",
+        ),
+        (
+            "cli",
+            "module",
+            "app.main",
+            "src/app/interfaces/cli/greeting_cli_controller.py",
+        ),
+        (
+            "worker",
+            "celery",
+            "app.main:celery",
+            "src/app/application/handlers/greeting_task_handler.py",
+        ),
+        ("minimal", "module", "app.main", "tests/test_bootstrap.py"),
+    ];
+    for (template, kind, target, example) in expected {
+        let scratch = Scratch::new("init");
+
+        let output =
+            scratch.spakky(&["init", "app", "--template", template, "--no-sync", "--json"]);
+        let report = json(&output);
+
+        assert!(output.status.success(), "{template}: {}", stderr(&output));
+        assert_eq!(report["template"], template);
+        assert_eq!(report["package"], "app");
+        assert_eq!(report["synced"], false);
+        assert_eq!(report["run"]["kind"], kind);
+        assert_eq!(report["run"]["target"], target);
+        let files = strings(&report["files"]);
+        for file in [
+            "pyproject.toml",
+            "README.md",
+            ".gitignore",
+            ".python-version",
+            ".env.example",
+            "src/app/__init__.py",
+            "src/app/main.py",
+            "src/app/bootstrap.py",
+            "src/app/application/usecases/greet_use_case.py",
+            "tests/conftest.py",
+            "tests/application/usecases/test_greet_use_case.py",
+            example,
+        ] {
+            assert!(files.contains(&file), "{template}: {file} is not reported");
+        }
+        for file in &files {
+            assert!(
+                scratch.path("app").join(file).is_file(),
+                "{template}: {file} was not written"
+            );
+        }
+        let manifest: toml::Table = scratch
+            .read("app/pyproject.toml")
+            .parse()
+            .expect("valid TOML");
+        assert_eq!(manifest["tool"]["spakky"]["package"].as_str(), Some("app"));
+        assert_eq!(
+            manifest["tool"]["spakky"]["run"]["kind"].as_str(),
+            Some(kind)
+        );
+        assert_eq!(
+            manifest["tool"]["spakky"]["run"]["target"].as_str(),
+            Some(target)
+        );
+        assert_eq!(scratch.read("app/.python-version"), "3.12\n");
+    }
+}
+
+#[test]
+fn init_with_plugins_expect_unbounded_dependencies_and_their_environment_variables() {
+    let scratch = Scratch::new("init-plugins");
+
+    let output = scratch.spakky(&[
+        "init",
+        "Shop-Api",
+        "--template",
+        "web",
+        "--plugin",
+        "sqlalchemy",
+        "--plugin",
+        "spakky-logging",
+        "--package",
+        "shop",
+        "--python",
+        "3.13",
+        "--no-sync",
+        "--json",
+    ]);
+    let report = json(&output);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(report["project"], "shop-api");
+    assert_eq!(
+        strings(&report["plugins"]),
+        ["fastapi", "sqlalchemy", "logging"]
+    );
+    assert_eq!(strings(&report["core"]), ["domain", "data"]);
+    let manifest: toml::Table = scratch
+        .read("shop-api/pyproject.toml")
+        .parse()
+        .expect("valid TOML");
+    let dependencies: Vec<&str> = manifest["project"]["dependencies"]
+        .as_array()
+        .expect("dependencies")
+        .iter()
+        .filter_map(|value| value.as_str())
+        .collect();
+    assert_eq!(
+        dependencies,
+        [
+            "spakky",
+            "spakky-fastapi",
+            "spakky-sqlalchemy",
+            "spakky-domain",
+            "spakky-data",
+            "spakky-logging"
+        ]
+    );
+    let development: Vec<&str> = manifest["dependency-groups"]["dev"]
+        .as_array()
+        .expect("dev dependencies")
+        .iter()
+        .filter_map(|value| value.as_str())
+        .collect();
+    assert_eq!(
+        development,
+        ["pytest", "pytest-asyncio", "ruff", "pyrefly", "spakky-cli"]
+    );
+    assert_eq!(
+        manifest["project"]["requires-python"].as_str(),
+        Some(">=3.13")
+    );
+    let environment = scratch.read("shop-api/.env.example");
+    assert!(environment.contains("# SPAKKY_FASTAPI_TITLE=\"Spakky API\"\n"));
+    assert!(environment.contains("\nSPAKKY_SQLALCHEMY__CONNECTION_STRING="));
+    assert!(environment.contains("# >>> spakky-logging\n"));
+    assert!(
+        scratch
+            .read("shop-api/src/shop/application/usecases/greet_use_case.py")
+            .contains("@logged()")
+    );
+}
+
+#[test]
+fn init_without_terminal_and_missing_values_expect_usage_failure() {
+    let scratch = Scratch::new("init-missing");
+
+    let no_name = scratch.spakky(&["init", "--template", "web", "--no-sync"]);
+    let no_template = scratch.spakky(&["init", "app", "--no-sync", "--json"]);
+
+    assert_eq!(no_name.status.code(), Some(USAGE_EXIT_CODE));
+    assert!(stderr(&no_name).contains("missing project name"));
+    assert_eq!(no_template.status.code(), Some(USAGE_EXIT_CODE));
+    assert_eq!(json(&no_template)["error"]["kind"], "usage");
+    assert!(stderr(&no_template).contains("--template <web|cli|worker|minimal>"));
+    assert!(!scratch.path("app").exists());
+}
+
+#[test]
+fn init_with_unknown_names_expect_suggestion_and_nothing_written() {
+    let scratch = Scratch::new("init-unknown");
+
+    let plugin = scratch.spakky(&[
+        "init",
+        "app",
+        "--template",
+        "web",
+        "--plugin",
+        "fastpi",
+        "--no-sync",
+    ]);
+    let template = scratch.spakky(&["init", "app", "--template", "wbe", "--no-sync"]);
+    let package = scratch.spakky(&[
+        "init",
+        "app",
+        "--template",
+        "web",
+        "--package",
+        "My-App",
+        "--no-sync",
+    ]);
+    let python = scratch.spakky(&[
+        "init",
+        "app",
+        "--template",
+        "web",
+        "--python",
+        "3.9",
+        "--no-sync",
+    ]);
+
+    assert_eq!(plugin.status.code(), Some(USAGE_EXIT_CODE));
+    assert!(
+        stderr(&plugin).contains("did you mean 'fastapi'?"),
+        "{}",
+        stderr(&plugin)
+    );
+    assert_eq!(template.status.code(), Some(USAGE_EXIT_CODE));
+    assert!(
+        stderr(&template).contains("did you mean 'web'?"),
+        "{}",
+        stderr(&template)
+    );
+    assert_eq!(package.status.code(), Some(USAGE_EXIT_CODE));
+    assert_eq!(python.status.code(), Some(USAGE_EXIT_CODE));
+    assert!(!scratch.path("app").exists());
+}
+
+#[test]
+fn init_into_directory_with_files_expect_failure_unless_forced_and_never_overwritten() {
+    let scratch = Scratch::new("init-force");
+    scratch.write("app/notes.txt", "mine\n");
+
+    let refused = scratch.spakky(&["init", "app", "--template", "minimal", "--no-sync"]);
+    let forced = scratch.spakky(&[
+        "init",
+        "app",
+        "--template",
+        "minimal",
+        "--no-sync",
+        "--force",
+    ]);
+    let again = scratch.spakky(&[
+        "init",
+        "app",
+        "--template",
+        "minimal",
+        "--no-sync",
+        "--force",
+    ]);
+
+    assert_eq!(refused.status.code(), Some(FAILURE_EXIT_CODE));
+    assert!(stderr(&refused).contains("--force"));
+    assert!(forced.status.success(), "{}", stderr(&forced));
+    assert_eq!(scratch.read("app/notes.txt"), "mine\n");
+    assert_eq!(again.status.code(), Some(FAILURE_EXIT_CODE));
+    assert!(stderr(&again).contains("refusing to overwrite existing files: README.md"));
+}
+
+#[cfg(unix)]
+#[test]
+fn init_with_uv_expect_dependencies_added_by_uv_then_files_tidied() {
+    let scratch = Scratch::new("init-uv");
+    let uv = scratch.fake_uv(0);
+
+    let output = scratch.spakky_with(
+        &[
+            "init",
+            "app",
+            "--template",
+            "worker",
+            "--plugin",
+            "logging",
+            "--json",
+        ],
+        &[("SPAKKY_UV", &uv)],
+    );
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(json(&output)["synced"], true);
+    let calls = scratch.read("uv.log");
+    let calls: Vec<&str> = calls.lines().collect();
+    assert_eq!(
+        calls[0],
+        "add spakky spakky-celery spakky-task spakky-logging"
+    );
+    assert_eq!(
+        calls[1],
+        "add --dev pytest pytest-asyncio ruff pyrefly spakky-cli celery-types"
+    );
+    assert!(calls[2].starts_with("run --no-sync ruff check --select I --fix --quiet "));
+    assert!(calls[3].starts_with("run --no-sync ruff format --quiet "));
+    assert!(calls[3].ends_with(".py"));
+    let manifest: toml::Table = scratch
+        .read("app/pyproject.toml")
+        .parse()
+        .expect("valid TOML");
+    assert_eq!(
+        manifest["project"]["dependencies"].as_array().map(Vec::len),
+        Some(0)
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn init_with_failing_or_missing_uv_expect_failure_and_project_removed() {
+    let scratch = Scratch::new("init-uv-fails");
+    let failing = scratch.fake_uv(3);
+    let missing = scratch.path("no-such-uv");
+
+    let failed = scratch.spakky_with(
+        &["init", "app", "--template", "web"],
+        &[("SPAKKY_UV", &failing)],
+    );
+    let absent = scratch.spakky_with(
+        &["init", "app", "--template", "web"],
+        &[("SPAKKY_UV", &missing)],
+    );
+
+    assert_eq!(failed.status.code(), Some(FAILURE_EXIT_CODE));
+    assert!(stderr(&failed).contains("failed"));
+    assert_eq!(absent.status.code(), Some(FAILURE_EXIT_CODE));
+    assert!(stderr(&absent).contains("was not found. Install uv"));
+    assert!(!scratch.path("app").exists());
+}
+
+#[test]
+fn add_without_uv_expect_dependencies_appended_in_place_and_environment_block() {
+    let scratch = Scratch::new("add");
+    scratch.write(
+        "pyproject.toml",
+        "[project]\nname = \"app\"\ndependencies = [\n    # the framework\n    \"spakky>=16.0.0\",  # core\n]\n\n[tool.other]\nkey = 1  # kept\n",
+    );
+    scratch.write(".env.example", "APP_NAME=app\n");
+
+    let output = scratch.spakky(&["add", "redis", "spakky-kafka", "--no-sync", "--json"]);
+    let report = json(&output);
+    let again = scratch.spakky(&["add", "redis", "--no-sync", "--json"]);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(
+        strings(&report["added"]),
+        [
+            "spakky-redis",
+            "spakky-cache",
+            "spakky-kafka",
+            "spakky-domain",
+            "spakky-event"
+        ]
+    );
+    assert!(strings(&report["env"]).contains(&"SPAKKY_KAFKA__BOOTSTRAP_SERVERS"));
+    assert_eq!(
+        scratch.read("pyproject.toml"),
+        "[project]\nname = \"app\"\ndependencies = [\n    # the framework\n    \"spakky>=16.0.0\",  # core\n    \"spakky-redis\",\n    \"spakky-cache\",\n    \"spakky-kafka\",\n    \"spakky-domain\",\n    \"spakky-event\",\n]\n\n[tool.other]\nkey = 1  # kept\n"
+    );
+    let environment = scratch.read(".env.example");
+    assert!(
+        environment
+            .starts_with("APP_NAME=app\n\n# >>> spakky-redis\n# SPAKKY_REDIS__HOST=localhost\n")
+    );
+    assert!(environment.contains("\nSPAKKY_KAFKA__BOOTSTRAP_SERVERS=localhost:9092\n"));
+    assert_eq!(strings(&json(&again)["added"]).len(), 0);
+    assert_eq!(
+        strings(&json(&again)["unchanged"]),
+        ["spakky-redis", "spakky-cache"]
+    );
+    assert_eq!(scratch.read(".env.example"), environment);
+}
+
+#[test]
+fn add_to_inline_and_missing_dependency_arrays_expect_valid_manifest() {
+    for manifest in [
+        "[project]\nname = \"app\"\ndependencies = [\"spakky\"]\n",
+        "[project]\nname = \"app\"\n",
+        "[project]\nname = \"app\"\ndependencies = [\n  \"spakky\"\n]\n",
+    ] {
+        let scratch = Scratch::new("add-shapes");
+        scratch.write("pyproject.toml", manifest);
+
+        let output = scratch.spakky(&["add", "logging", "--no-sync"]);
+
+        assert!(output.status.success(), "{}", stderr(&output));
+        let written: toml::Table = scratch.read("pyproject.toml").parse().expect("valid TOML");
+        let dependencies: Vec<&str> = written["project"]["dependencies"]
+            .as_array()
+            .expect("dependencies")
+            .iter()
+            .filter_map(|value| value.as_str())
+            .collect();
+        assert_eq!(dependencies.last(), Some(&"spakky-logging"), "{manifest}");
+    }
+}
+
+#[test]
+fn add_unknown_plugin_or_outside_a_project_expect_failure_and_no_change() {
+    let scratch = Scratch::new("add-unknown");
+    let manifest = "[project]\nname = \"app\"\ndependencies = []\n";
+    scratch.write("app/pyproject.toml", manifest);
+
+    let unknown = scratch.spakky(&[
+        "add",
+        "sqlalchmy",
+        "--project",
+        "app",
+        "--no-sync",
+        "--json",
+    ]);
+    let outside = scratch.spakky(&["add", "redis", "--no-sync"]);
+
+    assert_eq!(unknown.status.code(), Some(USAGE_EXIT_CODE));
+    assert!(stderr(&unknown).contains("unknown plugin 'sqlalchmy' (did you mean 'sqlalchemy'?)"));
+    assert_eq!(json(&unknown)["error"]["kind"], "usage");
+    assert_eq!(scratch.read("app/pyproject.toml"), manifest);
+    assert!(!scratch.path("app/.env.example").exists());
+    assert_eq!(outside.status.code(), Some(FAILURE_EXIT_CODE));
+    assert!(stderr(&outside).contains("is not a Python project"));
+}
+
+#[test]
+fn remove_without_uv_expect_dependency_and_environment_block_gone_and_core_kept() {
+    let scratch = Scratch::new("remove");
+    scratch.spakky(&[
+        "init",
+        "app",
+        "--template",
+        "web",
+        "--plugin",
+        "redis",
+        "--plugin",
+        "logging",
+        "--no-sync",
+    ]);
+
+    let output = scratch.spakky(&[
+        "remove",
+        "redis",
+        "kafka",
+        "--project",
+        "app",
+        "--no-sync",
+        "--json",
+    ]);
+    let report = json(&output);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(strings(&report["removed"]), ["spakky-redis"]);
+    assert_eq!(strings(&report["unchanged"]), ["spakky-kafka"]);
+    assert_eq!(strings(&report["kept_core"]), ["spakky-cache"]);
+    assert!(strings(&report["env"]).contains(&"SPAKKY_REDIS__HOST"));
+    let manifest = scratch.read("app/pyproject.toml");
+    assert!(!manifest.contains("\"spakky-redis\""));
+    assert!(manifest.contains("    \"spakky-cache\",\n    \"spakky-logging\",\n]"));
+    let environment = scratch.read("app/.env.example");
+    assert!(!environment.contains("SPAKKY_REDIS__"));
+    assert!(environment.contains("# <<< spakky-fastapi\n\n# >>> spakky-logging\n"));
+}
+
+#[cfg(unix)]
+#[test]
+fn add_and_remove_with_uv_expect_uv_called_and_manifest_left_to_it() {
+    let scratch = Scratch::new("plugins-uv");
+    let manifest = "[project]\nname = \"app\"\ndependencies = [\"spakky\", \"spakky-typer\"]\n";
+    scratch.write("pyproject.toml", manifest);
+    let uv = scratch.fake_uv(0);
+
+    let added = scratch.spakky_with(&["add", "sqlalchemy", "typer"], &[("SPAKKY_UV", &uv)]);
+    let removed = scratch.spakky_with(&["remove", "typer", "--json"], &[("SPAKKY_UV", &uv)]);
+
+    assert!(added.status.success(), "{}", stderr(&added));
+    assert!(removed.status.success(), "{}", stderr(&removed));
+    assert_eq!(json(&removed)["synced"], true);
+    assert_eq!(
+        scratch.read("uv.log"),
+        "add spakky-sqlalchemy spakky-domain spakky-data\nremove spakky-typer\n"
+    );
+    assert_eq!(scratch.read("pyproject.toml"), manifest);
+    assert!(
+        scratch
+            .read(".env.example")
+            .contains("SPAKKY_SQLALCHEMY__CONNECTION_STRING")
+    );
+}
+
+#[test]
+fn generate_every_kind_expect_source_and_test_files_with_the_class() {
+    let scratch = Scratch::new("generate");
+    shop(&scratch);
+
+    for (kind, name, source) in KINDS {
+        let output = scratch.spakky(&[
+            "generate",
+            kind,
+            name,
+            "--project",
+            "shop",
+            "--no-format",
+            "--json",
+        ]);
+        let report = json(&output);
+
+        assert!(output.status.success(), "{kind}: {}", stderr(&output));
+        assert_eq!(report["kind"], kind);
+        assert_eq!(report["formatted"], false);
+        let files = strings(&report["files"]);
+        let test = source.replacen("src/shop/", "tests/", 1);
+        let (directory, file) = test.rsplit_once('/').expect("a directory");
+        let test = format!("{directory}/test_{file}");
+        assert!(
+            files.contains(&source),
+            "{kind}: {source} is not in {files:?}"
+        );
+        assert!(
+            files.contains(&test.as_str()),
+            "{kind}: {test} is not in {files:?}"
+        );
+        let class = report["name"].as_str().expect("a class name");
+        let text = scratch.read(&format!("shop/{source}"));
+        assert!(
+            text.contains(&format!("class {class}")),
+            "{kind}: no class {class}"
+        );
+        assert!(
+            !text.contains("{{") && !text.contains("{%"),
+            "{kind}: unrendered template"
+        );
+        let test_text = scratch.read(&format!("shop/{test}"));
+        assert!(
+            test_text.contains("def test_") && test_text.contains("_expect_"),
+            "{kind}"
+        );
+        assert!(!test_text.contains("class Test"), "{kind}");
+    }
+    for package in [
+        "domain",
+        "domain/models",
+        "application/commands",
+        "interfaces/grpc",
+        "aspects",
+    ] {
+        assert!(
+            scratch
+                .path(&format!("shop/src/shop/{package}/__init__.py"))
+                .is_file(),
+            "{package}"
+        );
+    }
+}
+
+#[test]
+fn generate_with_names_in_any_spelling_expect_same_class_and_file() {
+    for name in [
+        "PlaceOrder",
+        "place_order",
+        "place-order",
+        "PlaceOrderUseCase",
+    ] {
+        let scratch = Scratch::new("generate-names");
+        shop(&scratch);
+
+        let output = scratch.spakky(&[
+            "g",
+            "use-case",
+            name,
+            "--project",
+            "shop",
+            "--no-format",
+            "--json",
+        ]);
+        let report = json(&output);
+
+        assert_eq!(report["name"], "PlaceOrderUseCase", "{name}");
+        assert_eq!(
+            strings(&report["files"]),
+            [
+                "src/shop/application/usecases/place_order_use_case.py",
+                "tests/application/usecases/test_place_order_use_case.py"
+            ],
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn generate_with_dry_run_no_test_and_path_expect_listed_files_only() {
+    let scratch = Scratch::new("generate-options");
+    shop(&scratch);
+
+    let dry = scratch.spakky(&[
+        "g",
+        "pod",
+        "Clock",
+        "--project",
+        "shop",
+        "--dry-run",
+        "--json",
+    ]);
+    let placed = scratch.spakky(&[
+        "g",
+        "pod",
+        "Clock",
+        "--project",
+        "shop",
+        "--path",
+        "src/shop/billing/services/",
+        "--no-test",
+        "--no-format",
+        "--json",
+    ]);
+
+    assert_eq!(json(&dry)["dry_run"], true);
+    assert_eq!(
+        strings(&json(&dry)["files"]),
+        [
+            "src/shop/application/services/__init__.py",
+            "src/shop/application/services/clock.py",
+            "tests/application/services/test_clock.py"
+        ]
+    );
+    assert!(!scratch.path("shop/src/shop/application/services").exists());
+    assert_eq!(
+        strings(&json(&placed)["files"]),
+        [
+            "src/shop/billing/__init__.py",
+            "src/shop/billing/services/__init__.py",
+            "src/shop/billing/services/clock.py"
+        ]
+    );
+    assert!(!scratch.path("shop/tests/billing").exists());
+}
+
+#[test]
+fn generate_existing_file_expect_failure_and_file_unchanged() {
+    let scratch = Scratch::new("generate-exists");
+    shop(&scratch);
+    scratch.spakky(&["g", "pod", "Clock", "--project", "shop", "--no-format"]);
+    scratch.write("shop/src/shop/application/services/clock.py", "# mine\n");
+
+    let output = scratch.spakky(&[
+        "g",
+        "pod",
+        "Clock",
+        "--project",
+        "shop",
+        "--no-format",
+        "--json",
+    ]);
+
+    assert_eq!(output.status.code(), Some(FAILURE_EXIT_CODE));
+    assert_eq!(json(&output)["error"]["kind"], "failure");
+    assert!(stderr(&output).contains("refusing to overwrite existing files"));
+    assert_eq!(
+        scratch.read("shop/src/shop/application/services/clock.py"),
+        "# mine\n"
+    );
+}
+
+#[test]
+fn generate_without_required_plugin_expect_failure_that_names_the_command() {
+    let scratch = Scratch::new("generate-requires");
+    scratch.spakky(&["init", "app", "--template", "minimal", "--no-sync"]);
+
+    let controller = scratch.spakky(&["g", "controller", "Order", "--project", "app"]);
+    let entity = scratch.spakky(&["g", "entity", "Order", "--project", "app"]);
+    let configuration = scratch.spakky(&["g", "configuration", "Payment", "--project", "app"]);
+
+    assert_eq!(controller.status.code(), Some(FAILURE_EXIT_CODE));
+    assert!(
+        stderr(&controller).contains("needs spakky-fastapi")
+            && stderr(&controller).contains("`spakky add fastapi`")
+    );
+    assert!(stderr(&entity).contains("`spakky add domain`"));
+    assert!(stderr(&configuration).contains("`uv add pydantic-settings`"));
+    assert!(!scratch.path("app/src/app/interfaces/http").exists());
+}
+
+#[test]
+fn generate_for_missing_class_or_bad_arguments_expect_failure() {
+    let scratch = Scratch::new("generate-bad");
+    shop(&scratch);
+
+    let repository = scratch.spakky(&["g", "repository", "Invoice", "--project", "shop"]);
+    let kind = scratch.spakky(&["g", "controler", "Order", "--project", "shop"]);
+    let name = scratch.spakky(&["g", "pod", "1st", "--project", "shop"]);
+    let suffix = scratch.spakky(&["g", "controller", "Controller", "--project", "shop"]);
+    let path = scratch.spakky(&[
+        "g",
+        "pod",
+        "Clock",
+        "--project",
+        "shop",
+        "--path",
+        "../elsewhere",
+    ]);
+    let outside = scratch.spakky(&["g", "pod", "Clock"]);
+
+    assert_eq!(repository.status.code(), Some(FAILURE_EXIT_CODE));
+    assert!(stderr(&repository).contains("`spakky generate aggregate Invoice`"));
+    assert_eq!(kind.status.code(), Some(USAGE_EXIT_CODE));
+    assert!(stderr(&kind).contains("did you mean 'controller'?"));
+    assert_eq!(name.status.code(), Some(USAGE_EXIT_CODE));
+    assert_eq!(suffix.status.code(), Some(USAGE_EXIT_CODE));
+    assert_eq!(path.status.code(), Some(USAGE_EXIT_CODE));
+    assert_eq!(outside.status.code(), Some(FAILURE_EXIT_CODE));
+}
+
+#[test]
+fn generate_in_project_without_spakky_table_expect_failure_that_shows_the_table() {
+    let scratch = Scratch::new("generate-table");
+    scratch.write(
+        "pyproject.toml",
+        "[project]\nname = \"app\"\ndependencies = [\"spakky\"]\n",
+    );
+
+    let output = scratch.spakky(&["g", "pod", "Clock"]);
+
+    assert_eq!(output.status.code(), Some(FAILURE_EXIT_CODE));
+    assert!(stderr(&output).contains("[tool.spakky]\npackage = "));
+}
+
+#[test]
+fn generate_plugin_expect_package_skeleton_with_entry_point() {
+    let scratch = Scratch::new("generate-plugin");
+
+    let output = scratch.spakky(&["g", "plugin", "spakky-acme-pay", "--json"]);
+    let report = json(&output);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(report["name"], "spakky-acme-pay");
+    for file in [
+        "spakky-acme-pay/pyproject.toml",
+        "spakky-acme-pay/README.md",
+        "spakky-acme-pay/.gitignore",
+        "spakky-acme-pay/src/spakky/plugins/acme_pay/__init__.py",
+        "spakky-acme-pay/src/spakky/plugins/acme_pay/main.py",
+        "spakky-acme-pay/tests/unit/test_main.py",
+    ] {
+        assert!(strings(&report["files"]).contains(&file), "{file}");
+    }
+    let manifest: toml::Table = scratch
+        .read("spakky-acme-pay/pyproject.toml")
+        .parse()
+        .expect("valid TOML");
+    assert_eq!(
+        manifest["project"]["entry-points"]["spakky.plugins"]["spakky-acme-pay"].as_str(),
+        Some("spakky.plugins.acme_pay.main:initialize")
+    );
+    assert!(
+        scratch
+            .read("spakky-acme-pay/src/spakky/plugins/acme_pay/main.py")
+            .contains("def initialize(app: SpakkyApplication) -> None:")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn generate_with_ruff_available_expect_files_tidied_and_reported_formatted() {
+    let scratch = Scratch::new("generate-tidy");
+    shop(&scratch);
+    let uv = scratch.fake_uv(0);
+    let failing = scratch.fake_uv(1);
+
+    let tidied = scratch.spakky_with(
+        &["g", "pod", "Clock", "--project", "shop", "--json"],
+        &[("SPAKKY_UV", &uv)],
+    );
+    let untidied = scratch.spakky_with(
+        &["g", "pod", "Timer", "--project", "shop", "--json"],
+        &[("SPAKKY_UV", &failing)],
+    );
+
+    assert_eq!(json(&tidied)["formatted"], true);
+    assert!(untidied.status.success());
+    assert_eq!(json(&untidied)["formatted"], false);
+    assert!(
+        scratch
+            .path("shop/src/shop/application/services/timer.py")
+            .is_file()
+    );
+}
+
+/// Answers the questions of `spakky init` from a script.
+struct Scripted {
+    name: &'static str,
+    template: usize,
+    plugins: Vec<usize>,
+    asked: std::cell::RefCell<Vec<String>>,
+}
+
+impl spakky_cli::prompt::Prompt for Scripted {
+    fn text(&self, question: &str) -> Result<String, spakky_cli::failure::Failure> {
+        self.asked.borrow_mut().push(question.to_owned());
+        Ok(self.name.to_owned())
+    }
+
+    fn one(
+        &self,
+        question: &str,
+        choices: &[String],
+    ) -> Result<usize, spakky_cli::failure::Failure> {
+        self.asked
+            .borrow_mut()
+            .push(format!("{question}: {}", choices[self.template]));
+        Ok(self.template)
+    }
+
+    fn many(
+        &self,
+        question: &str,
+        choices: &[String],
+    ) -> Result<Vec<usize>, spakky_cli::failure::Failure> {
+        let picked: Vec<&str> = self
+            .plugins
+            .iter()
+            .map(|index| choices[*index].as_str())
+            .collect();
+        self.asked
+            .borrow_mut()
+            .push(format!("{question}: {}", picked.join("; ")));
+        Ok(self.plugins.clone())
+    }
+}
+
+fn init_options(scratch: &Scratch) -> spakky_cli::init::InitOptions {
+    spakky_cli::init::InitOptions {
+        name: None,
+        template: None,
+        plugins: Vec::new(),
+        package: None,
+        python: spakky_cli::init::DEFAULT_PYTHON.to_owned(),
+        directory: scratch.root.clone(),
+        sync: false,
+        force: false,
+    }
+}
+
+#[test]
+fn init_on_a_terminal_with_missing_values_expect_name_template_and_plugins_asked() {
+    let scratch = Scratch::new("init-asked");
+    let catalog = spakky_cli::catalog::Catalog::load().expect("load the catalog");
+    let templates = spakky_cli::templates::Templates::load().expect("load the templates");
+    // The plugin list leaves out the template's own plugin, so index 0 is `grpc`.
+    let prompt = Scripted {
+        name: "Shop",
+        template: 0,
+        plugins: vec![0, 2],
+        asked: Default::default(),
+    };
+
+    let report = spakky_cli::init::init(
+        &init_options(&scratch),
+        &catalog,
+        &templates,
+        &spakky_cli::uv::Uv::locate(),
+        Some(&prompt),
+    )
+    .expect("create the project");
+
+    assert_eq!(report.project, "shop");
+    assert_eq!(report.template, "web");
+    assert_eq!(report.plugins, ["fastapi", "grpc", "sqlalchemy"]);
+    let asked = prompt.asked.borrow();
+    assert_eq!(asked.len(), 3);
+    assert_eq!(asked[0], "Project name");
+    assert!(asked[1].starts_with("Template: web - "));
+    assert!(asked[2].contains("grpc (web)") && asked[2].contains("sqlalchemy (data)"));
+    assert!(scratch.path("shop/src/shop/main.py").is_file());
+}
+
+#[test]
+fn init_on_a_terminal_with_every_value_given_expect_nothing_asked() {
+    let scratch = Scratch::new("init-not-asked");
+    let catalog = spakky_cli::catalog::Catalog::load().expect("load the catalog");
+    let templates = spakky_cli::templates::Templates::load().expect("load the templates");
+    let prompt = Scripted {
+        name: "unused",
+        template: 0,
+        plugins: Vec::new(),
+        asked: Default::default(),
+    };
+    let options = spakky_cli::init::InitOptions {
+        name: Some("app".to_owned()),
+        template: Some("cli".to_owned()),
+        plugins: vec!["logging".to_owned()],
+        ..init_options(&scratch)
+    };
+
+    let report = spakky_cli::init::init(
+        &options,
+        &catalog,
+        &templates,
+        &spakky_cli::uv::Uv::locate(),
+        Some(&prompt),
+    )
+    .expect("create the project");
+
+    assert_eq!(report.plugins, ["typer", "logging"]);
+    assert!(prompt.asked.borrow().is_empty());
+}

@@ -1,0 +1,275 @@
+//! `spakky init`: a new project from a template.
+
+use std::fs;
+use std::path::PathBuf;
+
+use serde::Serialize;
+use serde_json::json;
+
+use crate::catalog::{CORE_CATEGORY, Catalog, FRAMEWORK, Package, Run, Template};
+use crate::envfile::EnvFile;
+use crate::failure::Failure;
+use crate::naming::Name;
+use crate::plan::Plan;
+use crate::prompt::Prompt;
+use crate::templates::Templates;
+use crate::uv::Uv;
+
+/// Python version of a new project unless `--python` says otherwise.
+pub const DEFAULT_PYTHON: &str = "3.12";
+/// The oldest Python minor version the framework runs on (3.12).
+const OLDEST_PYTHON_MINOR: u32 = 12;
+const PYTHON_MAJOR: &str = "3";
+const COMMON_TEMPLATES: &str = "init/common";
+const TEMPLATE_ROOT: &str = "init";
+/// Development tools every new project gets.
+const DEVELOPMENT_TOOLS: [&str; 5] = ["pytest", "pytest-asyncio", "ruff", "pyrefly", "spakky-cli"];
+const PYTHON_EXTENSION: &str = ".py";
+
+const NAME_QUESTION: &str = "Project name";
+const TEMPLATE_QUESTION: &str = "Template";
+const PLUGIN_QUESTION: &str = "Plugins (space to select, enter to confirm)";
+
+/// What `spakky init` was asked to do.
+#[derive(Debug, Clone)]
+pub struct InitOptions {
+    pub name: Option<String>,
+    pub template: Option<String>,
+    pub plugins: Vec<String>,
+    pub package: Option<String>,
+    pub python: String,
+    /// The directory the project directory is created in.
+    pub directory: PathBuf,
+    /// Whether `uv` adds the dependencies; otherwise they are written without versions.
+    pub sync: bool,
+    /// Whether a project directory that holds files already is accepted.
+    pub force: bool,
+}
+
+/// What `spakky init` did.
+#[derive(Debug, Serialize)]
+pub struct InitReport {
+    pub project: String,
+    pub package: String,
+    pub template: String,
+    /// Short names of the plugins of the project, the template's own first.
+    pub plugins: Vec<String>,
+    /// Short names of the core packages those plugins come with.
+    pub core: Vec<String>,
+    pub python: String,
+    pub directory: String,
+    pub run: Run,
+    /// Whether `uv` installed the dependencies.
+    pub synced: bool,
+    /// The files created, relative to `directory`.
+    pub files: Vec<String>,
+}
+
+/// Create the project. `prompt` is someone to ask for what `options` leaves out, if anyone is there.
+pub fn init(
+    options: &InitOptions,
+    catalog: &Catalog,
+    templates: &Templates,
+    uv: &Uv,
+    prompt: Option<&dyn Prompt>,
+) -> Result<InitReport, Failure> {
+    let name = match (&options.name, prompt) {
+        (Some(name), _) => name.clone(),
+        (None, Some(prompt)) => prompt.text(NAME_QUESTION)?,
+        (None, None) => {
+            return Err(Failure::usage(
+                "missing project name: pass it as `spakky init <NAME>`",
+            ));
+        }
+    };
+    let project = Name::parse(&name)?.kebab;
+    let package = match &options.package {
+        Some(package) => package.clone(),
+        None => Name::parse(&name)?.snake,
+    };
+    if !Name::is_package(&package) {
+        return Err(Failure::usage(format!(
+            "'{package}' is not a valid Python package name: use lowercase letters, digits and '_'"
+        )));
+    }
+    check_python(&options.python)?;
+    let template = match (&options.template, prompt) {
+        (Some(template), _) => catalog.template(template)?,
+        (None, Some(prompt)) => {
+            let choices: Vec<String> = catalog
+                .templates
+                .iter()
+                .map(|template| format!("{} - {}", template.name, template.description))
+                .collect();
+            &catalog.templates[prompt.one(TEMPLATE_QUESTION, &choices)?]
+        }
+        (None, None) => {
+            let known: Vec<&str> = catalog.templates.iter().map(|t| t.name.as_str()).collect();
+            return Err(Failure::usage(format!(
+                "missing template: pass --template <{}>",
+                known.join("|")
+            )));
+        }
+    };
+    let packages = chosen_packages(options, catalog, template, prompt)?;
+
+    let root = options.directory.join(&project);
+    if !options.force && holds_files(&root) {
+        return Err(Failure::failed(format!(
+            "{} exists and is not empty. Pass --force to add the project files to it; \
+             existing files are never overwritten.",
+            root.display()
+        )));
+    }
+
+    let run = template.run.for_package(&package);
+    let distributions: Vec<String> = std::iter::once(FRAMEWORK.to_owned())
+        .chain(packages.iter().map(|package| package.package.clone()))
+        .collect();
+    let development: Vec<String> = DEVELOPMENT_TOOLS
+        .iter()
+        .map(|tool| (*tool).to_owned())
+        .chain(template.dev.iter().cloned())
+        .collect();
+    let names: Vec<&str> = packages
+        .iter()
+        .map(|package| package.name.as_str())
+        .collect();
+    let environment = packages
+        .iter()
+        .fold(String::new(), |text, package| EnvFile::with(&text, package));
+    let unresolved: &[String] = &[];
+    let context = json!({
+        "project": project,
+        "package": package,
+        "description": format!("{project}: a Spakky application"),
+        "python": options.python,
+        "template": template.name,
+        "plugins": names,
+        "run": run,
+        "env": environment,
+        // With `uv`, the dependencies are added afterwards so that they get version bounds.
+        "dependencies": if options.sync { unresolved } else { &distributions },
+        "dev_dependencies": if options.sync { unresolved } else { &development },
+    });
+
+    let mut plan = Plan::new(&root);
+    let specific = format!("{TEMPLATE_ROOT}/{}", template.name);
+    for directory in [COMMON_TEMPLATES, specific.as_str()] {
+        for name in templates.under(directory) {
+            plan.add(
+                &Templates::target(&name, directory, &package, ""),
+                templates.render(&name, &context)?,
+            );
+        }
+    }
+    let written = plan.write()?;
+    if options.sync {
+        let python: Vec<String> = plan
+            .paths()
+            .into_iter()
+            .filter(|path| path.ends_with(PYTHON_EXTENSION))
+            .collect();
+        let installed = uv
+            .add(&root, &distributions, false)
+            .and_then(|()| uv.add(&root, &development, true))
+            .and_then(|()| uv.tidy(&root, &python));
+        if let Err(failure) = installed {
+            written.rollback();
+            return Err(failure);
+        }
+    }
+    Ok(InitReport {
+        project,
+        package,
+        template: template.name.clone(),
+        plugins: short_names(&packages, false),
+        core: short_names(&packages, true),
+        python: options.python.clone(),
+        directory: root.display().to_string(),
+        run,
+        synced: options.sync,
+        files: plan.paths(),
+    })
+}
+
+/// The packages of the project: the template's plugins, the chosen ones, and
+/// the core packages they come with, each once, in that order.
+fn chosen_packages<'a>(
+    options: &InitOptions,
+    catalog: &'a Catalog,
+    template: &Template,
+    prompt: Option<&dyn Prompt>,
+) -> Result<Vec<&'a Package>, Failure> {
+    let mut chosen: Vec<String> = template.plugins.clone();
+    match prompt {
+        Some(prompt) if options.plugins.is_empty() => {
+            let offered: Vec<&Package> = catalog
+                .plugins
+                .iter()
+                .filter(|plugin| !template.plugins.contains(&plugin.name))
+                .collect();
+            let choices: Vec<String> = offered
+                .iter()
+                .map(|plugin| {
+                    format!(
+                        "{} ({}) - {}",
+                        plugin.name, plugin.category, plugin.description
+                    )
+                })
+                .collect();
+            for index in prompt.many(PLUGIN_QUESTION, &choices)? {
+                chosen.push(offered[index].name.clone());
+            }
+        }
+        _ => chosen.extend(options.plugins.iter().cloned()),
+    }
+    let mut packages: Vec<&Package> = Vec::new();
+    for name in &chosen {
+        let package = catalog.require_package(name)?;
+        let with_core = std::iter::once(Ok(package)).chain(
+            package
+                .core
+                .iter()
+                .map(|core| catalog.require_package(core)),
+        );
+        for package in with_core {
+            let package = package?;
+            if !packages
+                .iter()
+                .any(|known| known.package == package.package)
+            {
+                packages.push(package);
+            }
+        }
+    }
+    Ok(packages)
+}
+
+/// The short names of the core packages among `packages`, or of the plugins.
+fn short_names(packages: &[&Package], core: bool) -> Vec<String> {
+    packages
+        .iter()
+        .filter(|package| (package.category == CORE_CATEGORY) == core)
+        .map(|package| package.name.clone())
+        .collect()
+}
+
+fn check_python(version: &str) -> Result<(), Failure> {
+    let supported = version
+        .split_once('.')
+        .filter(|(major, _)| *major == PYTHON_MAJOR)
+        .and_then(|(_, minor)| minor.parse::<u32>().ok())
+        .is_some_and(|minor| minor >= OLDEST_PYTHON_MINOR);
+    if supported {
+        Ok(())
+    } else {
+        Err(Failure::usage(format!(
+            "'{version}' is not a supported Python version: use {PYTHON_MAJOR}.{OLDEST_PYTHON_MINOR} or newer, written like {DEFAULT_PYTHON}"
+        )))
+    }
+}
+
+fn holds_files(directory: &std::path::Path) -> bool {
+    fs::read_dir(directory).is_ok_and(|mut entries| entries.next().is_some())
+}

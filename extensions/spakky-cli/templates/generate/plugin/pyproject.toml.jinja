@@ -1,0 +1,43 @@
+[project]
+name = "spakky-{{ stem.kebab }}"
+version = "0.1.0"
+description = "{{ stem.pascal }} plugin for Spakky framework"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "spakky",
+]
+
+[project.entry-points."spakky.plugins"]
+spakky-{{ stem.kebab }} = "spakky.plugins.{{ stem.snake }}.main:initialize"
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "pyrefly",
+    "ruff",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/spakky"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--import-mode=importlib"
+markers = ["known_issue(reason): a known bug"]
+
+[tool.ruff]
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]
+
+[tool.pyrefly]
+python-version = "3.12"
+search_path = ["src", "."]
+project_includes = ["src", "tests"]

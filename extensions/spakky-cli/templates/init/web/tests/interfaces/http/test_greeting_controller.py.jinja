@@ -1,0 +1,19 @@
+"""Tests of GreetingController."""
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from spakky.core.application.application import SpakkyApplication
+
+HTTP_OK = 200
+
+
+def test_greet_with_name_expect_greeting_message(
+    application: SpakkyApplication,
+) -> None:
+    """GET /greetings/{name} answers with the greeting of that name."""
+    client = TestClient(application.container.get(FastAPI))
+
+    response = client.get("/greetings/Spakky")
+
+    assert response.status_code == HTTP_OK
+    assert response.json() == {"message": "Hello, Spakky!"}

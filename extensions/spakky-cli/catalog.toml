@@ -1,0 +1,490 @@
+# What `spakky init`, `spakky add`, `spakky remove` and `spakky generate` offer.
+#
+# `tests/catalog.rs` fails when this file and the workspace disagree: every
+# `plugins/*` and `core/*` member of the root `pyproject.toml` must be listed
+# here, and every environment variable must be a field of a settings class
+# under the package's `src/`.
+
+# ---------------------------------------------------------------------------
+# Project templates
+# ---------------------------------------------------------------------------
+
+[[template]]
+name = "web"
+description = "HTTP API served by FastAPI: one @ApiController and one @UseCase"
+plugins = ["fastapi"]
+run = { kind = "asgi", target = "{package}.main:api" }
+
+[[template]]
+name = "cli"
+description = "Command line application built on Typer: one @CliController and one @UseCase"
+plugins = ["typer"]
+run = { kind = "module", target = "{package}.main" }
+
+[[template]]
+name = "worker"
+description = "Celery worker: one @TaskHandler and one @UseCase"
+plugins = ["celery"]
+dev = ["celery-types"]
+run = { kind = "celery", target = "{package}.main:celery" }
+
+[[template]]
+name = "minimal"
+description = "Core container only: one @UseCase resolved from the container"
+plugins = []
+run = { kind = "module", target = "{package}.main" }
+
+# ---------------------------------------------------------------------------
+# Core feature packages (`core/*` except `spakky` itself)
+# ---------------------------------------------------------------------------
+
+[[core]]
+name = "domain"
+package = "spakky-domain"
+description = "DDD building blocks: Entity, AggregateRoot, ValueObject, events, CQRS contracts"
+
+[[core]]
+name = "auth"
+package = "spakky-auth"
+description = "Provider-neutral authentication and authorization model with AOP enforcement"
+
+[[core]]
+name = "data"
+package = "spakky-data"
+description = "Data access abstractions: Repository, Transaction, external proxy"
+env_prefix = "SPAKKY_DATA__"
+env = [{ name = "SPAKKY_DATA__SUPPORT_ASYNC_MODE", example = "true" }]
+
+[[core]]
+name = "event"
+package = "spakky-event"
+description = "Event contracts, publishers and @EventHandler"
+env_prefix = "SPAKKY_EVENT_MEMORY__"
+env = [{ name = "SPAKKY_EVENT_MEMORY__POLL_INTERVAL", example = "0.05" }]
+
+[[core]]
+name = "task"
+package = "spakky-task"
+description = "Task queue abstractions: @TaskHandler, @task, @schedule"
+
+[[core]]
+name = "agent"
+package = "spakky-agent"
+description = "Agentic workflow core contracts: @Agent, AgentRunner, IAgentModel"
+
+[[core]]
+name = "actuator"
+package = "spakky-actuator"
+description = "Transport-neutral health, readiness, liveness and info contracts"
+env_prefix = "SPAKKY_ACTUATOR_"
+env = [{ name = "SPAKKY_ACTUATOR_INCLUDE_DETAILS", example = "true" }]
+
+[[core]]
+name = "cache"
+package = "spakky-cache"
+description = "Backend-neutral application data cache contracts and annotations"
+
+[[core]]
+name = "outbox"
+package = "spakky-outbox"
+description = "Transactional Outbox pattern for reliable event delivery"
+env_prefix = "SPAKKY_OUTBOX__"
+env = [
+  { name = "SPAKKY_OUTBOX__POLLING_INTERVAL_SECONDS", example = "1.0" },
+  { name = "SPAKKY_OUTBOX__BATCH_SIZE", example = "100" },
+  { name = "SPAKKY_OUTBOX__MAX_RETRY_COUNT", example = "5" },
+  { name = "SPAKKY_OUTBOX__CLAIM_TIMEOUT_SECONDS", example = "300.0" },
+]
+
+[[core]]
+name = "tracing"
+package = "spakky-tracing"
+description = "Distributed tracing abstractions: TraceContext and W3C propagation"
+
+[[core]]
+name = "saga"
+package = "spakky-saga"
+description = "Choreography saga: Fault events and @on_fault handlers"
+
+# ---------------------------------------------------------------------------
+# Plugins (`plugins/*`)
+# ---------------------------------------------------------------------------
+
+[[plugin]]
+name = "fastapi"
+package = "spakky-fastapi"
+description = "REST API with FastAPI and @ApiController"
+category = "web"
+core = []
+env_prefix = "SPAKKY_FASTAPI_"
+env = [
+  { name = "SPAKKY_FASTAPI_TITLE", example = "Spakky API" },
+  { name = "SPAKKY_FASTAPI_DESCRIPTION", example = "" },
+  { name = "SPAKKY_FASTAPI_VERSION", example = "0.1.0" },
+  { name = "SPAKKY_FASTAPI_DEBUG", example = "false" },
+  { name = "SPAKKY_FASTAPI_ACTUATOR_ENABLED", example = "true" },
+  { name = "SPAKKY_FASTAPI_ACTUATOR_BASE_PATH", example = "/actuator" },
+]
+
+[[plugin]]
+name = "grpc"
+package = "spakky-grpc"
+description = "Code-first gRPC services with @GrpcController"
+category = "web"
+core = []
+env_prefix = "SPAKKY_GRPC_"
+env = [
+  { name = "SPAKKY_GRPC_BIND_ADDRESSES", example = '["127.0.0.1:50051"]' },
+  { name = "SPAKKY_GRPC_HEALTH_SERVICE_ENABLED", example = "true" },
+  { name = "SPAKKY_GRPC_REFLECTION_SERVICE_ENABLED", example = "true" },
+]
+
+[[plugin]]
+name = "typer"
+package = "spakky-typer"
+description = "Command line applications with Typer and @CliController"
+category = "cli"
+core = []
+env_prefix = "SPAKKY_TYPER_ACTUATOR_"
+env = [
+  { name = "SPAKKY_TYPER_ACTUATOR_COMMAND_ENABLED", example = "true" },
+  { name = "SPAKKY_TYPER_ACTUATOR_COMMAND_NAME", example = "actuator" },
+]
+
+[[plugin]]
+name = "sqlalchemy"
+package = "spakky-sqlalchemy"
+description = "SQLAlchemy ORM repositories and transactions"
+category = "data"
+core = ["spakky-domain", "spakky-data"]
+env_prefix = "SPAKKY_SQLALCHEMY__"
+env = [
+  { name = "SPAKKY_SQLALCHEMY__CONNECTION_STRING", example = "postgresql+psycopg://user:password@localhost:5432/app", required = true },
+  { name = "SPAKKY_SQLALCHEMY__ECHO", example = "false" },
+  { name = "SPAKKY_SQLALCHEMY__POOL_SIZE", example = "5" },
+]
+
+[[plugin]]
+name = "redis"
+package = "spakky-redis"
+description = "Redis backend for the application data cache"
+category = "data"
+core = ["spakky-cache"]
+env_prefix = "SPAKKY_REDIS__"
+env = [
+  { name = "SPAKKY_REDIS__HOST", example = "localhost" },
+  { name = "SPAKKY_REDIS__PORT", example = "6379" },
+  { name = "SPAKKY_REDIS__DB", example = "0" },
+  { name = "SPAKKY_REDIS__PASSWORD", example = "" },
+  { name = "SPAKKY_REDIS__KEY_PREFIX", example = "spakky:cache:" },
+]
+
+[[plugin]]
+name = "mediator"
+package = "spakky-mediator"
+description = "In-process domain event consumer and dispatcher"
+category = "messaging"
+core = ["spakky-domain", "spakky-event"]
+
+[[plugin]]
+name = "rabbitmq"
+package = "spakky-rabbitmq"
+description = "Integration events over RabbitMQ"
+category = "messaging"
+core = ["spakky-domain", "spakky-event"]
+env_prefix = "SPAKKY_RABBITMQ__"
+env = [
+  { name = "SPAKKY_RABBITMQ__USE_SSL", example = "false", required = true },
+  { name = "SPAKKY_RABBITMQ__HOST", example = "localhost", required = true },
+  { name = "SPAKKY_RABBITMQ__PORT", example = "5672", required = true },
+  { name = "SPAKKY_RABBITMQ__USER", example = "guest", required = true },
+  { name = "SPAKKY_RABBITMQ__PASSWORD", example = "guest", required = true },
+  { name = "SPAKKY_RABBITMQ__EXCHANGE_NAME", example = "" },
+]
+
+[[plugin]]
+name = "kafka"
+package = "spakky-kafka"
+description = "Integration events over Apache Kafka"
+category = "messaging"
+core = ["spakky-domain", "spakky-event"]
+env_prefix = "SPAKKY_KAFKA__"
+env = [
+  { name = "SPAKKY_KAFKA__GROUP_ID", example = "app", required = true },
+  { name = "SPAKKY_KAFKA__CLIENT_ID", example = "app", required = true },
+  { name = "SPAKKY_KAFKA__BOOTSTRAP_SERVERS", example = "localhost:9092", required = true },
+  { name = "SPAKKY_KAFKA__AUTO_OFFSET_RESET", example = "earliest" },
+]
+
+[[plugin]]
+name = "celery"
+package = "spakky-celery"
+description = "Celery task dispatch and schedules for @TaskHandler"
+category = "messaging"
+core = ["spakky-task"]
+env_prefix = "SPAKKY_CELERY__"
+env = [
+  { name = "SPAKKY_CELERY__BROKER_URL", example = "amqp://guest:guest@localhost:5672//", required = true },
+  { name = "SPAKKY_CELERY__APP_NAME", example = "spakky-celery" },
+  { name = "SPAKKY_CELERY__RESULT_BACKEND", example = "" },
+  { name = "SPAKKY_CELERY__TIMEZONE", example = "UTC" },
+]
+
+[[plugin]]
+name = "cryptography"
+package = "spakky-cryptography"
+description = "Encryption, hashing, snapshot signing and password hashing providers"
+category = "security"
+core = ["spakky-auth"]
+env_prefix = "SPAKKY_CRYPTOGRAPHY_"
+env = [{ name = "SPAKKY_CRYPTOGRAPHY_SNAPSHOT_KEY_ID", example = "spakky-cryptography:default" }]
+
+[[plugin]]
+name = "oidc"
+package = "spakky-oidc"
+description = "OIDC bearer credential verification mapped to AuthContext"
+category = "security"
+core = ["spakky-auth"]
+env_prefix = "SPAKKY_OIDC_"
+env = [
+  { name = "SPAKKY_OIDC_ISSUER", example = "https://issuer.example.test" },
+  { name = "SPAKKY_OIDC_AUDIENCE", example = "spakky" },
+  { name = "SPAKKY_OIDC_ALGORITHM", example = "RS256" },
+]
+
+[[plugin]]
+name = "oauth"
+package = "spakky-oauth"
+description = "OAuth 2.0 client for outbound API calls (authorization code + PKCE)"
+category = "security"
+core = []
+env_prefix = "SPAKKY_OAUTH__"
+env = [{ name = "SPAKKY_OAUTH__CLIENTS", example = "{}" }]
+
+[[plugin]]
+name = "policy"
+package = "spakky-policy"
+description = "RBAC/PBAC/ABAC evaluation from YAML, TOML or JSON policy documents"
+category = "security"
+core = ["spakky-auth"]
+env_prefix = "SPAKKY_POLICY_"
+env = [{ name = "SPAKKY_POLICY_DOCUMENT_PATH", example = "policy.yaml" }]
+
+[[plugin]]
+name = "openfga"
+package = "spakky-openfga"
+description = "Relationship checks backed by OpenFGA"
+category = "security"
+core = ["spakky-auth"]
+env_prefix = "SPAKKY_OPENFGA_"
+env = [
+  { name = "SPAKKY_OPENFGA_API_URL", example = "http://localhost:8080" },
+  { name = "SPAKKY_OPENFGA_STORE_ID", example = "" },
+]
+
+[[plugin]]
+name = "logging"
+package = "spakky-logging"
+description = "Structured logging and the @logged aspect"
+category = "observability"
+core = []
+env_prefix = "SPAKKY_LOGGING__"
+env = [
+  { name = "SPAKKY_LOGGING__LEVEL", example = "20" },
+  { name = "SPAKKY_LOGGING__FORMAT", example = "text" },
+]
+
+[[plugin]]
+name = "opentelemetry"
+package = "spakky-opentelemetry"
+description = "OpenTelemetry SDK bridge for distributed tracing"
+category = "observability"
+core = ["spakky-tracing"]
+env_prefix = "SPAKKY_OTEL_"
+env = [
+  { name = "SPAKKY_OTEL_SERVICE_NAME", example = "spakky-service" },
+  { name = "SPAKKY_OTEL_EXPORTER_TYPE", example = "otlp" },
+  { name = "SPAKKY_OTEL_EXPORTER_ENDPOINT", example = "http://localhost:4317" },
+  { name = "SPAKKY_OTEL_SAMPLE_RATE", example = "1.0" },
+]
+
+[[plugin]]
+name = "llm"
+package = "spakky-llm"
+description = "IAgentModel adapters for OpenAI-compatible, Anthropic and Google APIs"
+category = "agent"
+core = ["spakky-agent"]
+env_prefix = "SPAKKY_LLM__"
+env = [{ name = "SPAKKY_LLM__DEFAULT_MODEL", example = "assistant/default" }]
+
+[[plugin]]
+name = "mcp"
+package = "spakky-mcp"
+description = "External MCP server tools for agent runs"
+category = "agent"
+core = ["spakky-agent"]
+env_prefix = "SPAKKY_MCP__"
+env = [
+  { name = "SPAKKY_MCP__SERVERS", example = "[]" },
+  { name = "SPAKKY_MCP__CONNECT_TIMEOUT_SECONDS", example = "30.0" },
+]
+
+[[plugin]]
+name = "agui"
+package = "spakky-agui"
+description = "AG-UI protocol adapter for agent streams"
+category = "agent"
+core = ["spakky-agent"]
+env_prefix = "SPAKKY_AGUI_"
+env = [
+  { name = "SPAKKY_AGUI_SSE_PATH", example = "/agui" },
+  { name = "SPAKKY_AGUI_EMIT_STATE_SNAPSHOT", example = "true" },
+]
+
+[[plugin]]
+name = "a2a"
+package = "spakky-a2a"
+description = "A2A AgentCard, server transport and remote teammate delegation"
+category = "agent"
+core = ["spakky-agent"]
+env_prefix = "SPAKKY_A2A_"
+env = [{ name = "SPAKKY_A2A_DEFAULT_BASE_URL", example = "http://localhost:8000" }]
+
+# ---------------------------------------------------------------------------
+# `spakky generate` kinds
+#
+# `directory` is relative to the package (`src/<package>/`). `suffix` is
+# appended to the class name unless the name already ends with it.
+# `requires` lists the distributions the generated code imports.
+# ---------------------------------------------------------------------------
+
+[[generate]]
+name = "entity"
+description = "Entity identified by its uid (AbstractEntity)"
+directory = "domain/models"
+suffix = ""
+requires = ["spakky-domain"]
+
+[[generate]]
+name = "aggregate"
+aliases = ["aggregate-root"]
+description = "Aggregate root that records domain events (AbstractAggregateRoot)"
+directory = "domain/models"
+suffix = ""
+requires = ["spakky-domain"]
+
+[[generate]]
+name = "value-object"
+aliases = ["vo"]
+description = "Immutable value compared by its fields (AbstractValueObject)"
+directory = "domain/models"
+suffix = ""
+requires = ["spakky-domain"]
+
+[[generate]]
+name = "domain-event"
+description = "Event handled inside the bounded context (AbstractDomainEvent)"
+directory = "domain/events"
+suffix = ""
+requires = ["spakky-domain"]
+
+[[generate]]
+name = "integration-event"
+description = "Event sent to other services (AbstractIntegrationEvent)"
+directory = "domain/events"
+suffix = "IntegrationEvent"
+requires = ["spakky-domain"]
+
+[[generate]]
+name = "usecase"
+aliases = ["use-case"]
+description = "@UseCase with an async execute method"
+directory = "application/usecases"
+suffix = "UseCase"
+requires = []
+
+[[generate]]
+name = "command"
+description = "Command and its @UseCase (AbstractCommand, IAsyncCommandUseCase)"
+directory = "application/commands"
+suffix = "Command"
+requires = ["spakky-domain"]
+
+[[generate]]
+name = "query"
+description = "Query and its @UseCase (AbstractQuery, IAsyncQueryUseCase)"
+directory = "application/queries"
+suffix = "Query"
+requires = ["spakky-domain"]
+
+[[generate]]
+name = "repository"
+description = "In-memory @Repository of an aggregate that exists in the project (IAsyncGenericRepository)"
+directory = "infrastructure/repositories"
+suffix = "Repository"
+requires = ["spakky-domain", "spakky-data"]
+
+[[generate]]
+name = "controller"
+aliases = ["api-controller"]
+description = "FastAPI @ApiController with one route"
+directory = "interfaces/http"
+suffix = "Controller"
+requires = ["spakky-fastapi"]
+
+[[generate]]
+name = "grpc-controller"
+description = "@GrpcController with one unary @rpc"
+directory = "interfaces/grpc"
+suffix = "GrpcController"
+requires = ["spakky-grpc"]
+
+[[generate]]
+name = "cli-controller"
+description = "Typer @CliController with one @command"
+directory = "interfaces/cli"
+suffix = "CliController"
+requires = ["spakky-typer"]
+
+[[generate]]
+name = "event-handler"
+description = "@EventHandler with one @on_event method for an event that exists in the project"
+directory = "application/handlers"
+suffix = "EventHandler"
+requires = ["spakky-domain", "spakky-event"]
+
+[[generate]]
+name = "task-handler"
+description = "@TaskHandler with one @task method"
+directory = "application/handlers"
+suffix = "TaskHandler"
+requires = ["spakky-task"]
+
+[[generate]]
+name = "aspect"
+description = "Function annotation with its sync and async @Around aspects"
+directory = "aspects"
+suffix = "Aspect"
+requires = []
+
+[[generate]]
+name = "pod"
+description = "Plain @Pod"
+directory = "application/services"
+suffix = ""
+requires = []
+
+[[generate]]
+name = "configuration"
+aliases = ["config"]
+description = "@Configuration settings class read from environment variables"
+directory = "infrastructure/config"
+suffix = "Config"
+requires = ["pydantic-settings"]
+
+[[generate]]
+name = "plugin"
+description = "Plugin package skeleton with a spakky.plugins entry point"
+directory = ""
+suffix = ""
+requires = []

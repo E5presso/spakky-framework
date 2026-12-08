@@ -1,0 +1,22 @@
+"""Tasks that greet."""
+
+from spakky.task.stereotype.task_handler import TaskHandler, task
+
+from {{ package }}.application.usecases.greet_use_case import (
+    GreetUseCase,
+)
+
+
+@TaskHandler()
+class GreetingTaskHandler:
+    """Greets in a worker."""
+
+    _greet: GreetUseCase
+
+    def __init__(self, greet: GreetUseCase) -> None:
+        self._greet = greet
+
+    @task
+    def greet(self, name: str) -> str:
+        """Build the greeting of the given name."""
+        return self._greet.execute(name)

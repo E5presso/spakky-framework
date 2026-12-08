@@ -1,0 +1,28 @@
+# spakky-{{ stem.kebab }}
+
+{{ stem.pascal }} plugin for the Spakky framework.
+
+An application loads it by name:
+
+```python
+import spakky.plugins.{{ stem.snake }}
+from spakky.core.application.application import SpakkyApplication
+from spakky.core.application.application_context import ApplicationContext
+
+app = (
+    SpakkyApplication(ApplicationContext())
+    .load_plugins(include={spakky.plugins.{{ stem.snake }}.PLUGIN_NAME})
+    .start()
+)
+```
+
+`src/spakky/plugins/{{ stem.snake }}/main.py` holds `initialize`, the entry
+point registered under `spakky.plugins` in `pyproject.toml`. Register the
+Pods and post-processors of the plugin there.
+
+```bash
+uv sync
+uv run ruff check .
+uv run pyrefly check
+uv run pytest
+```

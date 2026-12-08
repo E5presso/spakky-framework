@@ -1,0 +1,30 @@
+"""Tests of {{ class_name }}."""
+
+import pytest
+
+from {{ module }} import (
+    {{ class_name }},
+    {{ class_name }}NameEmptyError,
+)
+
+
+def test_create_with_name_expect_new_uid_and_name() -> None:
+    """A created {{ class_name }} keeps its name and gets a uid of its own."""
+    first = {{ class_name }}.create(name="first")
+    second = {{ class_name }}.create(name="second")
+
+    assert first.name == "first"
+    assert first != second
+
+
+def test_create_with_empty_name_expect_validation_error() -> None:
+    """A {{ class_name }} without a name is rejected."""
+    with pytest.raises({{ class_name }}NameEmptyError):
+        {{ class_name }}.create(name="")
+
+
+def test_equality_with_same_uid_expect_equal() -> None:
+    """Two instances with one uid are the same {{ class_name }}."""
+    original = {{ class_name }}.create(name="original")
+
+    assert {{ class_name }}(uid=original.uid, name="renamed") == original

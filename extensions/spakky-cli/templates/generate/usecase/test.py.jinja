@@ -1,0 +1,22 @@
+"""Tests of {{ class_name }}."""
+
+from spakky.core.application.application import SpakkyApplication
+from spakky.core.application.application_context import ApplicationContext
+
+from {{ module }} import (
+    {{ class_name }},
+)
+
+
+async def test_execute_from_container_expect_carried_out() -> None:
+    """The container provides the use case, and it runs."""
+    application = SpakkyApplication(ApplicationContext())
+    application.add({{ class_name }})
+    application.start()
+
+    try:
+        carried_out = await application.container.get({{ class_name }}).execute()
+    finally:
+        application.stop()
+
+    assert carried_out is True

@@ -1,0 +1,25 @@
+"""Tests of {{ class_name }}."""
+
+from uuid import UUID
+
+from {{ module }} import (
+    {{ class_name }},
+)
+
+SUBJECT_ID = UUID("018f0000-0000-7000-8000-000000000001")
+
+
+def test_init_with_subject_expect_named_event_of_that_subject() -> None:
+    """The event carries its subject and is named after its class."""
+    event = {{ class_name }}(subject_id=SUBJECT_ID)
+
+    assert event.subject_id == SUBJECT_ID
+    assert event.event_name == "{{ class_name }}"
+
+
+def test_equality_with_two_occurrences_expect_not_equal() -> None:
+    """Two occurrences about one subject are different events."""
+    first = {{ class_name }}(subject_id=SUBJECT_ID)
+    second = {{ class_name }}(subject_id=SUBJECT_ID)
+
+    assert first != second

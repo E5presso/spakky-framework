@@ -1,0 +1,12 @@
+"""{{ class_name }} domain event."""
+
+from uuid import UUID
+
+from spakky.domain.models.event import AbstractDomainEvent
+
+
+class {{ class_name }}(AbstractDomainEvent):
+    """{{ class_name }}: something that happened inside this bounded context."""
+
+    subject_id: UUID
+    """The aggregate the event is about."""

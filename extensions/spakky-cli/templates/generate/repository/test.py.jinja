@@ -1,0 +1,39 @@
+"""Tests of {{ class_name }}."""
+
+import pytest
+from spakky.data.persistency.repository import EntityNotFoundError
+
+{% for item in [{"module": target.module, "name": target.class_name}, {"module": module, "name": class_name}] | sort(attribute="module") %}
+from {{ item.module }} import (
+    {{ item.name }},
+)
+{% endfor %}
+
+
+async def test_save_then_get_expect_same_aggregate() -> None:
+    """A saved {{ target.class_name }} is found by its uid."""
+    repository = {{ class_name }}()
+    created = {{ target.class_name }}.create(name="sample")
+    saved = await repository.save(created)
+
+    assert await repository.get(saved.uid) == saved
+    assert await repository.contains(saved.uid) is True
+
+
+async def test_get_with_unknown_uid_expect_not_found_error() -> None:
+    """Asking for a {{ target.class_name }} that was never saved fails."""
+    repository = {{ class_name }}()
+
+    with pytest.raises(EntityNotFoundError):
+        await repository.get({{ target.class_name }}.next_id())
+
+
+async def test_delete_after_save_expect_gone() -> None:
+    """A deleted {{ target.class_name }} is no longer found."""
+    repository = {{ class_name }}()
+    created = {{ target.class_name }}.create(name="sample")
+    saved = await repository.save(created)
+
+    await repository.delete(saved)
+
+    assert await repository.get_or_none(saved.uid) is None

@@ -1,0 +1,58 @@
+"""`@{{ stem.pascal }}()` and the aspects that act on it."""
+
+from dataclasses import dataclass
+from inspect import iscoroutinefunction
+from logging import getLogger
+from typing import Any, override
+
+from spakky.core.aop.aspect import Aspect, AsyncAspect
+from spakky.core.aop.interfaces.aspect import IAspect, IAsyncAspect
+from spakky.core.aop.pointcut import Around
+from spakky.core.common.annotation import FunctionAnnotation
+from spakky.core.common.types import AsyncFunc, Func
+from spakky.core.pod.annotations.order import Order
+
+logger = getLogger(__name__)
+
+
+@dataclass
+class {{ stem.pascal }}(FunctionAnnotation):
+    """Marks a method for {{ class_name }}."""
+
+
+@Order(0)
+@AsyncAspect()
+class Async{{ class_name }}(IAsyncAspect):
+    """Acts around async methods marked with `@{{ stem.pascal }}()`."""
+
+    @Around(lambda x: {{ stem.pascal }}.exists(x) and iscoroutinefunction(x))
+    @override
+    async def around_async(
+        self,
+        joinpoint: AsyncFunc,
+        *args: Any,  # an aspect wraps methods of any signature
+        **kwargs: Any,
+    ) -> Any:
+        logger.info("{{ stem.pascal }} before %s", joinpoint.__qualname__)
+        result = await joinpoint(*args, **kwargs)
+        logger.info("{{ stem.pascal }} after %s", joinpoint.__qualname__)
+        return result
+
+
+@Order(0)
+@Aspect()
+class {{ class_name }}(IAspect):
+    """Acts around sync methods marked with `@{{ stem.pascal }}()`."""
+
+    @Around(lambda x: {{ stem.pascal }}.exists(x) and not iscoroutinefunction(x))
+    @override
+    def around(
+        self,
+        joinpoint: Func,
+        *args: Any,  # an aspect wraps methods of any signature
+        **kwargs: Any,
+    ) -> Any:
+        logger.info("{{ stem.pascal }} before %s", joinpoint.__qualname__)
+        result = joinpoint(*args, **kwargs)
+        logger.info("{{ stem.pascal }} after %s", joinpoint.__qualname__)
+        return result

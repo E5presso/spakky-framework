@@ -1,0 +1,32 @@
+"""Tests of {{ class_name }}."""
+
+import spakky.plugins.fastapi
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from spakky.core.application.application import SpakkyApplication
+from spakky.core.application.application_context import ApplicationContext
+
+from {{ module }} import (
+    {{ class_name }},
+)
+
+HTTP_OK = 200
+
+
+def test_get_{{ stem.snake }}_with_id_expect_resource_of_that_id() -> None:
+    """GET /{{ stem.plural_kebab }}/{id} answers with the resource of that id."""
+    application = (
+        SpakkyApplication(ApplicationContext())
+        .load_plugins(include={spakky.plugins.fastapi.PLUGIN_NAME})
+        .add({{ class_name }})
+        .start()
+    )
+    client = TestClient(application.container.get(FastAPI))
+
+    try:
+        response = client.get("/{{ stem.plural_kebab }}/42")
+    finally:
+        application.stop()
+
+    assert response.status_code == HTTP_OK
+    assert response.json() == {"id": "42"}

@@ -1,0 +1,25 @@
+"""Use case that greets someone by name."""
+
+from spakky.core.stereotype.usecase import UseCase
+{% if "logging" in plugins %}
+from spakky.plugins.logging.annotation import logged
+{% endif %}
+
+
+@UseCase()
+class GreetUseCase:
+    """Greets someone by name."""
+
+{% if "logging" in plugins %}
+    @logged()
+{% endif %}
+    def execute(self, name: str) -> str:
+        """Build the greeting.
+
+        Args:
+            name: Who to greet.
+
+        Returns:
+            The greeting.
+        """
+        return f"Hello, {name}!"

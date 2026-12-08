@@ -1,0 +1,58 @@
+# {{ project }}
+
+{{ description }}
+
+Created with `spakky init --template {{ template }}`.
+
+## Setup
+
+```bash
+uv sync
+cp .env.example .env
+```
+
+`.env.example` lists the environment variables of the plugins this project
+uses. Variables that are not commented out are required.
+
+## Run
+
+```bash
+{% if run.kind == "asgi" %}
+uv run --env-file .env uvicorn {{ run.target }} --reload
+{% elif run.kind == "celery" %}
+uv run --env-file .env celery -A {{ run.target }} worker
+{% else %}
+uv run --env-file .env python -m {{ run.target }}{% if template == "cli" %} greetings greet Spakky{% endif %}
+
+{% endif %}
+```
+
+## Check
+
+```bash
+uv run ruff check .
+uv run ruff format --check .
+uv run pyrefly check
+uv run pytest
+uv run spakky pods .
+```
+
+## Layout
+
+| Path | Holds |
+|------|-------|
+| `src/{{ package }}/main.py` | Entry point |
+| `src/{{ package }}/bootstrap.py` | `create_application()`: loads plugins and scans the package |
+| `src/{{ package }}/domain/` | Entities, value objects, events |
+| `src/{{ package }}/application/` | Use cases and handlers |
+| `src/{{ package }}/infrastructure/` | Repositories and settings |
+| `src/{{ package }}/interfaces/` | Controllers |
+| `tests/` | Tests, in the same layout as the package |
+
+## Grow
+
+```bash
+uv run spakky catalog                    # plugins, templates and generate kinds
+uv run spakky add sqlalchemy             # add a plugin
+uv run spakky generate usecase PlaceOrder
+```

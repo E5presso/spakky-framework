@@ -1,0 +1,25 @@
+"""Tests of {{ class_name }}."""
+
+import pytest
+
+from {{ module }} import (
+    {{ class_name }},
+    {{ class_name }}NameEmptyError,
+)
+
+
+def test_create_with_name_expect_created_event_recorded() -> None:
+    """Creating a {{ class_name }} records one Created event that names it."""
+    created = {{ class_name }}.create(name="sample")
+
+    assert created.name == "sample"
+    assert len(created.events) == 1
+    event = created.events[0]
+    assert isinstance(event, {{ class_name }}.Created)
+    assert event.{{ snake }}_id == created.uid
+
+
+def test_create_with_empty_name_expect_validation_error() -> None:
+    """A {{ class_name }} without a name is rejected."""
+    with pytest.raises({{ class_name }}NameEmptyError):
+        {{ class_name }}.create(name="")

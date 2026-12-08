@@ -1,0 +1,22 @@
+"""Tests of {{ class_name }}."""
+
+from spakky.core.application.application import SpakkyApplication
+from spakky.core.application.application_context import ApplicationContext
+
+from {{ module }} import (
+    {{ class_name }},
+)
+
+
+def test_describe_from_container_expect_name() -> None:
+    """The container provides the Pod, and it names itself."""
+    application = SpakkyApplication(ApplicationContext())
+    application.add({{ class_name }})
+    application.start()
+
+    try:
+        description = application.container.get({{ class_name }}).describe()
+    finally:
+        application.stop()
+
+    assert description == "{{ stem.kebab }}"

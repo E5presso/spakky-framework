@@ -1,0 +1,19 @@
+"""Commands under `{{ stem.kebab }}`."""
+
+from spakky.plugins.typer.stereotypes.cli_controller import CliController, command
+from typer import echo
+
+
+@CliController("{{ stem.kebab }}")
+class {{ class_name }}:
+    """The `{{ stem.kebab }}` command group."""
+
+    @command("show")
+    def show(self, name: str) -> None:
+        """Print the given name."""
+        echo(f"{{ stem.kebab }}: {name}")
+
+    @command("list")
+    def list_all(self) -> None:
+        """Print the name of this command group."""
+        echo("{{ stem.kebab }}")

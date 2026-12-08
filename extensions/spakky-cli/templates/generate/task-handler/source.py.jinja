@@ -1,0 +1,20 @@
+"""{{ class_name }}."""
+
+from spakky.task.stereotype.task_handler import TaskHandler, task
+
+
+@TaskHandler()
+class {{ class_name }}:
+    """Tasks of {{ stem.words }}."""
+
+    @task
+    def run(self, subject: str) -> str:
+        """Carry the task out.
+
+        Args:
+            subject: What the task works on.
+
+        Returns:
+            What the task worked on.
+        """
+        return subject

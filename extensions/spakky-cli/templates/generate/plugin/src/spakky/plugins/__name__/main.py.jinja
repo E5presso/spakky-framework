@@ -1,0 +1,14 @@
+"""Plugin initialization entry point."""
+
+from spakky.core.application.application import SpakkyApplication
+
+from spakky.plugins.{{ stem.snake }}.service import {{ stem.pascal }}Service
+
+
+def initialize(app: SpakkyApplication) -> None:
+    """Register the Pods and post-processors of this plugin.
+
+    Args:
+        app: The application that loads the plugin.
+    """
+    app.add({{ stem.pascal }}Service)

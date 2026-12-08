@@ -1,0 +1,30 @@
+"""HTTP routes under `/greetings`."""
+
+from pydantic import BaseModel
+from spakky.plugins.fastapi.routes import get
+from spakky.plugins.fastapi.stereotypes.api_controller import ApiController
+
+from {{ package }}.application.usecases.greet_use_case import (
+    GreetUseCase,
+)
+
+
+class GreetingResponse(BaseModel):
+    """Body of a greeting response."""
+
+    message: str
+
+
+@ApiController("/greetings")
+class GreetingController:
+    """Greets the caller over HTTP."""
+
+    _greet: GreetUseCase
+
+    def __init__(self, greet: GreetUseCase) -> None:
+        self._greet = greet
+
+    @get("/{name}")
+    async def greet(self, name: str) -> GreetingResponse:
+        """Greet the given name."""
+        return GreetingResponse(message=self._greet.execute(name))

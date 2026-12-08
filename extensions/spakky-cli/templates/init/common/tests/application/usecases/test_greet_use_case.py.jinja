@@ -1,0 +1,10 @@
+"""Tests of GreetUseCase."""
+
+from {{ package }}.application.usecases.greet_use_case import (
+    GreetUseCase,
+)
+
+
+def test_execute_with_name_expect_greeting() -> None:
+    """A name is greeted by that name."""
+    assert GreetUseCase().execute("Spakky") == "Hello, Spakky!"

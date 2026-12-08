@@ -1,0 +1,24 @@
+"""{{ class_name }} value object."""
+
+from typing import override
+
+from spakky.domain.error import AbstractDomainValidationError
+from spakky.domain.models.value_object import AbstractValueObject
+
+
+class {{ class_name }}EmptyError(AbstractDomainValidationError):
+    """Raised when a {{ class_name }} is empty."""
+
+    message = "{{ class_name }} must not be empty."
+
+
+class {{ class_name }}(AbstractValueObject):
+    """{{ class_name }}, compared by its value."""
+
+    value: str
+
+    @override
+    def validate(self) -> None:
+        """Check the invariants; runs on creation."""
+        if not self.value:
+            raise {{ class_name }}EmptyError

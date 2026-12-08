@@ -1,0 +1,16 @@
+"""{{ class_name }}."""
+
+from spakky.core.stereotype.usecase import UseCase
+
+
+@UseCase()
+class {{ class_name }}:
+    """{{ stem.words | capitalize }}."""
+
+    async def execute(self) -> bool:
+        """Run the use case.
+
+        Returns:
+            Whether it was carried out.
+        """
+        return True

@@ -1,0 +1,32 @@
+"""Tests of {{ class_name }}."""
+
+import spakky.plugins.typer
+from spakky.core.application.application import SpakkyApplication
+from spakky.core.application.application_context import ApplicationContext
+from typer import Typer
+from typer.testing import CliRunner
+
+from {{ module }} import (
+    {{ class_name }},
+)
+
+
+def test_show_with_name_expect_name_printed() -> None:
+    """`{{ stem.kebab }} show <name>` prints that name."""
+    application = (
+        SpakkyApplication(ApplicationContext())
+        .load_plugins(include={spakky.plugins.typer.PLUGIN_NAME})
+        .add({{ class_name }})
+        .start()
+    )
+
+    try:
+        result = CliRunner().invoke(
+            application.container.get(Typer),
+            ["{{ stem.kebab }}", "show", "sample"],
+        )
+    finally:
+        application.stop()
+
+    assert result.exit_code == 0
+    assert "{{ stem.kebab }}: sample" in result.output

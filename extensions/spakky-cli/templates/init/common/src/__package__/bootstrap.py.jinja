@@ -1,0 +1,27 @@
+"""Builds the application container."""
+
+from spakky.core.application.application import SpakkyApplication
+from spakky.core.application.application_context import ApplicationContext
+from spakky.core.application.plugin import Plugin
+
+import {{ package }}
+
+MAIN_MODULE = "{{ package }}.main"
+"""The entry point, which is not scanned: it starts the application itself."""
+
+
+def create_application(plugins: set[Plugin] | None = None) -> SpakkyApplication:
+    """Load plugins, scan this package and start the container.
+
+    Args:
+        plugins: Plugins to load. None loads every installed plugin.
+
+    Returns:
+        The started application.
+    """
+    return (
+        SpakkyApplication(ApplicationContext())
+        .load_plugins(include=plugins)
+        .scan({{ package }}, exclude={MAIN_MODULE})
+        .start()
+    )

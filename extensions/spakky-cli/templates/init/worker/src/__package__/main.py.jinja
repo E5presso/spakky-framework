@@ -1,0 +1,10 @@
+"""Celery entry point: `celery -A {{ run.target }} worker`."""
+
+from celery import Celery
+
+from {{ package }}.bootstrap import (
+    create_application,
+)
+
+application = create_application()
+celery: Celery = application.container.get(Celery)

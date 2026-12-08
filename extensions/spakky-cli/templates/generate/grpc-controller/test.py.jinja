@@ -1,0 +1,17 @@
+"""Tests of {{ class_name }}."""
+
+from {{ module }} import (
+    {{ class_name }},
+    {{ stem.pascal }}LookupRequest,
+)
+
+
+async def test_get_{{ stem.snake }}_with_id_expect_resource_of_that_id() -> None:
+    """The unary rpc answers with the resource of the requested id."""
+    controller = {{ class_name }}()
+
+    request = {{ stem.pascal }}LookupRequest(id="42")
+
+    response = await controller.get_{{ stem.snake }}(request)
+
+    assert response.id == "42"

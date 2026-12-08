@@ -1,0 +1,28 @@
+"""Commands under `greetings`."""
+
+from spakky.plugins.typer.stereotypes.cli_controller import CliController, command
+from typer import echo
+
+from {{ package }}.application.usecases.greet_use_case import (
+    GreetUseCase,
+)
+
+
+@CliController("greetings")
+class GreetingCliController:
+    """Greets from the command line."""
+
+    _greet: GreetUseCase
+
+    def __init__(self, greet: GreetUseCase) -> None:
+        self._greet = greet
+
+    @command("greet")
+    def greet(self, name: str) -> None:
+        """Print the greeting of the given name."""
+        echo(self._greet.execute(name))
+
+    @command("version")
+    def version(self) -> None:
+        """Print the name of this application."""
+        echo("{{ project }}")

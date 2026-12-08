@@ -1,0 +1,33 @@
+"""gRPC service {{ stem.pascal }}Service."""
+
+from pydantic import BaseModel
+from spakky.plugins.grpc.decorators.rpc import RpcMethodType, rpc
+from spakky.plugins.grpc.stereotypes.grpc_controller import GrpcController
+
+
+class {{ stem.pascal }}LookupRequest(BaseModel):
+    """Request of `get_{{ stem.snake }}`."""
+
+    id: str
+
+
+class {{ stem.pascal }}LookupResponse(BaseModel):
+    """Response of `get_{{ stem.snake }}`."""
+
+    id: str
+
+
+@GrpcController(
+    package="{{ package }}.{{ stem.snake }}",
+    service_name="{{ stem.pascal }}Service",
+)
+class {{ class_name }}:
+    """Serves {{ stem.words }} resources over gRPC."""
+
+    @rpc(method_type=RpcMethodType.UNARY)
+    async def get_{{ stem.snake }}(
+        self,
+        request: {{ stem.pascal }}LookupRequest,
+    ) -> {{ stem.pascal }}LookupResponse:
+        """Return the {{ stem.words }} with the given id."""
+        return {{ stem.pascal }}LookupResponse(id=request.id)

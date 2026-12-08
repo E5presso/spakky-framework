@@ -1,0 +1,19 @@
+"""Tests of GreetingCliController."""
+
+from spakky.core.application.application import SpakkyApplication
+from typer import Typer
+from typer.testing import CliRunner
+
+
+def test_greet_with_name_expect_greeting_printed(
+    application: SpakkyApplication,
+) -> None:
+    """`greetings greet <name>` prints the greeting of that name."""
+    runner = CliRunner()
+
+    result = runner.invoke(
+        application.container.get(Typer), ["greetings", "greet", "Spakky"]
+    )
+
+    assert result.exit_code == 0
+    assert "Hello, Spakky!" in result.output

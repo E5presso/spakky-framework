@@ -1,0 +1,24 @@
+"""HTTP routes under `/{{ stem.plural_kebab }}`."""
+
+from pydantic import BaseModel
+from spakky.plugins.fastapi.routes import get
+from spakky.plugins.fastapi.stereotypes.api_controller import ApiController
+
+
+class {{ stem.pascal }}Response(BaseModel):
+    """Body of a {{ stem.pascal }} response."""
+
+    id: str
+
+
+@ApiController("/{{ stem.plural_kebab }}")
+class {{ class_name }}:
+    """Serves {{ stem.words }} resources over HTTP."""
+
+    @get("/{{ '{' }}{{ stem.snake }}_id{{ '}' }}")
+    async def get_{{ stem.snake }}(
+        self,
+        {{ stem.snake }}_id: str,
+    ) -> {{ stem.pascal }}Response:
+        """Return the {{ stem.words }} with the given id."""
+        return {{ stem.pascal }}Response(id={{ stem.snake }}_id)

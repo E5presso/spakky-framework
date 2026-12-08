@@ -1,0 +1,92 @@
+"""{{ class_name }}."""
+
+from collections.abc import Sequence
+from typing import override
+from uuid import UUID
+
+from spakky.data.persistency.repository import (
+    EntityNotFoundError,
+    IAsyncGenericRepository,
+)
+from spakky.data.stereotype.repository import Repository
+
+from {{ target.module }} import (
+    {{ target.class_name }},
+)
+
+
+@Repository()
+class {{ class_name }}(
+    IAsyncGenericRepository[{{ target.class_name }}, UUID],
+):
+    """Keeps {{ target.class_name }} aggregates in memory.
+
+    Replace the dictionary with a real store when the project gets one.
+    """
+
+    _stored: dict[UUID, {{ target.class_name }}]
+
+    def __init__(self) -> None:
+        self._stored = {}
+
+    @override
+    async def get(self, aggregate_id: UUID) -> {{ target.class_name }}:
+        found = self._stored.get(aggregate_id)
+        if found is None:
+            raise EntityNotFoundError
+        return found
+
+    @override
+    async def get_or_none(
+        self,
+        aggregate_id: UUID,
+    ) -> {{ target.class_name }} | None:
+        return self._stored.get(aggregate_id)
+
+    @override
+    async def contains(self, aggregate_id: UUID) -> bool:
+        return aggregate_id in self._stored
+
+    @override
+    async def range(
+        self,
+        aggregate_ids: Sequence[UUID],
+    ) -> Sequence[{{ target.class_name }}]:
+        return [
+            self._stored[aggregate_id]
+            for aggregate_id in aggregate_ids
+            if aggregate_id in self._stored
+        ]
+
+    @override
+    async def save(
+        self,
+        aggregate: {{ target.class_name }},
+    ) -> {{ target.class_name }}:
+        self._stored[aggregate.uid] = aggregate
+        aggregate.mark_persisted()
+        return aggregate
+
+    @override
+    async def save_all(
+        self,
+        aggregates: Sequence[{{ target.class_name }}],
+    ) -> Sequence[{{ target.class_name }}]:
+        return [await self.save(aggregate) for aggregate in aggregates]
+
+    @override
+    async def delete(
+        self,
+        aggregate: {{ target.class_name }},
+    ) -> {{ target.class_name }}:
+        if aggregate.uid not in self._stored:
+            raise EntityNotFoundError
+        del self._stored[aggregate.uid]
+        return aggregate
+
+    @override
+    async def delete_all(
+        self,
+        aggregates: Sequence[{{ target.class_name }}],
+    ) -> Sequence[{{ target.class_name }}]:
+        return [await self.delete(aggregate) for aggregate in aggregates]

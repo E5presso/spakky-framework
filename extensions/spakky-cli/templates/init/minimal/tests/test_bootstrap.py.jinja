@@ -1,0 +1,16 @@
+"""Tests of create_application."""
+
+from spakky.core.application.application import SpakkyApplication
+
+from {{ package }}.application.usecases.greet_use_case import (
+    GreetUseCase,
+)
+
+
+def test_create_application_with_scanned_package_expect_use_case_resolved(
+    application: SpakkyApplication,
+) -> None:
+    """The container holds the use case found by scanning the package."""
+    use_case = application.container.get(GreetUseCase)
+
+    assert use_case.execute("Spakky") == "Hello, Spakky!"
