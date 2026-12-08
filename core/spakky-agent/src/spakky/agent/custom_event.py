@@ -20,6 +20,7 @@ directly: a slow or disconnected consumer does not let the run race ahead.
 """
 
 from asyncio import AbstractEventLoop, Queue, Task, create_task, get_running_loop, wait
+from collections import deque
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextvars import ContextVar, copy_context
 
@@ -36,6 +37,8 @@ class _AgentCustomEventChannel:
         self._loop: AbstractEventLoop = get_running_loop()
         # ``None`` marks the end of the source; nothing is queued after it.
         self._queue: Queue[AgentEvent | None] = Queue()
+        # Custom events emitted from worker threads, not yet moved to the queue.
+        self._from_threads: deque[CustomEvent] = deque()
         self._open = True
 
     @property
@@ -54,7 +57,11 @@ class _AgentCustomEventChannel:
             return
         # ``asyncio.to_thread`` copies the context, so a worker thread sees this
         # channel; an asyncio queue is not thread-safe, so hop to the loop.
-        self._loop.call_soon_threadsafe(self._queue.put_nowait, event)
+        # The event waits in a thread-safe buffer the pump also drains: a
+        # source whose ``to_thread`` future is already done when awaited
+        # resumes without yielding to the loop, ahead of the scheduled drain.
+        self._from_threads.append(event)
+        self._loop.call_soon_threadsafe(self._drain_threads)
 
     async def next(self) -> AgentEvent | None:
         """Return the next merged item, or ``None`` once the source has ended."""
@@ -73,6 +80,7 @@ class _AgentCustomEventChannel:
                     # cancellation (a tool swallowed it, or failed during its
                     # cleanup) must not wait on a queue nobody drains.
                     break
+                self._drain_threads()
                 self._queue.put_nowait(event)
                 # Backpressure: resume the source only once the consumer has
                 # taken everything queued so far and asked for more.
@@ -86,7 +94,13 @@ class _AgentCustomEventChannel:
                     await events.aclose()
             finally:
                 self._open = False
+                self._drain_threads()
                 self._queue.put_nowait(None)
+
+    def _drain_threads(self) -> None:
+        """Move custom events emitted from worker threads to the queue, in order."""
+        while self._from_threads:
+            self._queue.put_nowait(self._from_threads.popleft())
 
     def _on_channel_loop(self) -> bool:
         try:
