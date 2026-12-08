@@ -1,6 +1,6 @@
 [project]
 name = "spakky-outbox"
-version = "14.1.0"
+version = "15.0.0"
 description = "Transactional Outbox pattern plugin for Spakky Framework"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -9,9 +9,9 @@ authors = [{ name = "Spakky", email = "sejong418@icloud.com" }]
 dependencies = [
     "pydantic>=2.12.5",
     "pydantic-settings>=2.13.1",
-    "spakky-data>=14.1.0",
-    "spakky-event>=14.1.0",
-    "spakky-tracing>=14.1.0",
+    "spakky-data>=15.0.0",
+    "spakky-event>=15.0.0",
+    "spakky-tracing>=15.0.0",
 ]
 
 [project.entry-points."spakky.plugins"]

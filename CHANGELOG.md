@@ -1,3 +1,20 @@
+## v15.0.0 (2026-12-08)
+
+### BREAKING CHANGE
+
+- Propagation.REQUIRED와 Propagation.REQUIRES_NEW가 없어졌습니다. Propagation.JOIN과 Propagation.SEPARATE로 바꿔 쓰세요.
+
+### Feat
+
+- **data**: Propagation 옵션 이름을 JOIN과 SEPARATE로 바꿉니다 (#600)
+- **extensions**: 시작하기 화면의 본문을 한국어로 보여주고 개발 도구를 0.2.1로 올립니다 (#597)
+- **extensions**: 주입될 Pod를 인레이 힌트로 보여주고 Pods 뷰를 서비스와 종류별로 정리하며 한국어를 지원합니다 (#595)
+
+### Fix
+
+- **extensions**: 주입 후보를 애플리케이션별로 세고 개발 도구를 0.2.2로 올립니다 (#598)
+- **extensions**: 테스트와 예제의 Pod를 애플리케이션 코드의 주입 후보에서 빼고 개발 도구를 0.1.2로 올립니다 (#594)
+
 ## v14.1.0 (2026-12-07)
 
 ### Feat
