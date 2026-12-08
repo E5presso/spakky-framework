@@ -421,6 +421,43 @@ mod with_a_fake_uv {
         assert_eq!(child.wait().expect("wait for spakky").code(), Some(9));
     }
 
+    /// `uv run` keeps Ctrl+C to itself when stdin is a terminal and the
+    /// application is in its process group: it takes the terminal to have
+    /// delivered it. With `--watch` the terminal delivers it to `spakky` alone.
+    #[test]
+    fn run_watching_interrupted_with_a_terminal_on_stdin_expect_the_application_interrupted_once() {
+        let scratch = Scratch::new("run-watch-int-terminal");
+        project(&scratch, Some(("module", "shop.main")));
+        let ready = scratch.path("ready");
+        let interrupts = scratch.path("interrupts");
+        // A `uv` that does not pass the interrupt on, and an application that counts them.
+        let uv = scratch.script(
+            "uv",
+            &format!(
+                "trap : INT\nsh -c 'trap \"echo interrupted >> {interrupts}; exit 0\" INT; touch {ready}; while :; do sleep 0.05; done'\nexit 0\n",
+                interrupts = interrupts.display(),
+                ready = ready.display()
+            ),
+        );
+        let terminal = nix::pty::openpty(None, None).expect("open a pseudo terminal");
+        let mut child = Command::new(env!("CARGO_BIN_EXE_spakky"))
+            .args(["run", "--watch"])
+            .current_dir(&scratch.root)
+            .env("SPAKKY_UV", &uv)
+            .stdin(Stdio::from(terminal.slave))
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("start spakky");
+        wait_for(&ready);
+
+        signal(&child, "-INT");
+
+        assert_eq!(child.wait().expect("wait for spakky").code(), Some(0));
+        let counted = std::fs::read_to_string(&interrupts).expect("read the interrupts");
+        assert_eq!(counted.lines().count(), 1);
+    }
+
     fn alive(process: &str) -> bool {
         Command::new("kill")
             .args(["-0", process])

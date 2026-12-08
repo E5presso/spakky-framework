@@ -33,5 +33,8 @@ toml_edit = "0.25.21"
 nix = { version = "0.32.0", default-features = false, features = ["signal"] }
 signal-hook = "0.4.6"
 
+[target."cfg(unix)".dev-dependencies]
+nix = { version = "0.32.0", default-features = false, features = ["term"] }
+
 [target."cfg(windows)".dependencies]
 ctrlc = "3.5.4"

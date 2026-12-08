@@ -286,28 +286,34 @@ fn grace() -> Duration {
 ///
 /// A terminal sends Ctrl+C to every process in the foreground, the program
 /// included; sending it again would be a second Ctrl+C, which many programs
-/// take as "stop at once". So `SIGINT` is passed on only when stdin is not a
-/// terminal, which is how `uv run` decides too. A `grouped` program is not in
-/// the foreground of the terminal and gets nothing from it, so Ctrl+C is
-/// always passed on to it. `SIGTERM` and `SIGHUP` reach this process alone
-/// and are always passed on.
+/// take as "stop at once". So without a group of its own, `SIGINT` is passed
+/// on only when stdin is not a terminal, which is how `uv run` decides too.
 ///
-/// The signal goes to the program alone, not to its group: `uv run` passes
-/// it on to the application, which would otherwise get it twice, and a second
-/// Ctrl+C makes a server or a worker drop what it is doing.
+/// A `grouped` program is not in the foreground of the terminal and gets
+/// nothing from it, so Ctrl+C is always passed on. Who gets it depends on
+/// stdin: `uv run` does not pass `SIGINT` on to an application in its own
+/// process group while stdin is a terminal, because it takes the terminal to
+/// have delivered it already. In that case the signal goes to the whole
+/// group, and the application gets it once. Otherwise it goes to `uv` alone,
+/// which passes it on; sending it to the group as well would be a second
+/// Ctrl+C, which makes a server or a worker drop what it is doing.
+///
+/// `SIGTERM` and `SIGHUP` reach this process alone and `uv run` always
+/// passes them on, so they go to `uv` alone.
 #[cfg(unix)]
 fn forward(child: &Child, reason: Stop, grouped: bool) {
     use std::io::IsTerminal;
 
     use nix::sys::signal::Signal;
 
-    let signal = match reason {
-        Stop::Interrupt if !grouped && io::stdin().is_terminal() => return,
-        Stop::Interrupt => Signal::SIGINT,
-        Stop::Terminate => Signal::SIGTERM,
-        Stop::Hangup => Signal::SIGHUP,
+    let interactive = io::stdin().is_terminal();
+    let (signal, whole_group) = match reason {
+        Stop::Interrupt if !grouped && interactive => return,
+        Stop::Interrupt => (Signal::SIGINT, grouped && interactive),
+        Stop::Terminate => (Signal::SIGTERM, false),
+        Stop::Hangup => (Signal::SIGHUP, false),
     };
-    send(child, signal, false);
+    send(child, signal, whole_group);
 }
 
 /// The console has already delivered Ctrl+C to the program; there is nothing to pass on.
