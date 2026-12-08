@@ -1,7 +1,15 @@
 """Tests for the run-scoped custom event channel and its merged stream."""
 
-from asyncio import CancelledError, Event, create_task, sleep, to_thread
-from collections.abc import AsyncGenerator, AsyncIterator
+from asyncio import (
+    CancelledError,
+    Event,
+    create_task,
+    get_running_loop,
+    sleep,
+    to_thread,
+)
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from contextvars import Context, copy_context
 
 import pytest
@@ -34,6 +42,21 @@ _FINISHED = RunFinishedEvent(_ATTRIBUTION)
 # Loop turns granted to a pump task that must *not* make progress; each turn is
 # a bare reschedule, not a timed wait.
 _LOOP_TURNS = 5
+
+
+class _FinishedOnSubmitExecutor(ThreadPoolExecutor):
+    """Executor whose work is already done when ``submit`` returns.
+
+    ``to_thread`` then awaits a finished future, so the source resumes without
+    yielding to the loop. That is the ordering a fast worker produces by chance.
+    """
+
+    def submit[**P, T](
+        self, fn: Callable[P, T], /, *args: P.args, **kwargs: P.kwargs
+    ) -> Future[T]:
+        future = super().submit(fn, *args, **kwargs)
+        wait([future])
+        return future
 
 
 class _SourceFailure(Exception):
@@ -353,6 +376,48 @@ async def test_merge_emit_from_worker_thread_expect_delivered_in_order() -> None
     merged = [event async for event in AgentCustomEvents.merge(source(), _ATTRIBUTION)]
 
     assert _names(merged) == ["myapp.from_thread", "run_started"]
+
+
+async def test_merge_emit_from_finished_worker_thread_expect_before_source_event() -> (
+    None
+):
+    """워커 스레드가 await 전에 끝나도 그 emit이 다음 source 이벤트보다 먼저 나간다."""
+    get_running_loop().set_default_executor(_FinishedOnSubmitExecutor())
+
+    async def source() -> AsyncGenerator[AgentEvent, None]:
+        await to_thread(AgentCustomEvents.emit, "myapp.from_thread", 1)
+        yield _STARTED
+
+    merged = [event async for event in AgentCustomEvents.merge(source(), _ATTRIBUTION)]
+
+    assert _names(merged) == ["myapp.from_thread", "run_started"]
+
+
+async def test_merge_emit_from_thread_then_loop_expect_emit_order_kept() -> None:
+    """워커 스레드의 emit 뒤에 루프에서 emit하면 낸 순서대로 나간다."""
+    get_running_loop().set_default_executor(_FinishedOnSubmitExecutor())
+
+    async def source() -> AsyncGenerator[AgentEvent, None]:
+        await to_thread(AgentCustomEvents.emit, "myapp.from_thread", 1)
+        AgentCustomEvents.emit("myapp.from_loop", 2)
+        yield _STARTED
+
+    merged = [event async for event in AgentCustomEvents.merge(source(), _ATTRIBUTION)]
+
+    assert _names(merged) == ["myapp.from_thread", "myapp.from_loop", "run_started"]
+
+
+async def test_merge_emit_from_thread_then_source_ends_expect_delivered() -> None:
+    """워커 스레드의 emit 직후 source가 끝나도 그 이벤트가 전달된다."""
+    get_running_loop().set_default_executor(_FinishedOnSubmitExecutor())
+
+    async def source() -> AsyncGenerator[AgentEvent, None]:
+        yield _STARTED
+        await to_thread(AgentCustomEvents.emit, "myapp.from_thread", 1)
+
+    merged = [event async for event in AgentCustomEvents.merge(source(), _ATTRIBUTION)]
+
+    assert _names(merged) == ["run_started", "myapp.from_thread"]
 
 
 async def test_merge_nested_expect_innermost_channel_then_outer_restored() -> None:

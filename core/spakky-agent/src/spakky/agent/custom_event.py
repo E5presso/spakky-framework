@@ -53,6 +53,8 @@ class _AgentCustomEventChannel:
     def put(self, event: CustomEvent) -> None:
         """Queue a custom event from the run's loop or from a worker thread."""
         if self._on_channel_loop():
+            # Events a worker thread emitted earlier go first.
+            self._drain_threads()
             self._queue.put_nowait(event)
             return
         # ``asyncio.to_thread`` copies the context, so a worker thread sees this
