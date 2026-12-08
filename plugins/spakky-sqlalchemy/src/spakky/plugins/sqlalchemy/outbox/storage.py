@@ -89,7 +89,10 @@ def _claimable_condition(
     )
 
 
-def _partition_key_head_ids() -> Select[tuple[str | None, UUID]]:
+# SQLAlchemy 2.1 types Select and Row with one argument per column, while the
+# 2.0 classes accept a single type argument at runtime. The two-column forms
+# below are string annotations so that importing this module works on both.
+def _partition_key_head_ids() -> "Select[str | None, UUID]":
     """Select the oldest undelivered message id of every partition key.
 
     Expressed as a correlated `NOT EXISTS` rather than `DISTINCT ON` so that
@@ -118,7 +121,7 @@ def _partition_key_head_ids() -> Select[tuple[str | None, UUID]]:
 
 
 def _keys_headed_elsewhere(
-    heads: Sequence[Row[tuple[str | None, UUID]]],
+    heads: "Sequence[Row[str | None, UUID]]",
     candidates: Sequence[OutboxMessageTable],
 ) -> set[str | None]:
     """Partition keys whose head row this instance did not lock.

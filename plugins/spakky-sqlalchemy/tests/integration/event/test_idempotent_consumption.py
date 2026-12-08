@@ -26,7 +26,7 @@ async def ledger_rows(app: SpakkyApplication, order: str) -> list[tuple[str, str
             .where(LedgerEntryTable.order == order)
             .order_by(LedgerEntryTable.subscriber, LedgerEntryTable.handler)
         )
-        return [(row.subscriber, row.handler) for row in rows]
+        return [(subscriber, handler) for subscriber, handler in rows]
 
 
 async def inbox_count(app: SpakkyApplication, event: AbstractIntegrationEvent) -> int:

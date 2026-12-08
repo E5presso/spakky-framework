@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any, Self
+from typing import Any, Self, override
 from uuid import UUID
 
 import pytest
@@ -236,6 +236,11 @@ def test_stores_domain_version_with_type_without_python_type_expect_false() -> N
 
     class OpaqueVersion(UserDefinedType[str]):
         cache_ok = True
+
+        @property
+        @override
+        def python_type(self) -> type[str]:
+            raise NotImplementedError
 
     column: Column[str] = Column("version", OpaqueVersion())
 
