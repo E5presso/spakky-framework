@@ -454,6 +454,7 @@ fn init_with_failing_or_missing_uv_expect_failure_and_project_removed() {
     assert!(!scratch.path("app").exists());
 }
 
+#[cfg(unix)]
 #[test]
 fn init_into_existing_directory_with_failing_uv_expect_only_what_this_run_made_removed() {
     let scratch = Scratch::new("init-uv-fails-in-place");

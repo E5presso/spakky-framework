@@ -309,9 +309,9 @@ spakky run --print --json           # 실행하지 않고 명령만 냅니다
 | `--json` | `--print`와 함께만 씁니다. 명령을 JSON으로 냅니다. |
 
 - `spakky`의 종료 코드는 애플리케이션의 종료 코드입니다. 애플리케이션이 시그널로 끝나면 128에 시그널 번호를 더한 값입니다(`SIGKILL`이면 137).
-- Ctrl+C: 터미널은 Ctrl+C를 `spakky`와 애플리케이션에 함께 보냅니다. `spakky`는 끝나지 않고 애플리케이션이 끝나기를 기다립니다. 표준 입력이 터미널이 아니거나(에디터가 띄운 프로세스) `--watch`로 띄워 애플리케이션이 다른 프로세스 그룹에 있으면 `spakky`가 받은 `SIGINT`를 `uv`에 다시 보냅니다. `SIGTERM`과 `SIGHUP`은 언제나 다시 보냅니다. `uv run`이 쓰는 규칙과 같습니다. Windows에서는 콘솔이 Ctrl+C를 애플리케이션에 직접 보내므로 `spakky`는 기다리기만 합니다.
+- Ctrl+C: 터미널은 Ctrl+C를 `spakky`와 애플리케이션에 함께 보냅니다. `spakky`는 끝나지 않고 애플리케이션이 끝나기를 기다립니다. 표준 입력이 터미널이 아니면(에디터가 띄운 프로세스) `spakky`가 받은 `SIGINT`를 `uv`에 다시 보내고 `uv`가 애플리케이션에 전달합니다. `--watch`로 띄워 애플리케이션이 다른 프로세스 그룹에 있고 표준 입력이 터미널이면, `uv`가 `SIGINT`를 전달하지 않으므로 `spakky`가 그 프로세스 그룹 전체에 `SIGINT`를 한 번 보냅니다. `SIGTERM`과 `SIGHUP`은 언제나 다시 보냅니다. `uv run`이 쓰는 규칙과 같습니다. Windows에서는 콘솔이 Ctrl+C를 애플리케이션에 직접 보내므로 `spakky`는 기다리기만 합니다.
 - `--watch`(`celery`, `module`)가 다시 띄우는 변화는 `*.py`, `pyproject.toml`, `uv.lock`, `.env`로 시작하는 파일입니다. 숨김 폴더(`.venv`, `.git`, `.pytest_cache`)와 `venv`, `node_modules`, `__pycache__`, `build`, `dist` 아래는 보지 않습니다. 감시하는 곳은 프로젝트 폴더 바로 아래의 파일과 그 아래 폴더 전체입니다. 실행 중에 프로젝트 폴더 바로 아래에 새로 만든 폴더도 그때부터 감시합니다. 애플리케이션이 스스로 끝나면 `spakky`는 남아서 다음 변화에 다시 띄우고, Ctrl+C로 끝냅니다. 다시 띄울 때는 `uv`에 `SIGTERM`을 보내고(`uv`가 애플리케이션에 전달합니다), 5초 안에 끝나지 않으면 `uv`와 그 아래에서 뜬 프로세스를 모두 강제로 끝냅니다. 그래서 `SIGTERM`을 받고도 하던 태스크를 마저 하는 worker가 새 worker 옆에 남지 않습니다. 기다리는 시간은 환경 변수 `SPAKKY_STOP_GRACE_MS`(밀리초, 기본 5000)로 바꿉니다. Windows는 기다리지 않고 `taskkill /T /F`로 `uv`와 그 아래 Python을 함께 끝냅니다.
-- `--watch`(`celery`, `module`, `spakky test --watch`)로 띄운 프로그램은 Unix에서 자기 프로세스 그룹으로 뜹니다. 한꺼번에 끝내기 위해서입니다. 터미널의 Ctrl+C는 `spakky`만 받아 프로그램에 전달합니다. 이 프로그램은 터미널의 foreground가 아니어서 터미널 입력을 읽지 못합니다. `breakpoint()`나 `pytest --pdb`처럼 입력을 받는 작업은 `--watch` 없이 실행합니다. `--watch`가 없는 `spakky run`, `spakky test`는 전과 같이 터미널을 그대로 넘겨받습니다.
+- `--watch`(`celery`, `module`, `spakky test --watch`)로 띄운 프로그램은 Unix에서 자기 프로세스 그룹으로 뜹니다. 한꺼번에 끝내기 위해서입니다. 터미널의 Ctrl+C는 `spakky`만 받아 그 프로세스 그룹에 전달합니다. 이 프로그램은 터미널의 foreground가 아니어서 터미널 입력을 읽지 못합니다. `breakpoint()`나 `pytest --pdb`처럼 입력을 받는 작업은 `--watch` 없이 실행합니다. `--watch`가 없는 `spakky run`, `spakky test`는 전과 같이 터미널을 그대로 넘겨받습니다.
 - `[tool.spakky.run]`이 없고 `--kind`, `--target`도 없으면 `pyproject.toml`에 적을 표를 보여 주며 종료 코드 1로 끝납니다.
 
 `--print --json`의 출력입니다. `program`과 `args`는 터미널에서 실행할 명령이고, `module`과 `module_args`는 디버거(debugpy의 `module`, `args`)에 줄 값입니다.
@@ -777,7 +777,7 @@ cargo test --locked
 | `tests/cli.rs` | 10 | `--help`, `--version`, 종료 코드, `pods`·`events`의 출력이 라이브러리의 결과와 같은지, 명령 앞뒤의 `--timings` |
 | `tests/catalog.rs` | 10 | `catalog.toml`이 저장소의 `plugins/*`, `core/*`와 맞는지, 패키지의 `env`와 `env_omitted`가 설정 클래스의 필드 전체와 같고 `required`가 기본값 없는 필드와 같은지, 템플릿의 실행 종류가 목록에 있는지, `needs_service`가 붙은 패키지, `generate` 종류의 `category`와 템플릿·종류의 `icon` |
 | `tests/scaffold.rs` | 41 | `init`, `add`, `remove`, `generate`를 임시 폴더에서 `--no-sync`로 실행한 결과, `init`의 질문, 짧은 패키지 이름과 46자 패키지 이름에서 import가 접히는 자리, 만든 README의 실행 안내, `--path`가 패키지 밖일 때의 거부, 가상 환경이 없을 때 `uv`를 실행하지 않는지, `sqlalchemy`와 함께 들어가고 빠지는 `aiosqlite`, 출력의 `project`(이름)와 `directory`(절대 경로), `--path`에 `\`를 줘도 `files`가 `/`로 나오는지, `init --dry-run`이 파일을 쓰지 않고 만들 파일과 의존성을 내는지, 이미 있던 폴더에서 `uv`가 실패했을 때 `uv`가 만든 `.venv`·`uv.lock`만 지우는지, `--python 3.012` 같은 버전의 거부 |
-| `tests/run.rs` | 22 | `run --print`가 실행 종류와 옵션마다 내는 명령, `[tool.spakky.run]`이 없을 때의 오류, 가짜 `uv`로 본 `run`·`test`의 인자와 종료 코드, `SIGTERM`·`SIGINT` 전달, `--watch`의 종료, `SIGTERM`을 무시하는 프로그램과 그 자식이 다시 띄우기 전에 모두 끝나는지 |
+| `tests/run.rs` | 23 | `run --print`가 실행 종류와 옵션마다 내는 명령, `[tool.spakky.run]`이 없을 때의 오류, 가짜 `uv`로 본 `run`·`test`의 인자와 종료 코드, `SIGTERM`·`SIGINT` 전달, `--watch`의 종료, 표준 입력이 터미널일 때 `--watch`로 띄운 프로그램이 `SIGINT`를 한 번 받는지, `SIGTERM`을 무시하는 프로그램과 그 자식이 다시 띄우기 전에 모두 끝나는지 |
 | `tests/watch.rs` | 5 | 다시 띄우는 파일과 무시하는 경로(`.venv`, `__pycache__`, `.git`, 에디터 임시 파일), 실행 중에 생기면 감시를 더하는 폴더 |
 | `tests/check.rs` | 8 | `check`의 줄 형식, 요약, 종료 코드, `--strict`, `--json`, 진단이 `pods`의 `findings`와 이벤트 흐름의 진단과 같은지 |
 | `tests/routes.rs` | 16 | `tests/routes/`의 Python 파일에서 읽은 HTTP·WebSocket·gRPC·CLI·이벤트·태스크 엔드포인트, 이름만 같은 데코레이터, `<dynamic>`, actuator 경로 |
@@ -786,7 +786,7 @@ cargo test --locked
 | `tests/manifest.rs` | 7 | `remove --no-sync`가 뺀 줄과 그 줄의 주석만 지우는지(가운데·첫·마지막 원소, 한 줄 배열, 빈 줄로 떨어진 주석, 위아래가 빈 줄인 주석) |
 | `tests/envfile.rs` | 6 | `.env.example`에 구간이 없거나 끝 표시가 없을 때 그대로 두는지, `\r\n` 보존, 사용자가 고친 구간 |
 | `tests/naming.rs` | 6 | Python 키워드 이름(`None`, `True`, `import`)을 거부하거나, 만든 파일이 모두 파싱되는지 |
-| `tests/symlinks.rs` | 6 | 끊어진 심볼릭 링크가 있는 자리에 `init --force`, `generate`, `add`, `image`가 쓰지 않는지, 프로젝트 폴더 자리의 끊어진 링크를 `init`이 지우지 않는지 (Unix) |
+| `tests/symlinks.rs` | 7 | 끊어진 심볼릭 링크가 있는 자리에 `init --force`, `generate`, `add`, `image`가 쓰지 않는지, 프로젝트 폴더 자리의 끊어진 링크를 `init`이 지우지 않는지, `init --dry-run`도 그 자리에서 거부하는지 (Unix) |
 | `tests/plan.rs` | 14 | 파일 쓰기 계획의 충돌 확인과 되돌리기, 새로 만든 상위 폴더까지 되돌리는지, `.env.example` 구간, 이름 변환, 한 줄에 들어가는 import·시그니처 합치기 |
 | `tests/live.rs` | 14 (`#[ignore]`), 1 | 실제 `uv`와 PyPI로 템플릿 넷, 플러그인 조합, `generate`의 모든 종류를 만들어 ruff, pyrefly, pytest, `spakky pods`를 돌립니다. `--no-sync`와 `--no-format`으로 만든 파일이 짧은 패키지 이름과 46자 패키지 이름에서 `ruff format --check`, `ruff check`를 통과하는지도 봅니다. `web` 프로젝트에서는 `spakky run`으로 띄운 서버가 `GET /greetings/Spakky`와 `/actuator/health`에 200으로 답하는지, `spakky test`와 `spakky check --strict`가 0으로 끝나는지, `spakky routes`와 `spakky info`가 프로젝트와 `uv.lock`에 맞는지, `spakky image`로 만든 이미지의 컨테이너가 답하는지, 그 이미지에 `.env.local`과 `.env.production`이 없는지 봅니다. 시작 검사는 `.env.example`을 `.env`로 복사한 뒤 진입 모듈을 import해 애플리케이션을 시작합니다(`minimal`은 `main()`을 부릅니다). 대상은 템플릿 넷, 루트 `README.md`·`docs/guides/developer-tools.md`·이 문서의 코드 블록에 적힌 모든 `spakky init`·`add`·`remove`, 카탈로그 패키지 하나씩(`needs_service`가 있는 것만 뺍니다), `generate event-handler`가 알려 준 `spakky add event`를 따른 프로젝트, `sqlalchemy`를 넣었다 뺀 프로젝트입니다. 기본 실행에 드는 테스트 하나는 세 문서의 예제에 `needs_service` 패키지가 없는지 봅니다. |
 

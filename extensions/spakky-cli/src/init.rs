@@ -229,13 +229,7 @@ pub fn init(
         }
     }
     if options.dry_run {
-        let conflicts = plan.conflicts();
-        if !conflicts.is_empty() {
-            return Err(Failure::failed(format!(
-                "refusing to overwrite existing files: {}",
-                conflicts.join(", ")
-            )));
-        }
+        plan.check()?;
     } else {
         // What `uv` creates in a directory that was there before is taken back too.
         let present: Vec<bool> = UV_LEAVES

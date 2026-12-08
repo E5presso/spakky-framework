@@ -77,12 +77,8 @@ impl Plan {
             .collect()
     }
 
-    /// Create every planned file, or none of them.
-    ///
-    /// Nothing is written when a planned path exists. When a write fails, the
-    /// files and directories created so far are removed before the failure is
-    /// returned.
-    pub fn write(&self) -> Result<Written, Failure> {
+    /// Refuse a plan that `write` would refuse, without writing anything.
+    pub fn check(&self) -> Result<(), Failure> {
         let conflicts = self.conflicts();
         if !conflicts.is_empty() {
             return Err(Failure::failed(format!(
@@ -96,6 +92,16 @@ impl Plan {
                 self.root.display()
             )));
         }
+        Ok(())
+    }
+
+    /// Create every planned file, or none of them.
+    ///
+    /// Nothing is written when a planned path exists. When a write fails, the
+    /// files and directories created so far are removed before the failure is
+    /// returned.
+    pub fn write(&self) -> Result<Written, Failure> {
+        self.check()?;
         let mut written = Written {
             root: self.root.clone(),
             // A link at the root, even one that leads nowhere, was there before this run.

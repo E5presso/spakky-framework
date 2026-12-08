@@ -137,3 +137,16 @@ fn init_onto_dangling_link_for_the_project_directory_expect_failure_and_the_link
     );
     assert!(outside(&scratch).is_empty());
 }
+
+/// A dry run refuses what the real run refuses.
+#[test]
+fn init_with_dry_run_onto_dangling_project_directory_expect_failure_and_nothing_outside() {
+    let scratch = Scratch::new("symlinks");
+    dangle(&scratch, "shop", "shop");
+
+    let output = scratch.spakky(&["init", "shop", "--template", "web", "--dry-run"]);
+
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("symbolic link"));
+    assert!(outside(&scratch).is_empty());
+}
