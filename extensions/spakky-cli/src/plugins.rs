@@ -9,6 +9,7 @@ use crate::catalog::{Catalog, Package};
 use crate::envfile::{ENV_EXAMPLE_FILE, EnvFile};
 use crate::failure::Failure;
 use crate::manifest::Manifest;
+use crate::plan::dangling;
 use crate::uv::Uv;
 
 /// What `spakky add` or `spakky remove` was asked to do.
@@ -189,6 +190,12 @@ fn write_environment(project: &Path, before: &str, after: &str) -> Result<(), Fa
         return Ok(());
     }
     let path = project.join(ENV_EXAMPLE_FILE);
+    if dangling(&path) {
+        return Err(Failure::failed(format!(
+            "{} is a symbolic link to a file that does not exist; nothing is written through it",
+            path.display()
+        )));
+    }
     fs::write(&path, after)
         .map_err(|error| Failure::failed(format!("cannot write {}: {error}", path.display())))
 }

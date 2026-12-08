@@ -2,6 +2,7 @@
 //! collisions, then written, and removed again if writing stops halfway.
 
 use std::fs;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use crate::failure::Failure;
@@ -53,7 +54,7 @@ impl Plan {
 
     /// Plan a file only when nothing is at that path yet (`__init__.py` of an existing package).
     pub fn add_if_missing(&mut self, path: &str, content: String) {
-        if !self.root.join(path).exists() {
+        if !occupied(&self.root.join(path)) {
             self.add(path, content);
         }
     }
@@ -67,11 +68,11 @@ impl Plan {
         &self.files
     }
 
-    /// The planned paths that exist already.
+    /// The planned paths that are taken already, by a file, a directory or a symbolic link.
     pub fn conflicts(&self) -> Vec<String> {
         self.files
             .iter()
-            .filter(|file| self.root.join(&file.path).exists())
+            .filter(|file| occupied(&self.root.join(&file.path)))
             .map(|file| file.path.clone())
             .collect()
     }
@@ -119,12 +120,34 @@ impl Plan {
             })?;
             written.directories.push(directory.to_path_buf());
         }
-        fs::write(path, content).map_err(|error| {
-            Failure::failed(format!("cannot write {}: {error}", path.display()))
-        })?;
+        // `create_new` refuses a path that is taken, a symbolic link included,
+        // so nothing is written through a link that appeared after the check.
+        fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+            .and_then(|mut file| file.write_all(content.as_bytes()))
+            .map_err(|error| {
+                Failure::failed(format!("cannot write {}: {error}", path.display()))
+            })?;
         written.files.push(path.to_path_buf());
         Ok(())
     }
+}
+
+/// Whether something is at `path`: a file, a directory, or a symbolic link, even one that leads nowhere.
+///
+/// `Path::exists` follows links and calls a link without a target missing;
+/// writing to such a path would create the target, outside the directory the
+/// plan is for.
+pub fn occupied(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok()
+}
+
+/// Whether `path` is a symbolic link whose target is missing.
+pub fn dangling(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|metadata| metadata.file_type().is_symlink())
+        && !path.exists()
 }
 
 impl Written {

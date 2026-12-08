@@ -16,7 +16,7 @@ use crate::info::pinned_python;
 use crate::init::DEFAULT_PYTHON;
 use crate::layout::DEFAULT_WIDTH;
 use crate::manifest::Manifest;
-use crate::plan::Plan;
+use crate::plan::{Plan, dangling, occupied};
 use crate::run::{absolute, unconfigured};
 use crate::templates::Templates;
 
@@ -115,7 +115,13 @@ pub fn image(
         }
     };
     let mut plan = Plan::new(&project);
-    if !project.join(DOCKERFILE).exists() {
+    if dangling(&project.join(DOCKERFILE)) {
+        return Err(Failure::failed(format!(
+            "{} is a symbolic link to a file that does not exist; nothing is written through it",
+            project.join(DOCKERFILE).display()
+        )));
+    }
+    if !occupied(&project.join(DOCKERFILE)) {
         let (Some(kind), Some(target)) = (manifest.run_kind(), manifest.run_target()) else {
             return Err(unconfigured(&project, catalog));
         };

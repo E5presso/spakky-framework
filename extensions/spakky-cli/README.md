@@ -179,7 +179,7 @@ spakky g controller Order --dry-run
 
 - 이름은 최종 클래스 이름과 파일 이름으로 판단합니다. `spakky generate pod None`은 `class None`이 되므로 종료 코드 2로 끝나고, `spakky generate usecase None`은 `NoneUseCase`(`none_use_case.py`)를 만듭니다. `aspect`는 접미사를 뗀 이름으로 어노테이션 클래스도 만들기 때문에 그 이름도 Python 키워드면 안 됩니다.
 - 테스트는 `tests/` 아래 같은 경로에 `test_<파일>.py`로 만듭니다. 폴더에 `__init__.py`가 없으면 `src/` 쪽에만 만듭니다.
-- 만들 파일이 하나라도 이미 있으면 아무것도 쓰지 않고 오류로 끝납니다.
+- 만들 파일이 하나라도 이미 있으면 아무것도 쓰지 않고 오류로 끝납니다. 그 자리에 심볼릭 링크가 있어도 이미 있는 것으로 봅니다. 가리키는 파일이 없는 링크도 마찬가지여서, 링크를 따라 프로젝트 밖에 쓰지 않습니다. `init`, `image`, `add`·`remove`의 `.env.example`도 같습니다.
 - 필요한 패키지가 `pyproject.toml`의 `dependencies`에도 `uv.lock`에도 없으면, 넣는 명령을 알려 주며 끝납니다(``Run `spakky add fastapi` first.``).
 - `repository Order`는 프로젝트 `src/`에 클래스 `Order`가 있어야 합니다. 없으면 `spakky generate aggregate Order`를 먼저 하라고 알립니다. `event-handler OrderPlaced`도 같은 식으로 클래스 `OrderPlaced`가 있어야 합니다.
 - import, 함수 시그니처, 클래스 머리는 한 줄(88자, 프로젝트에 `[tool.ruff] line-length`가 있으면 그 값)에 들어가면 한 줄로, 넘으면 한 줄에 이름 하나씩 씁니다. `init`이 만드는 파일도 같습니다.
