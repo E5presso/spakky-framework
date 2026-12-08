@@ -2,6 +2,16 @@
 
 Spakky VS Code 확장과 `spakky` CLI(0.2.2까지는 `spakky-analyzer`)의 변경 내역입니다. 두 도구는 같은 버전으로 함께 릴리스하고, 프레임워크 패키지의 버전과는 따로 올립니다.
 
+## 0.4.0
+
+- `spakky init [<이름>]`이 새 프로젝트를 만듭니다. 템플릿은 `web`(FastAPI), `cli`(Typer), `worker`(Celery), `minimal`이고, `--plugin`으로 플러그인을 함께 넣습니다. `pyproject.toml`, `README.md`, `.gitignore`, `.python-version`, `.env.example`, 레이어 폴더와 동작하는 예제, 테스트를 쓰고 `uv add`로 의존성을 설치합니다. `--no-sync`면 파일만 씁니다.
+- `spakky add <플러그인>...`, `spakky remove <플러그인>...`이 `pyproject.toml`의 의존성과 `.env.example`의 환경 변수를 넣고 뺍니다.
+- `spakky generate <종류> <이름>`(줄여서 `spakky g`)이 클래스 하나와 그 테스트를 만듭니다. 종류는 `entity`, `aggregate`, `value-object`, `domain-event`, `integration-event`, `usecase`, `command`, `query`, `repository`, `controller`, `grpc-controller`, `cli-controller`, `event-handler`, `task-handler`, `aspect`, `pod`, `configuration`, `plugin`입니다.
+- `spakky catalog`가 템플릿, 플러그인, `generate`의 종류를 나열합니다.
+- `spakky --help`, `spakky <명령> --help`, `spakky --version`이 됩니다.
+- `--timings`는 `spakky pods . --timings`처럼 명령 뒤에만 씁니다. 0.3.0까지 되던 `spakky --timings pods .`는 사용법 오류(종료 코드 2)가 됩니다. `pods`, `events`의 JSON 출력과 `serve`의 동작은 전과 같습니다.
+- VS Code 확장은 버전만 올립니다.
+
 ## 0.3.0
 
 - 실행 파일 이름을 `spakky-analyzer`에서 `spakky`로 바꿉니다. 명령은 `spakky serve`, `spakky pods <폴더>`, `spakky events <폴더>`이고 동작은 전과 같습니다. `spakky-analyzer`라는 이름의 실행 파일은 더 내지 않습니다.
