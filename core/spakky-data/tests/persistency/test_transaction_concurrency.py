@@ -186,7 +186,7 @@ async def test_async_joined_failure_in_child_task_expect_outer_rollback_only() -
     transaction = AsyncContextLocalTransaction()
 
     async def child() -> None:
-        async with transaction.scope(Propagation.REQUIRED):
+        async with transaction.scope(Propagation.JOIN):
             raise ChildFailureError()
 
     with pytest.raises(TransactionRollbackOnlyError):
@@ -204,7 +204,7 @@ async def test_async_joined_success_in_child_task_expect_outer_commits_once() ->
     seen: list[int] = []
 
     async def child() -> None:
-        async with transaction.scope(Propagation.REQUIRED):
+        async with transaction.scope(Propagation.JOIN):
             seen.append(transaction.current)
 
     async with transaction.scope():
@@ -214,10 +214,10 @@ async def test_async_joined_success_in_child_task_expect_outer_commits_once() ->
     assert transaction.events == ["open:1", "commit:1", "close:1"]
 
 
-async def test_async_concurrent_requires_new_expect_each_task_keeps_own_transaction() -> (
+async def test_async_concurrent_separate_expect_each_task_keeps_own_transaction() -> (
     None
 ):
-    """동시에 연 REQUIRES_NEW는 서로의 자원을 쓰거나 닫지 않고, 바깥 자원도 그대로다."""
+    """동시에 연 SEPARATE는 서로의 자원을 쓰거나 닫지 않고, 바깥 자원도 그대로다."""
     transaction = AsyncContextLocalTransaction()
     a_opened = asyncio.Event()
     b_opened = asyncio.Event()
@@ -225,7 +225,7 @@ async def test_async_concurrent_requires_new_expect_each_task_keeps_own_transact
     seen: dict[str, tuple[int, int]] = {}
 
     async def a() -> None:
-        async with transaction.scope(Propagation.REQUIRES_NEW):
+        async with transaction.scope(Propagation.SEPARATE):
             mine = transaction.current
             a_opened.set()
             await b_opened.wait()
@@ -234,7 +234,7 @@ async def test_async_concurrent_requires_new_expect_each_task_keeps_own_transact
 
     async def b() -> None:
         await a_opened.wait()
-        async with transaction.scope(Propagation.REQUIRES_NEW):
+        async with transaction.scope(Propagation.SEPARATE):
             mine = transaction.current
             b_opened.set()
             await a_done.wait()
@@ -258,17 +258,15 @@ async def test_async_concurrent_requires_new_expect_each_task_keeps_own_transact
     ]
 
 
-async def test_async_requires_new_in_child_task_expect_parent_scopes_unchanged() -> (
-    None
-):
-    """자식 task가 연 REQUIRES_NEW는 부모 context의 scope에 보이지 않는다."""
+async def test_async_separate_in_child_task_expect_parent_scopes_unchanged() -> None:
+    """자식 task가 연 SEPARATE는 부모 context의 scope에 보이지 않는다."""
     transaction = AsyncContextLocalTransaction()
     child_opened = asyncio.Event()
     parent_checked = asyncio.Event()
     observed: list[bool] = []
 
     async def child() -> None:
-        async with transaction.scope(Propagation.REQUIRES_NEW):
+        async with transaction.scope(Propagation.SEPARATE):
             child_opened.set()
             await parent_checked.wait()
             raise ChildFailureError()
@@ -300,7 +298,7 @@ def test_sync_joined_failure_in_copied_context_thread_expect_outer_rollback_only
     transaction = ContextLocalTransaction()
 
     def child() -> None:
-        with transaction.scope(Propagation.REQUIRED):
+        with transaction.scope(Propagation.JOIN):
             raise ChildFailureError()
 
     with pytest.raises(TransactionRollbackOnlyError):
@@ -313,14 +311,14 @@ def test_sync_joined_failure_in_copied_context_thread_expect_outer_rollback_only
     assert transaction.events == ["open:1", "rollback:1", "close:1"]
 
 
-def test_sync_concurrent_requires_new_threads_expect_each_thread_keeps_own() -> None:
-    """두 thread가 동시에 연 REQUIRES_NEW는 각자의 자원으로 commit하고 닫는다."""
+def test_sync_concurrent_separate_threads_expect_each_thread_keeps_own() -> None:
+    """두 thread가 동시에 연 SEPARATE는 각자의 자원으로 commit하고 닫는다."""
     transaction = ContextLocalTransaction()
     barrier = threading.Barrier(2)
     seen: dict[str, tuple[int, int]] = {}
 
     def child(name: str) -> None:
-        with transaction.scope(Propagation.REQUIRES_NEW):
+        with transaction.scope(Propagation.SEPARATE):
             mine = transaction.current
             barrier.wait()
             seen[name] = (mine, transaction.current)
@@ -363,7 +361,7 @@ async def test_collector_child_task_collect_expect_in_joined_buffer() -> None:
 
 
 async def test_collector_child_task_own_buffer_expect_isolated_from_parent() -> None:
-    """자식 task가 연 buffer(REQUIRES_NEW)는 부모 buffer와 섞이지 않는다."""
+    """자식 task가 연 buffer(SEPARATE)는 부모 buffer와 섞이지 않는다."""
     collector = AggregateCollector()
     outer = MagicMock(spec=AbstractAggregateRoot)
     inner = MagicMock(spec=AbstractAggregateRoot)
@@ -386,7 +384,7 @@ async def test_collector_child_task_own_buffer_expect_isolated_from_parent() -> 
 async def test_async_child_task_begun_after_outer_finished_expect_own_transaction() -> (
     None
 ):
-    """바깥이 끝난 뒤 시작한 자식 task의 REQUIRED는 새 transaction을 열어 commit한다."""
+    """바깥이 끝난 뒤 시작한 자식 task의 JOIN은 새 transaction을 열어 commit한다."""
     transaction = AsyncContextLocalTransaction()
     outer_finished = asyncio.Event()
     seen: list[tuple[bool, int]] = []
@@ -394,7 +392,7 @@ async def test_async_child_task_begun_after_outer_finished_expect_own_transactio
     async def child() -> None:
         await outer_finished.wait()
         before = transaction.is_active
-        async with transaction.scope(Propagation.REQUIRED):
+        async with transaction.scope(Propagation.JOIN):
             seen.append((before, transaction.current))
 
     async with transaction.scope():
@@ -416,18 +414,18 @@ async def test_async_child_task_begun_after_outer_finished_expect_own_transactio
 async def test_async_child_task_begun_after_inner_finished_expect_join_live_outer() -> (
     None
 ):
-    """끝난 REQUIRES_NEW 아래에 살아 있는 바깥이 있으면 자식 task는 그 바깥에 합친다."""
+    """끝난 SEPARATE 아래에 살아 있는 바깥이 있으면 자식 task는 그 바깥에 합친다."""
     transaction = AsyncContextLocalTransaction()
     inner_finished = asyncio.Event()
     seen: list[int] = []
 
     async def child() -> None:
         await inner_finished.wait()
-        async with transaction.scope(Propagation.REQUIRED):
+        async with transaction.scope(Propagation.JOIN):
             seen.append(transaction.current)
 
     async with transaction.scope():
-        async with transaction.scope(Propagation.REQUIRES_NEW):
+        async with transaction.scope(Propagation.SEPARATE):
             task = asyncio.create_task(child())
         inner_finished.set()
         await task
@@ -452,7 +450,7 @@ async def test_async_child_task_failure_after_outer_finished_expect_own_rollback
 
     async def child() -> None:
         await outer_finished.wait()
-        async with transaction.scope(Propagation.REQUIRED):
+        async with transaction.scope(Propagation.JOIN):
             raise ChildFailureError()
 
     async with transaction.scope():
@@ -480,7 +478,7 @@ async def test_async_joined_child_task_outliving_outer_expect_already_finished()
     outer_finished = asyncio.Event()
 
     async def child() -> None:
-        async with transaction.scope(Propagation.REQUIRED):
+        async with transaction.scope(Propagation.JOIN):
             child_joined.set()
             await outer_finished.wait()
 
@@ -503,7 +501,7 @@ async def test_async_joined_child_task_failing_after_outer_expect_already_finish
     outer_finished = asyncio.Event()
 
     async def child() -> None:
-        async with transaction.scope(Propagation.REQUIRED):
+        async with transaction.scope(Propagation.JOIN):
             child_joined.set()
             await outer_finished.wait()
             raise ChildFailureError()
@@ -520,7 +518,7 @@ async def test_async_joined_child_task_failing_after_outer_expect_already_finish
 
 
 def test_sync_thread_begun_after_outer_finished_expect_own_transaction() -> None:
-    """바깥이 끝난 뒤 시작한 thread의 REQUIRED는 새 transaction을 열어 commit한다."""
+    """바깥이 끝난 뒤 시작한 thread의 JOIN은 새 transaction을 열어 commit한다."""
     transaction = ContextLocalTransaction()
     outer_finished = threading.Event()
     seen: list[tuple[bool, int]] = []
@@ -528,7 +526,7 @@ def test_sync_thread_begun_after_outer_finished_expect_own_transaction() -> None
     def child() -> None:
         outer_finished.wait()
         before = transaction.is_active
-        with transaction.scope(Propagation.REQUIRED):
+        with transaction.scope(Propagation.JOIN):
             seen.append((before, transaction.current))
 
     with ThreadPoolExecutor(max_workers=1) as executor:
@@ -549,19 +547,19 @@ def test_sync_thread_begun_after_outer_finished_expect_own_transaction() -> None
 
 
 def test_sync_thread_begun_after_inner_finished_expect_join_live_outer() -> None:
-    """끝난 REQUIRES_NEW 아래에 살아 있는 바깥이 있으면 thread는 그 바깥에 합친다."""
+    """끝난 SEPARATE 아래에 살아 있는 바깥이 있으면 thread는 그 바깥에 합친다."""
     transaction = ContextLocalTransaction()
     inner_finished = threading.Event()
     seen: list[int] = []
 
     def child() -> None:
         inner_finished.wait()
-        with transaction.scope(Propagation.REQUIRED):
+        with transaction.scope(Propagation.JOIN):
             seen.append(transaction.current)
 
     with ThreadPoolExecutor(max_workers=1) as executor:
         with transaction.scope():
-            with transaction.scope(Propagation.REQUIRES_NEW):
+            with transaction.scope(Propagation.SEPARATE):
                 future = executor.submit(copy_context().run, child)
             inner_finished.set()
             future.result()
@@ -584,7 +582,7 @@ def test_sync_joined_thread_outliving_outer_expect_already_finished_error() -> N
     outer_finished = threading.Event()
 
     def child() -> None:
-        with transaction.scope(Propagation.REQUIRED):
+        with transaction.scope(Propagation.JOIN):
             child_joined.set()
             outer_finished.wait()
 
@@ -606,7 +604,7 @@ def test_sync_joined_thread_failing_after_outer_expect_already_finished() -> Non
     outer_finished = threading.Event()
 
     def child() -> None:
-        with transaction.scope(Propagation.REQUIRED):
+        with transaction.scope(Propagation.JOIN):
             child_joined.set()
             outer_finished.wait()
             raise ChildFailureError()
@@ -743,7 +741,7 @@ class OuterFailureError(Exception):
 async def test_async_child_joining_while_inner_disposes_expect_outer_resource_and_buffer() -> (
     None
 ):
-    """안쪽 REQUIRES_NEW가 dispose하는 사이 시작한 자식 task는 바깥의 자원과 buffer를 함께 쓴다.
+    """안쪽 SEPARATE가 dispose하는 사이 시작한 자식 task는 바깥의 자원과 buffer를 함께 쓴다.
 
     안쪽 commit 뒤에 나간 aggregate에 그 쓰기가 섞이지 않고, 바깥이 rollback되면
     쓰기와 aggregate가 함께 사라진다.
@@ -776,7 +774,7 @@ async def test_async_child_joining_while_inner_disposes_expect_outer_resource_an
         await aspect.around_async(child_write)
         child_done.set()
 
-    @Transactional(propagation=Propagation.REQUIRES_NEW)
+    @Transactional(propagation=Propagation.SEPARATE)
     async def inner() -> None:
         tasks.append(asyncio.create_task(child()))
 
@@ -825,7 +823,7 @@ async def test_async_child_joined_to_finished_inner_expect_write_refused() -> No
                 write()
             refused.append(raised.type)
 
-    @Transactional(propagation=Propagation.REQUIRES_NEW)
+    @Transactional(propagation=Propagation.SEPARATE)
     async def inner() -> None:
         tasks.append(asyncio.create_task(aspect.around_async(child_write)))
         await child_joined.wait()
@@ -854,7 +852,7 @@ async def test_async_child_joined_to_finished_inner_expect_write_refused() -> No
 def test_sync_thread_joining_while_inner_disposes_expect_outer_resource_and_buffer() -> (
     None
 ):
-    """안쪽 REQUIRES_NEW가 dispose하는 사이 시작한 thread는 바깥의 자원과 buffer를 함께 쓴다."""
+    """안쪽 SEPARATE가 dispose하는 사이 시작한 thread는 바깥의 자원과 buffer를 함께 쓴다."""
     transaction = ContextLocalTransaction()
     collector = AggregateCollector()
     aspect = TransactionalAspect(transaction, collector, TransactionSynchronization())
@@ -883,7 +881,7 @@ def test_sync_thread_joining_while_inner_disposes_expect_outer_resource_and_buff
 
     futures: list[Future[None]] = []
 
-    @Transactional(propagation=Propagation.REQUIRES_NEW)
+    @Transactional(propagation=Propagation.SEPARATE)
     def inner() -> None:
         futures.append(executor.submit(copy_context().run, child))
 
@@ -931,7 +929,7 @@ def test_sync_thread_joined_to_finished_inner_expect_write_refused() -> None:
                 write()
             refused.append(raised.type)
 
-    @Transactional(propagation=Propagation.REQUIRES_NEW)
+    @Transactional(propagation=Propagation.SEPARATE)
     def inner() -> None:
         futures.append(executor.submit(copy_context().run, aspect.around, child_write))
         child_joined.wait()

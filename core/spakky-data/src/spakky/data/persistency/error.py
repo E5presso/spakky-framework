@@ -10,7 +10,7 @@ class AbstractSpakkyPersistencyError(AbstractSpakkyFrameworkError, ABC):
 class TransactionRollbackOnlyError(AbstractSpakkyPersistencyError):
     """Raised when a transaction marked rollback-only is asked to commit.
 
-    A joined (``Propagation.REQUIRED``) inner scope that exits with an exception
+    A joined (``Propagation.JOIN``) inner scope that exits with an exception
     marks the whole physical transaction rollback-only. If the outermost scope
     then finishes normally, the transaction is rolled back instead of committed
     and this error is raised so the caller knows nothing was persisted.
@@ -28,7 +28,7 @@ class TransactionNotActiveError(AbstractSpakkyPersistencyError):
 class TransactionAlreadyFinishedError(AbstractSpakkyPersistencyError):
     """Raised when a scope uses or exits a transaction that already finished.
 
-    A child task or thread that joined (``Propagation.REQUIRED``) a transaction
+    A child task or thread that joined (``Propagation.JOIN``) a transaction
     of its parent can outlive the parent's scope. Once the scope that opened
     the physical transaction has committed or rolled back, work done in the
     joined scope afterwards cannot be part of that transaction. Resources bound

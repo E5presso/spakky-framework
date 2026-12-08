@@ -109,11 +109,11 @@ class InnerUseCase:
         self.collector.collect(INNER)
         raise InnerFailureError()
 
-    @Transactional(propagation=Propagation.REQUIRES_NEW)
+    @Transactional(propagation=Propagation.SEPARATE)
     def separate(self) -> None:
         self.collector.collect(INNER)
 
-    @Transactional(propagation=Propagation.REQUIRES_NEW)
+    @Transactional(propagation=Propagation.SEPARATE)
     def separate_failing(self) -> None:
         self.collector.collect(INNER)
         raise InnerFailureError()
@@ -127,11 +127,11 @@ class InnerUseCase:
         self.collector.collect(INNER)
         raise InnerFailureError()
 
-    @Transactional(propagation=Propagation.REQUIRES_NEW)
+    @Transactional(propagation=Propagation.SEPARATE)
     async def separate_async(self) -> None:
         self.collector.collect(INNER)
 
-    @Transactional(propagation=Propagation.REQUIRES_NEW)
+    @Transactional(propagation=Propagation.SEPARATE)
     async def separate_failing_async(self) -> None:
         self.collector.collect(INNER)
         raise InnerFailureError()
@@ -240,9 +240,9 @@ def context_fixture() -> ApplicationContext:
     return context
 
 
-def test_transactional_default_propagation_expect_required() -> None:
-    """propagation을 주지 않으면 REQUIRED다(하위 호환)."""
-    assert Transactional().propagation is Propagation.REQUIRED
+def test_transactional_default_propagation_expect_join() -> None:
+    """propagation을 주지 않으면 JOIN이다(하위 호환)."""
+    assert Transactional().propagation is Propagation.JOIN
 
 
 def test_transactional_joined_call_expect_one_commit_after_outer(
@@ -282,10 +282,10 @@ def test_transactional_joined_failure_swallowed_expect_rollback_only_error(
     assert collector.all() == []
 
 
-def test_transactional_requires_new_expect_inner_committed_first(
+def test_transactional_separate_expect_inner_committed_first(
     context: ApplicationContext,
 ) -> None:
-    """REQUIRES_NEW 안쪽은 먼저 따로 commit되고, 그 aggregate가 먼저 넘어간다."""
+    """SEPARATE 안쪽은 먼저 따로 commit되고, 그 aggregate가 먼저 넘어간다."""
     outer = context.get(type_=OuterUseCase)
     collector = context.get(type_=AggregateCollector)
 
@@ -303,10 +303,10 @@ def test_transactional_requires_new_expect_inner_committed_first(
     assert collector.drain_committed() == [OUTER]
 
 
-def test_transactional_requires_new_failure_expect_outer_commits_alone(
+def test_transactional_separate_failure_expect_outer_commits_alone(
     context: ApplicationContext,
 ) -> None:
-    """REQUIRES_NEW 안쪽 실패는 그 aggregate만 버리고 바깥은 commit된다."""
+    """SEPARATE 안쪽 실패는 그 aggregate만 버리고 바깥은 commit된다."""
     outer = context.get(type_=OuterUseCase)
     collector = context.get(type_=AggregateCollector)
 
@@ -359,10 +359,10 @@ async def test_async_transactional_joined_failure_swallowed_expect_rollback_only
     assert collector.drain_committed() == []
 
 
-async def test_async_transactional_requires_new_expect_inner_committed_first(
+async def test_async_transactional_separate_expect_inner_committed_first(
     context: ApplicationContext,
 ) -> None:
-    """비동기 REQUIRES_NEW 안쪽은 먼저 따로 commit된다."""
+    """비동기 SEPARATE 안쪽은 먼저 따로 commit된다."""
     outer = context.get(type_=OuterUseCase)
     collector = context.get(type_=AggregateCollector)
 
@@ -380,10 +380,10 @@ async def test_async_transactional_requires_new_expect_inner_committed_first(
     assert collector.drain_committed() == [OUTER]
 
 
-async def test_async_transactional_requires_new_failure_expect_outer_commits(
+async def test_async_transactional_separate_failure_expect_outer_commits(
     context: ApplicationContext,
 ) -> None:
-    """비동기 REQUIRES_NEW 안쪽 실패는 바깥 commit을 막지 않는다."""
+    """비동기 SEPARATE 안쪽 실패는 바깥 commit을 막지 않는다."""
     outer = context.get(type_=OuterUseCase)
     collector = context.get(type_=AggregateCollector)
 

@@ -37,14 +37,14 @@ class Transactional(FunctionAnnotation):
     Methods decorated with @Transactional() will be executed within a transaction
     context, ensuring atomicity of operations.
 
-    With the default ``Propagation.REQUIRED`` a call made while a transaction is
+    With the default ``Propagation.JOIN`` a call made while a transaction is
     in progress joins it: only the outermost scope commits and closes the
     session, and an exception escaping a joined call marks the whole
-    transaction rollback-only. ``Propagation.REQUIRES_NEW`` always runs the
+    transaction rollback-only. ``Propagation.SEPARATE`` always runs the
     call in a separate transaction that commits on its own.
     """
 
-    propagation: Propagation = Propagation.REQUIRED
+    propagation: Propagation = Propagation.JOIN
     """How this call relates to a transaction already in progress."""
 
 

@@ -44,7 +44,7 @@ class AggregateCollector:
 
     Aggregates are buffered per physical transaction. ``@Transactional`` opens
     a buffer whenever its scope opens a physical transaction (the outermost
-    scope or a ``Propagation.REQUIRES_NEW`` scope) and, when its scope joins a
+    scope or a ``Propagation.SEPARATE`` scope) and, when its scope joins a
     transaction, binds the current context to the buffer of that transaction.
     When a physical transaction commits, its buffer is handed over and stays
     available through ``drain_committed()`` until the domain events are
@@ -54,7 +54,7 @@ class AggregateCollector:
     mirrors the ``@Transactional`` scopes of the context, but each buffer is a
     shared object: a child task or thread that inherited the execution context
     collects into the buffer of the transaction its scope belongs to, while a
-    buffer it opens itself (``REQUIRES_NEW``) stays in its own context. Once
+    buffer it opens itself (``SEPARATE``) stays in its own context. Once
     that transaction has finished (``PhysicalTransaction.finished``), the
     buffer refuses new aggregates instead of falling back to another buffer,
     so an aggregate is never published with a transaction its write did not

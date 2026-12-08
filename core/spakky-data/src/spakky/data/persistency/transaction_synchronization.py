@@ -42,7 +42,7 @@ class TransactionSynchronization:
     """Execution-local after-commit callbacks, kept per physical transaction.
 
     ``@Transactional`` opens a frame whenever its scope opens a physical
-    transaction (the outermost scope or a ``Propagation.REQUIRES_NEW`` scope)
+    transaction (the outermost scope or a ``Propagation.SEPARATE`` scope)
     and, when its scope joins a transaction, binds the current context to the
     frame of that transaction — the same decisions it makes for the
     ``AggregateCollector`` buffers. When the physical transaction actually

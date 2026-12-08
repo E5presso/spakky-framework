@@ -18,7 +18,7 @@ Outbox는 이벤트를 **비즈니스 데이터와 같은 DB 트랜잭션 안에
 
 1. `OutboxEventBus`가 `@Primary`로 기본 `IEventBus`를 대체합니다.
 2. Integration Event 발행 시 메시지 브로커 대신 Outbox 테이블에 저장합니다 (트랜잭션 내).
-3. 그 트랜잭션이 실제로 commit되면 `OutboxRelayBackgroundService`가 바로 깨어나 Outbox 테이블을 읽습니다. rollback되었거나 commit하지 않은 트랜잭션(rollback-only, `autocommit=False`)은 릴레이를 깨우지 않습니다. `Propagation.REQUIRED`로 합쳐진 안쪽 호출은 가장 바깥 commit 뒤에, `REQUIRES_NEW` 안쪽 호출은 자기 commit 직후에 깨웁니다.
+3. 그 트랜잭션이 실제로 commit되면 `OutboxRelayBackgroundService`가 바로 깨어나 Outbox 테이블을 읽습니다. rollback되었거나 commit하지 않은 트랜잭션(rollback-only, `autocommit=False`)은 릴레이를 깨우지 않습니다. `Propagation.JOIN`으로 합쳐진 안쪽 호출은 가장 바깥 commit 뒤에, `SEPARATE` 안쪽 호출은 자기 commit 직후에 깨웁니다.
 4. 릴레이는 그와 별도로 `polling_interval_seconds`마다 테이블을 읽습니다. 이 주기 읽기는 앞선 읽기에서 보내지 못한 메시지, `@Transactional` 밖에서 저장된 메시지, 다른 인스턴스에서 commit된 메시지를 복구하는 경로입니다.
 5. 미전송 메시지를 `IEventTransport`(Kafka/RabbitMQ)를 통해 실제 전송합니다.
 6. 전송 성공 시 메시지를 published 처리합니다. Transport가 영구적이고 특정 레코드에 귀속 가능한 거부를 `EventDeliveryRejectedError`로 확정한 경우에만 그 메시지의 retry count를 증가시키고, `max_retry_count`를 소진하면 발행 포기(abandoned) 처리합니다. 연결 끊김·타임아웃·queue 포화·그 밖의 transport 장애는 원래 예외 타입을 유지하며, Relay는 그 예외 때문에 retry/abandon 예산을 쓰지 않습니다. 배치 `flush()` 실패는 1건씩 재확인하고, 최초 `send()`나 1건 재확인의 transport 장애는 미확정 메시지를 그대로 남깁니다.

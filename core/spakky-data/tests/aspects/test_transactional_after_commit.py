@@ -123,11 +123,11 @@ class InnerUseCase:
         self._after("inner")
         raise BusinessFailureError()
 
-    @Transactional(propagation=Propagation.REQUIRES_NEW)
+    @Transactional(propagation=Propagation.SEPARATE)
     def separate(self) -> None:
         self._after("inner")
 
-    @Transactional(propagation=Propagation.REQUIRES_NEW)
+    @Transactional(propagation=Propagation.SEPARATE)
     def separate_failing(self) -> None:
         self._after("inner")
         raise BusinessFailureError()
@@ -142,11 +142,11 @@ class InnerUseCase:
         self._after("inner")
         raise BusinessFailureError()
 
-    @Transactional(propagation=Propagation.REQUIRES_NEW)
+    @Transactional(propagation=Propagation.SEPARATE)
     async def separate_async(self) -> None:
         self._after("inner")
 
-    @Transactional(propagation=Propagation.REQUIRES_NEW)
+    @Transactional(propagation=Propagation.SEPARATE)
     async def separate_failing_async(self) -> None:
         self._after("inner")
         raise BusinessFailureError()
@@ -327,10 +327,10 @@ def test_after_commit_joined_failure_swallowed_expect_not_run(
     assert context.get(type_=Journal).lines == ["rollback:1"]
 
 
-def test_after_commit_requires_new_expect_inner_runs_after_inner_commit(
+def test_after_commit_separate_expect_inner_runs_after_inner_commit(
     context: ApplicationContext,
 ) -> None:
-    """REQUIRES_NEW 안쪽의 작업은 안쪽 commit 직후, 바깥 commit 전에 돈다."""
+    """SEPARATE 안쪽의 작업은 안쪽 commit 직후, 바깥 commit 전에 돈다."""
     context.get(type_=OuterUseCase).call_separate()
 
     assert context.get(type_=Journal).lines == [
@@ -341,10 +341,10 @@ def test_after_commit_requires_new_expect_inner_runs_after_inner_commit(
     ]
 
 
-def test_after_commit_requires_new_failure_expect_only_outer_runs(
+def test_after_commit_separate_failure_expect_only_outer_runs(
     context: ApplicationContext,
 ) -> None:
-    """rollback된 REQUIRES_NEW 안쪽의 작업은 버려지고 바깥 작업만 돈다."""
+    """rollback된 SEPARATE 안쪽의 작업은 버려지고 바깥 작업만 돈다."""
     context.get(type_=OuterUseCase).swallow_separate_failure()
 
     assert context.get(type_=Journal).lines == [
@@ -411,10 +411,10 @@ async def test_async_after_commit_joined_failure_swallowed_expect_not_run(
     assert context.get(type_=Journal).lines == ["rollback:1"]
 
 
-async def test_async_after_commit_requires_new_expect_inner_runs_after_inner_commit(
+async def test_async_after_commit_separate_expect_inner_runs_after_inner_commit(
     context: ApplicationContext,
 ) -> None:
-    """비동기 REQUIRES_NEW 안쪽의 작업은 안쪽 commit 직후에 돈다."""
+    """비동기 SEPARATE 안쪽의 작업은 안쪽 commit 직후에 돈다."""
     await context.get(type_=OuterUseCase).call_separate_async()
 
     assert context.get(type_=Journal).lines == [
@@ -425,10 +425,10 @@ async def test_async_after_commit_requires_new_expect_inner_runs_after_inner_com
     ]
 
 
-async def test_async_after_commit_requires_new_failure_expect_only_outer_runs(
+async def test_async_after_commit_separate_failure_expect_only_outer_runs(
     context: ApplicationContext,
 ) -> None:
-    """비동기 rollback된 REQUIRES_NEW 안쪽의 작업은 버려진다."""
+    """비동기 rollback된 SEPARATE 안쪽의 작업은 버려진다."""
     await context.get(type_=OuterUseCase).swallow_separate_failure_async()
 
     assert context.get(type_=Journal).lines == [

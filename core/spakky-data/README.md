@@ -12,7 +12,7 @@ pip install spakky-data
 ## 주요 기능
 
 - **Repository 패턴**: Aggregate 영속화를 위한 generic repository 인터페이스
-- **트랜잭션 관리**: autocommit과 중첩 transaction(`Propagation.REQUIRED`/`REQUIRES_NEW`)을 지원하는 추상 transaction 클래스
+- **트랜잭션 관리**: autocommit과 중첩 transaction(`Propagation.JOIN`/`SEPARATE`)을 지원하는 추상 transaction 클래스
 - **External Proxy**: 데이터베이스가 아닌 외부 service/storage 데이터 접근용 proxy 패턴
 
 > `spakky-data`는 core 추상화 패키지입니다. SQLAlchemy engine/session/table mapping
@@ -159,39 +159,41 @@ async with transaction:
 ### 중첩 transaction (propagation)
 
 `@Transactional()` 메서드가 다른 `@Transactional()` 메서드를 부르는 중첩 호출은
-`Propagation`으로 동작을 정합니다. 주지 않으면 `Propagation.REQUIRED`입니다.
+`Propagation`으로 동작을 정합니다. 주지 않으면 `Propagation.JOIN`입니다.
 
 ```python
 from spakky.data.aspects.transactional import Propagation, Transactional
 
 
-@Transactional()  # = Transactional(propagation=Propagation.REQUIRED)
+@Transactional()  # = Transactional(propagation=Propagation.JOIN)
 async def place_order(self, command: PlaceOrder) -> None: ...
 
 
-@Transactional(propagation=Propagation.REQUIRES_NEW)
+@Transactional(propagation=Propagation.SEPARATE)
 async def record_audit(self, entry: AuditEntry) -> None: ...
 ```
 
 | Propagation | 바깥 transaction이 없을 때 | 바깥 transaction이 있을 때 |
 |-------------|---------------------------|---------------------------|
-| `REQUIRED` (기본) | 새로 열고, 끝나면 commit하고 닫는다 | 바깥에 합쳐진다. 같은 session을 쓰고 commit·닫기는 가장 바깥이 한 번 한다 |
-| `REQUIRES_NEW` | 새로 열고, 끝나면 commit하고 닫는다 | 바깥을 그대로 두고 새 transaction(새 연결)을 연다. 끝나면 그것만 commit·rollback하고 닫은 뒤 바깥으로 돌아간다 |
+| `JOIN` (기본) | 새로 열고, 끝나면 commit하고 닫는다 | 바깥에 합쳐진다. 같은 session을 쓰고 commit·닫기는 가장 바깥이 한 번 한다 |
+| `SEPARATE` | 새로 열고, 끝나면 commit하고 닫는다 | 바깥을 그대로 두고 새 transaction(새 연결)을 연다. 끝나면 그것만 commit·rollback하고 닫은 뒤 바깥으로 돌아간다 |
+
+`JOIN`은 Spring과 JTA의 `REQUIRED`, `SEPARATE`는 `REQUIRES_NEW`에 해당합니다. 14.x까지의 `Propagation.REQUIRED`, `Propagation.REQUIRES_NEW`는 15.0.0에서 이 이름으로 바뀌었고 옛 이름은 없습니다.
 
 - 합쳐진 안쪽에서 예외가 메서드 밖으로 나가면 그 transaction은 "rollback만 가능"으로 표시됩니다.
   바깥이 예외를 잡고 정상으로 끝나도 commit하지 않고 rollback한 뒤 `TransactionRollbackOnlyError`를 냅니다.
   바깥까지 예외가 올라가면 원래 예외로 끝납니다.
-- `REQUIRES_NEW` 안쪽은 바깥이 아직 commit하지 않은 변경을 보지 못하고, 바깥이 잠근 행을 쓰면 서로 기다릴 수 있습니다.
+- `SEPARATE` 안쪽은 바깥이 아직 commit하지 않은 변경을 보지 못하고, 바깥이 잠근 행을 쓰면 서로 기다릴 수 있습니다.
   연결을 두 개 쓰므로 connection pool 크기를 그만큼 고려해야 합니다.
-- 읽기 전용 조회도 `REQUIRED`라면 바깥에 합쳐져 같은 session으로 바깥의 flush된 변경을 읽습니다.
+- 읽기 전용 조회도 `JOIN`이라면 바깥에 합쳐져 같은 session으로 바깥의 flush된 변경을 읽습니다.
 - `autocommit=False`이면 가장 바깥도 commit하지 않습니다.
 - transaction scope는 실행 context(`contextvars`)를 따라갑니다. `asyncio.gather`/`create_task`로 만든 자식 task나
   `copy_context()`·`asyncio.to_thread`로 넘긴 thread는 바깥 scope를 이어받습니다.
-  - 자식의 `REQUIRED`는 바깥 physical transaction에 합쳐집니다. 자식이 예외로 끝나면 바깥이 그 예외를 삼켜도
+  - 자식의 `JOIN`은 바깥 physical transaction에 합쳐집니다. 자식이 예외로 끝나면 바깥이 그 예외를 삼켜도
     바깥은 rollback하고 `TransactionRollbackOnlyError`를 냅니다. 자식이 모은 aggregate도 바깥 buffer에 들어갑니다.
-  - 자식의 `REQUIRES_NEW`는 자식 context에만 쌓입니다. 동시에 연 여러 `REQUIRES_NEW`는 서로의 session을 쓰거나 닫지 않습니다.
+  - 자식의 `SEPARATE`는 자식 context에만 쌓입니다. 동시에 연 여러 `SEPARATE`는 서로의 session을 쓰거나 닫지 않습니다.
   - 합쳐진 자식들은 바깥과 같은 session을 씁니다. SQLAlchemy session은 동시 사용에 안전하지 않으므로
-    같은 session으로 동시에 DB를 쓰려면 자식마다 `REQUIRES_NEW`를 쓰세요.
+    같은 session으로 동시에 DB를 쓰려면 자식마다 `SEPARATE`를 쓰세요.
 - 바깥보다 오래 사는 자식(기다리지 않고 띄운 `create_task`, 끝까지 기다리지 않는 thread)은 다음과 같이 동작합니다.
   - transaction은 commit 또는 rollback을 마친 그 순간(session을 닫기 전) "끝남"이 됩니다. 그 뒤에 자식이
     `@Transactional`을 시작하면 끝난 transaction에는 합치지 않습니다. 그 아래 아직 살아 있는 transaction이 있으면
@@ -200,14 +202,14 @@ async def record_audit(self, entry: AuditEntry) -> None: ...
   - 바깥이 끝나기 전에 자식이 이미 합쳐져 있었는데 바깥이 먼저 끝나면, 자식은 그 뒤 쓰기(session 조회)와
     aggregate 수집에서 `TransactionAlreadyFinishedError`를 받고, 그 scope가 끝날 때도 같은 오류를 냅니다.
     아래의 다른 transaction의 session으로 넘어가 쓰지 않으므로, 실패한 자식의 쓰기가 다른 transaction과 함께
-    commit되지 않습니다. 바깥보다 오래 걸릴 수 있는 자식 작업은 `REQUIRES_NEW`로 두거나, 바깥이 끝나기 전에 기다리세요.
+    commit되지 않습니다. 바깥보다 오래 걸릴 수 있는 자식 작업은 `SEPARATE`로 두거나, 바깥이 끝나기 전에 기다리세요.
 
-`AggregateCollector`는 physical transaction(가장 바깥 또는 `REQUIRES_NEW`)마다 수집 buffer를 따로 두고, 그 buffer를
+`AggregateCollector`는 physical transaction(가장 바깥 또는 `SEPARATE`)마다 수집 buffer를 따로 두고, 그 buffer를
 transaction(`PhysicalTransaction`)에 묶습니다. `@Transactional`은 scope가 transaction을 열었는지 합쳤는지를
 scope 자신(`current_frame.owner`)에게서 받아, 연 경우 buffer를 열고(`begin_transaction`), 합친 경우 합친 transaction의
 buffer로 모읍니다(`join_transaction`). `@Transactional`은 physical transaction이 commit된 직후 그 buffer를 `drain_committed()`로 넘기고,
 `spakky-event`의 이벤트 발행 Aspect가 이를 꺼내 도메인 이벤트를 발행합니다. 그래서 합쳐진 안쪽이 끝날 때는
-발행하지 않고, 가장 바깥이 commit한 뒤에 한 번 발행합니다. `REQUIRES_NEW` 안쪽의 이벤트는 안쪽이 commit한 뒤에 발행됩니다.
+발행하지 않고, 가장 바깥이 commit한 뒤에 한 번 발행합니다. `SEPARATE` 안쪽의 이벤트는 안쪽이 commit한 뒤에 발행됩니다.
 
 `TransactionSynchronization`은 같은 physical transaction 단위로 after-commit 작업을 모읍니다. `@Transactional`은
 transaction이 실제로 commit된 직후에만 그 작업을 돌리고, rollback·rollback-only·`autocommit=False`로 끝나면 버립니다.
@@ -216,22 +218,22 @@ transaction이 실제로 commit된 직후에만 그 작업을 돌리고, rollbac
 열고(`begin_transaction`) 합칩니다(`join_transaction` / `leave_transaction`). transaction 안에서 띄운 자식 task도 부모
 transaction에 작업을 걸지만, 그 transaction이 끝난 뒤(`PhysicalTransaction.finished`)에는 `is_active`가 `False`이고 작업을 걸 수 없습니다.
 
-직접 transaction을 다룰 때는 `scope()`로 propagation을 줄 수 있습니다. `async with transaction:`은 `scope(Propagation.REQUIRED)`와 같습니다.
+직접 transaction을 다룰 때는 `scope()`로 propagation을 줄 수 있습니다. `async with transaction:`은 `scope(Propagation.JOIN)`과 같습니다.
 
 ```python
 async with transaction.scope():
-    async with transaction.scope(Propagation.REQUIRES_NEW):
+    async with transaction.scope(Propagation.SEPARATE):
         ...  # 별도 session, 별도 commit
 ```
 
 `AbstractTransaction` / `AbstractAsyncTransaction`을 직접 구현한다면 자원(session 등)을 physical transaction에 묶습니다.
 
 - `initialize()`: 바깥 transaction을 유지한 채 새 자원을 열어 `current_frame.transaction`(새 `PhysicalTransaction`)에 묶습니다.
-- `join()` / `leave()`: `REQUIRED` scope가 진행 중인 transaction에 합칠 때와 나갈 때 불립니다. `current_frame.transaction`이
+- `join()` / `leave()`: `JOIN` scope가 진행 중인 transaction에 합칠 때와 나갈 때 불립니다. `current_frame.transaction`이
   합친 transaction이며, 안쪽이 이미 끝났다면 그 아래의 transaction일 수 있습니다. 기본 구현은 아무것도 하지 않습니다.
 - `dispose()`: `initialize()`가 연 자원을 닫고 바깥으로 돌아갑니다. `finished`가 켜진 뒤에 불립니다.
 - 자원은 요청 전체가 공유하는 상태가 아니라 `ContextVar` 같은 실행 context 지역 상태에 두어야 자식 task의
-  `REQUIRES_NEW`가 다른 task의 자원을 바꾸지 않습니다.
+  `SEPARATE`가 다른 task의 자원을 바꾸지 않습니다.
 - 지금 쓸 자원은 현재 scope가 속한 transaction의 자원입니다. 그 transaction이 `finished`이면 아래 자원으로 넘어가지 말고
   `TransactionAlreadyFinishedError`를 내야 합니다. `finished`는 commit·rollback 직후, `dispose()` 전에 켜집니다.
 
@@ -275,7 +277,7 @@ class PaymentServiceProxy(IPaymentProxy):
 | `IAsyncGenericRepository` | 비동기 generic repository interface |
 | `AbstractTransaction` | context manager를 가진 동기 transaction |
 | `AbstractAsyncTransaction` | context manager를 가진 비동기 transaction |
-| `Propagation` | 중첩 transaction의 동작(`REQUIRED`, `REQUIRES_NEW`) |
+| `Propagation` | 중첩 transaction의 동작(`JOIN`, `SEPARATE`) |
 | `PhysicalTransaction` | 실제로 열고 commit·rollback하는 transaction 하나의 공유 상태(`rollback_only`, `finished`) |
 | `TransactionFrame` | 현재 실행 context에 열린 scope 하나. `transaction`과 `owner`(그 scope가 transaction을 열었는지)를 가짐 |
 | `AggregateCollector` | physical transaction 단위로 저장된 aggregate를 모으는 collector |

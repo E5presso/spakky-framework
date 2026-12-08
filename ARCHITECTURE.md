@@ -822,12 +822,12 @@ def sync_method(self): ...
 async def async_method(self): ...
 ```
 
-`Transactional.propagation`(`Propagation.REQUIRED` 기본, `Propagation.REQUIRES_NEW`)이 중첩 호출을 정합니다.
+`Transactional.propagation`(`Propagation.JOIN` 기본, `Propagation.SEPARATE`)이 중첩 호출을 정합니다.
 
 | Propagation | 바깥 transaction이 있을 때 |
 |-------------|---------------------------|
-| `REQUIRED` | 바깥에 합쳐진다. 같은 session, commit·닫기는 가장 바깥이 한 번. 안쪽 예외가 메서드 밖으로 나가면 rollback-only로 표시되고, 바깥이 정상 종료하면 rollback 후 `TransactionRollbackOnlyError` |
-| `REQUIRES_NEW` | 바깥을 두고 새 physical transaction을 연다(`initialize()`). 그것만 commit·rollback하고 `dispose()`로 바깥에 돌아간다 |
+| `JOIN` | 바깥에 합쳐진다. 같은 session, commit·닫기는 가장 바깥이 한 번. 안쪽 예외가 메서드 밖으로 나가면 rollback-only로 표시되고, 바깥이 정상 종료하면 rollback 후 `TransactionRollbackOnlyError` |
+| `SEPARATE` | 바깥을 두고 새 physical transaction을 연다(`initialize()`). 그것만 commit·rollback하고 `dispose()`로 바깥에 돌아간다 |
 
 트랜잭션 Aspect는 scope에 들어간 뒤 `current_frame`으로 그 scope가 transaction을 열었는지(`owner`) 합쳤는지를 받습니다.
 여는 호출이면 그 `PhysicalTransaction`에 묶인 `AggregateCollector` buffer를 열고(`begin_transaction`), 합친 호출이면
@@ -836,8 +836,8 @@ async def async_method(self): ...
 그 transaction이 끝나면(autocommit이면 실제 commit 직후) `commit_transaction()`으로 buffer를 발행 대기열로 넘깁니다.
 이 지점이 `@Transactional`의 단일한 "실제 commit 직후" 시점입니다(`spakky.data.aspects.transactional`의 `around`/`around_async`).
 같은 자리에서 Aspect는 `TransactionSynchronization`의 after-commit 작업을 돌립니다. 이 작업은 실제로 commit했을 때만 돌고,
-rollback·rollback-only·`autocommit=False`로 끝나면 버려집니다. 합쳐진(`REQUIRED`) 안쪽이 건 작업은 가장 바깥 commit 뒤에,
-`REQUIRES_NEW` 안쪽이 건 작업은 그 안쪽 commit 직후에 돕니다. 프레임워크 내부 장치용이며(예: Outbox 릴레이 깨우기) 애플리케이션은 호출하지 않습니다.
+rollback·rollback-only·`autocommit=False`로 끝나면 버려집니다. 합쳐진(`JOIN`) 안쪽이 건 작업은 가장 바깥 commit 뒤에,
+`SEPARATE` 안쪽이 건 작업은 그 안쪽 commit 직후에 돕니다. 프레임워크 내부 장치용이며(예: Outbox 릴레이 깨우기) 애플리케이션은 호출하지 않습니다.
 작업 frame은 buffer와 같이 `PhysicalTransaction`에 묶여 같은 owner 판정으로 열리고 합쳐지며, 그 transaction이 `finished`가 되면
 더는 작업을 받지 않습니다(바깥보다 오래 사는 자식 task가 이미 돈 작업 목록에 붙지 않음).
 
@@ -858,7 +858,7 @@ class AggregateCollector:
 ```
 
 - **CONTEXT 스코프 + ContextVar**: 요청/실행 컨텍스트 단위로 격리
-- **physical transaction 단위 buffer**: 가장 바깥 또는 `REQUIRES_NEW` transaction마다 buffer를 쌓고, buffer를 그 `PhysicalTransaction`에 묶는다. 합쳐진(`REQUIRED`) 안쪽은 합친 transaction의 buffer에 모은다
+- **physical transaction 단위 buffer**: 가장 바깥 또는 `SEPARATE` transaction마다 buffer를 쌓고, buffer를 그 `PhysicalTransaction`에 묶는다. 합쳐진(`JOIN`) 안쪽은 합친 transaction의 buffer에 모은다
 - **buffer stack은 불변 tuple, buffer는 공유 객체**: stack은 `@Transactional` scope를 그대로 따라간다. 자식 task·thread는 stack을 복사해 이어받으므로 합쳐진 자식이 모은 aggregate는 합친 transaction의 buffer에 들어가고, 자식이 연 buffer는 자식 context에만 남는다
 - **끝난 transaction의 buffer는 거절한다**: buffer의 닫힘은 묶인 transaction의 `finished`와 같다. 끝난 transaction의 buffer에 모으려 하면 아래 buffer로 넘어가지 않고 `TransactionAlreadyFinishedError`를 낸다. session도 같은 표시를 보므로 쓰기와 aggregate가 서로 다른 transaction으로 갈리지 않는다
 - `collect(aggregate)`: Repository에서 save 시 호출 (현재 scope의 transaction buffer에 추가)
@@ -877,7 +877,7 @@ flowchart TD
     scope["scope(propagation)"]
     frames["ContextVar frame stack (불변 tuple)<br/>frame = (PhysicalTransaction, owner)"]
     physical["PhysicalTransaction<br/>(공유 가변: rollback_only, finished)"]
-    enter["__enter__() = scope(REQUIRED)"]
+    enter["__enter__() = scope(JOIN)"]
     init["initialize()<br/>자원을 PhysicalTransaction에 묶음"]
     join["join() / leave()<br/>합친 transaction의 자원 사용"]
     exit["__exit__()"]
@@ -904,10 +904,10 @@ flowchart TD
 
 - frame stack은 `ContextVar`의 불변 tuple이다. 자식 task·thread는 stack을 복사해 이어받는다.
 - 합쳐진 scope의 frame은 바깥 frame과 같은 `PhysicalTransaction` 객체를 가리킨다. 그래서 자식 task에서 합쳐진 scope의 실패도 바깥의 `rollback_only`에 남는다.
-- 자식이 연 `REQUIRES_NEW` frame과 그 자원(SQLAlchemy session stack도 `ContextVar`)은 자식 context에만 쌓인다.
+- 자식이 연 `SEPARATE` frame과 그 자원(SQLAlchemy session stack도 `ContextVar`)은 자식 context에만 쌓인다.
 - 자원은 `PhysicalTransaction`에 묶인다. `initialize()`는 새 자원을 `current_frame.transaction`에 묶고, 합치는 scope는 `join()`으로 합친 transaction의 자원을 자기 context 위에 올린다(`leave()`로 내린다). SQLAlchemy session stack은 frame stack을 그대로 따라가므로, session 조회는 언제나 현재 frame이 가리키는 transaction의 session이다.
 - 연 scope가 commit 또는 rollback을 마치면 `dispose()` 전에 `PhysicalTransaction.finished`가 켜진다. 이 표시 하나를 frame 탐색, session 조회, aggregate buffer가 함께 본다.
-  - 그 뒤 시작한 `REQUIRED`는 끝난 frame을 건너뛰어 아래의 살아 있는 transaction에 합치거나 새로 연다. 아래로 넘어가는 것은 이 시작 시점뿐이다.
+  - 그 뒤 시작한 `JOIN`은 끝난 frame을 건너뛰어 아래의 살아 있는 transaction에 합치거나 새로 연다. 아래로 넘어가는 것은 이 시작 시점뿐이다.
   - 끝난 transaction의 session과 buffer는 아래 것으로 넘어가지 않고 `TransactionAlreadyFinishedError`를 낸다.
   - 이미 합쳐진 scope가 끝나기 전에 transaction이 먼저 끝났으면 그 scope는 나갈 때도 `TransactionAlreadyFinishedError`를 낸다.
 
