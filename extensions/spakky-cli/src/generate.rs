@@ -12,6 +12,7 @@ use crate::layout::DEFAULT_WIDTH;
 use crate::manifest::{Manifest, PACKAGE_KEY, SPAKKY_TABLE};
 use crate::naming::Name;
 use crate::plan::Plan;
+use crate::run::absolute;
 use crate::templates::Templates;
 use crate::uv::Uv;
 
@@ -56,6 +57,7 @@ pub struct GenerateReport {
     pub kind: String,
     /// The class written, or the distribution name of a plugin.
     pub name: String,
+    /// The project directory, from the root of the file system.
     pub project: String,
     /// The files, relative to `project`.
     pub files: Vec<String>,
@@ -109,7 +111,7 @@ pub fn generate(
     Ok(GenerateReport {
         kind: kind.name.clone(),
         name,
-        project: options.project.display().to_string(),
+        project: absolute(&options.project)?.display().to_string(),
         files,
         dry_run: options.dry_run,
         formatted,

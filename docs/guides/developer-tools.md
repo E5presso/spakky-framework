@@ -214,9 +214,11 @@ uv run spakky image --tag registry.example.com/library:1.0 --push
 uv run spakky check
 ```
 
+`INotifier`를 구현한 Pod가 둘인 프로젝트에서 실행한 결과입니다.
+
 ```text
-src/library/application/usecases/lend_book_use_case.py:14:9: error: 2 pods provide INotifier (EmailNotifier, SmsNotifier). Mark one with @Primary, or select one with a Qualifier.
-Checked 31 files: 1 error, 0 warnings, 0 information
+src/library/application/usecases/send_reminder_use_case.py:8:24: error: 2 pods provide INotifier (EmailNotifier, SmsNotifier). Mark one with @Primary, or select one with a Qualifier.
+Checked 27 files: 1 error, 0 warnings, 0 information
 ```
 
 `spakky check [<root>]`는 Pod 주입과 이벤트 흐름의 진단을 `파일:줄:칸: severity: message` 한 줄씩으로 냅니다. 에디터에 뜨는 진단과 같은 분석 결과입니다. `error`가 있으면 종료 코드 1로 끝나므로 CI에 그대로 넣습니다. `--strict`를 붙이면 `warning`이 있어도 1입니다. `--json`은 `root`, `diagnostics`(`path`, `line`, `column`, `severity`, `source`, `message`, `related`), `summary`(`files`, `errors`, `warnings`, `information`)를 냅니다.
@@ -226,9 +228,12 @@ uv run spakky routes
 ```
 
 ```text
-KIND  METHOD  PATH              HANDLER               LOCATION
-http  POST    /loans            LoanController.lend   src/library/interfaces/http/loan_controller.py:21
-http  GET     /actuator/health  (spakky-fastapi)      -
+KIND  METHOD  PATH                 HANDLER                   LOCATION
+http  GET     /greetings/{name}    GreetingController.greet  src/library/interfaces/http/greeting_controller.py:26
+http  GET     /actuator/health     (spakky-fastapi)          -
+http  GET     /actuator/readiness  (spakky-fastapi)          -
+http  GET     /actuator/liveness   (spakky-fastapi)          -
+http  GET     /actuator/info       (spakky-fastapi)          -
 ```
 
 `spakky routes [<root>]`는 `@ApiController`의 HTTP 라우트와 WebSocket, `@GrpcController`의 `@rpc`, `@CliController`의 `@command`, `@EventHandler`의 `@on_event`, `@TaskHandler`의 `@task`와 `@schedule`을 나열합니다. 소스를 실행하지 않으므로, prefix나 경로가 문자열 리터럴이 아니면 그 자리를 `<dynamic>`으로 적습니다. 프로젝트의 의존성에 `spakky-fastapi`가 있으면 플러그인이 등록하는 actuator 경로도 함께 냅니다. `--json`은 `root`와 `routes`(`kind`, `method`, `path`, `resolved`, `detail`, `controller`, `handler`, `file`, `line`, `provided_by`)를 냅니다.

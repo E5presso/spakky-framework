@@ -14,6 +14,7 @@ use crate::layout::DEFAULT_WIDTH;
 use crate::naming::Name;
 use crate::plan::Plan;
 use crate::prompt::Prompt;
+use crate::run::absolute;
 use crate::templates::Templates;
 use crate::uv::Uv;
 
@@ -96,6 +97,7 @@ pub struct InitReport {
     /// Short names of the core packages those plugins come with.
     pub core: Vec<String>,
     pub python: String,
+    /// The project directory, from the root of the file system.
     pub directory: String,
     pub run: Run,
     /// Whether `uv` installed the dependencies.
@@ -239,7 +241,7 @@ pub fn init(
         plugins: short_names(&packages, false),
         core: short_names(&packages, true),
         python: options.python.clone(),
-        directory: root.display().to_string(),
+        directory: absolute(&root)?.display().to_string(),
         run,
         synced: options.sync,
         files: plan.paths(),

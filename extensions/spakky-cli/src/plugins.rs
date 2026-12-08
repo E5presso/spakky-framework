@@ -10,6 +10,7 @@ use crate::envfile::{ENV_EXAMPLE_FILE, EnvFile};
 use crate::failure::Failure;
 use crate::manifest::Manifest;
 use crate::plan::dangling;
+use crate::run::absolute;
 use crate::uv::Uv;
 
 /// What `spakky add` or `spakky remove` was asked to do.
@@ -25,6 +26,7 @@ pub struct PluginOptions {
 /// What `spakky add` did.
 #[derive(Debug, Serialize)]
 pub struct AddReport {
+    /// The project directory, from the root of the file system.
     pub project: String,
     /// Distributions that became dependencies: the plugins, their core
     /// packages, and what the catalog adds with them (a database driver).
@@ -39,6 +41,7 @@ pub struct AddReport {
 /// What `spakky remove` did.
 #[derive(Debug, Serialize)]
 pub struct RemoveReport {
+    /// The project directory, from the root of the file system.
     pub project: String,
     /// Distributions that are no longer dependencies: the plugins and what the catalog added with them.
     pub removed: Vec<String>,
@@ -108,7 +111,7 @@ pub fn add(options: &PluginOptions, catalog: &Catalog, uv: &Uv) -> Result<AddRep
         return Err(failure);
     }
     Ok(AddReport {
-        project: options.project.display().to_string(),
+        project: absolute(&options.project)?.display().to_string(),
         added,
         unchanged,
         env: variables,
@@ -188,7 +191,7 @@ pub fn remove(
         return Err(failure);
     }
     Ok(RemoveReport {
-        project: options.project.display().to_string(),
+        project: absolute(&options.project)?.display().to_string(),
         removed: removed_names,
         unchanged: distributions(&unchanged),
         kept_core,

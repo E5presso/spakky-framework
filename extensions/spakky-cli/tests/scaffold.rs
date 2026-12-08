@@ -208,6 +208,11 @@ fn init_with_plugins_expect_unbounded_dependencies_and_their_environment_variabl
 
     assert!(output.status.success(), "{}", stderr(&output));
     assert_eq!(report["project"], "shop-api");
+    // An editor reads the directory, so it does not depend on where the command ran.
+    assert_eq!(
+        report["directory"],
+        scratch.path("shop-api").display().to_string()
+    );
     assert_eq!(
         strings(&report["plugins"]),
         ["fastapi", "sqlalchemy", "logging"]
@@ -632,6 +637,12 @@ fn add_and_remove_sqlalchemy_expect_its_driver_added_and_removed_with_it() {
         strings(&json(&removed)["removed"]),
         ["spakky-sqlalchemy", "aiosqlite"]
     );
+    for report in [&added, &removed] {
+        assert_eq!(
+            json(report)["project"],
+            scratch.path("app").display().to_string()
+        );
+    }
     assert_eq!(
         strings(&json(&removed)["kept_core"]),
         ["spakky-data", "spakky-domain"]
@@ -874,6 +885,10 @@ fn generate_with_path_of_the_package_itself_expect_file_and_test_at_the_top() {
     assert_eq!(
         strings(&json(&output)["files"]),
         ["src/shop/clock.py", "tests/test_clock.py"]
+    );
+    assert_eq!(
+        json(&output)["project"],
+        scratch.path("shop").display().to_string()
     );
     assert!(
         scratch

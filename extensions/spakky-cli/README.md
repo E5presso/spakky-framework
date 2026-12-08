@@ -51,7 +51,7 @@ wheel은 Linux x86_64·aarch64, macOS x86_64·arm64, Windows x64용으로 올립
 spakky init shop --template web --plugin logging
 ```
 
-`./shop/`을 만들고 그 안에 아래 파일을 씁니다. 패키지 이름은 프로젝트 이름을 snake_case로 바꾼 것입니다(`my-shop` → `my_shop`).
+`./shop/`을 만들고 그 안에 아래 파일을 씁니다. 이 문서의 출력 예시는 `/work`에서 이 문서의 명령을 위에서부터 차례로 실행한 결과입니다(`init` → `add sqlalchemy grpc` → `remove grpc` → `generate aggregate Order`). 패키지 이름은 프로젝트 이름을 snake_case로 바꾼 것입니다(`my-shop` → `my_shop`).
 
 | 파일 | 내용 |
 |------|------|
@@ -83,22 +83,50 @@ spakky init shop --template web --plugin logging
 - `uv` 실행 파일은 환경 변수 `SPAKKY_UV`로 바꿀 수 있습니다.
 - 만든 프로젝트의 `README.md`는 `uv run spakky run`, `uv run spakky test`, `uv run spakky check`로 실행 방법을 안내합니다. 이 명령들은 0.4.0부터 있으므로 개발 의존성을 `spakky-cli>=0.4.0`처럼 `init`을 실행한 CLI의 버전 이상으로 적습니다.
 
-`--json`의 출력은 다음과 같습니다. 경로는 프로젝트 폴더 기준입니다.
+`--json`의 출력은 다음과 같습니다. `files`의 경로는 프로젝트 폴더 기준입니다.
 
 ```json
 {
   "project": "shop",
   "package": "shop",
   "template": "web",
-  "plugins": ["fastapi", "logging"],
+  "plugins": [
+    "fastapi",
+    "logging"
+  ],
   "core": [],
   "python": "3.12",
   "directory": "/work/shop",
-  "run": { "kind": "asgi", "target": "shop.main:api" },
+  "run": {
+    "kind": "asgi",
+    "target": "shop.main:api"
+  },
   "synced": true,
-  "files": ["README.md", "pyproject.toml", "src/shop/main.py"]
+  "files": [
+    "README.md",
+    ".env.example",
+    ".gitignore",
+    ".python-version",
+    "pyproject.toml",
+    "src/shop/__init__.py",
+    "src/shop/application/__init__.py",
+    "src/shop/application/usecases/__init__.py",
+    "src/shop/application/usecases/greet_use_case.py",
+    "src/shop/bootstrap.py",
+    "src/shop/domain/__init__.py",
+    "src/shop/infrastructure/__init__.py",
+    "src/shop/interfaces/__init__.py",
+    "tests/application/usecases/test_greet_use_case.py",
+    "src/shop/interfaces/http/__init__.py",
+    "src/shop/interfaces/http/greeting_controller.py",
+    "src/shop/main.py",
+    "tests/conftest.py",
+    "tests/interfaces/http/test_greeting_controller.py"
+  ]
 }
 ```
+
+`directory`는 프로젝트 폴더의 절대 경로입니다. `add`·`remove`·`generate`의 `project`, `info`와 `image`의 `directory`, `run --print --json`의 `cwd`도 절대 경로입니다. 명령을 어느 폴더에서 실행했든 같은 값이어서 에디터가 그대로 씁니다. `init`과 `image`의 `project`는 프로젝트 이름입니다.
 
 ### `[tool.spakky]`
 
@@ -130,9 +158,24 @@ spakky remove grpc
 ```json
 {
   "project": "/work/shop",
-  "added": ["spakky-sqlalchemy", "spakky-domain", "spakky-data"],
+  "added": [
+    "spakky-sqlalchemy",
+    "spakky-domain",
+    "spakky-data",
+    "spakky-grpc",
+    "aiosqlite"
+  ],
   "unchanged": [],
-  "env": ["SPAKKY_SQLALCHEMY__CONNECTION_STRING", "SPAKKY_SQLALCHEMY__ECHO"],
+  "env": [
+    "SPAKKY_SQLALCHEMY__CONNECTION_STRING",
+    "SPAKKY_SQLALCHEMY__SYNC_CONNECTION_STRING",
+    "SPAKKY_SQLALCHEMY__ECHO",
+    "SPAKKY_SQLALCHEMY__POOL_SIZE",
+    "SPAKKY_DATA__SUPPORT_ASYNC_MODE",
+    "SPAKKY_GRPC_BIND_ADDRESSES",
+    "SPAKKY_GRPC_HEALTH_SERVICE_ENABLED",
+    "SPAKKY_GRPC_REFLECTION_SERVICE_ENABLED"
+  ],
   "synced": true
 }
 ```
@@ -193,7 +236,11 @@ spakky g controller Order --dry-run
   "kind": "aggregate",
   "name": "Order",
   "project": "/work/shop",
-  "files": ["src/shop/domain/models/order.py", "tests/domain/models/test_order.py"],
+  "files": [
+    "src/shop/domain/models/__init__.py",
+    "src/shop/domain/models/order.py",
+    "tests/domain/models/test_order.py"
+  ],
   "dry_run": false,
   "formatted": true
 }
@@ -244,13 +291,25 @@ spakky run --print --json           # 실행하지 않고 명령만 냅니다
 ```json
 {
   "program": "uv",
-  "args": ["run", "--env-file", "/work/shop/.env", "uvicorn", "shop.main:api", "--port", "8080"],
+  "args": [
+    "run",
+    "--env-file",
+    "/work/shop/.env",
+    "uvicorn",
+    "shop.main:api",
+    "--port",
+    "8080"
+  ],
   "env_file": "/work/shop/.env",
   "cwd": "/work/shop",
   "kind": "asgi",
   "target": "shop.main:api",
   "module": "uvicorn",
-  "module_args": ["shop.main:api", "--port", "8080"]
+  "module_args": [
+    "shop.main:api",
+    "--port",
+    "8080"
+  ]
 }
 ```
 
@@ -271,10 +330,12 @@ spakky check
 spakky check src --strict
 ```
 
+`INotifier`를 구현한 Pod가 둘이고 `IClock`을 구현한 Pod가 없는 프로젝트에서 실행한 결과입니다.
+
 ```text
-src/shop/application/usecases/place_order_use_case.py:14:9: error: 2 pods provide INotifier (EmailNotifier, SmsNotifier). Mark one with @Primary, or select one with a Qualifier.
-src/shop/application/usecases/place_order_use_case.py:15:9: warning: No pod in this workspace provides IClock.
-Checked 31 files: 1 error, 1 warning, 0 information
+src/shop/application/usecases/place_order_use_case.py:10:9: error: 2 pods provide INotifier (EmailNotifier, SmsNotifier). Mark one with @Primary, or select one with a Qualifier.
+src/shop/application/usecases/place_order_use_case.py:11:9: warning: No pod in this workspace provides IClock.
+Checked 22 files: 1 error, 1 warning, 0 information
 ```
 
 - 진단은 `spakky pods`의 `findings`, language server의 `publishDiagnostics`와 같은 분석 결과입니다. 이벤트 흐름의 진단(이벤트 순환, 읽을 수 없는 발행, 받는 핸들러가 없는 이벤트)도 함께 냅니다.
@@ -290,15 +351,40 @@ Checked 31 files: 1 error, 1 warning, 0 information
   "diagnostics": [
     {
       "path": "src/shop/application/usecases/place_order_use_case.py",
-      "line": 14,
+      "line": 10,
       "column": 9,
       "severity": "error",
       "source": "pods",
       "message": "2 pods provide INotifier (EmailNotifier, SmsNotifier). Mark one with @Primary, or select one with a Qualifier.",
-      "related": [{ "path": "src/shop/infrastructure/email_notifier.py", "line": 8, "message": "Candidate: EmailNotifier" }]
+      "related": [
+        {
+          "path": "src/shop/infrastructure/email_notifier.py",
+          "line": 7,
+          "message": "Candidate: EmailNotifier"
+        },
+        {
+          "path": "src/shop/infrastructure/sms_notifier.py",
+          "line": 7,
+          "message": "Candidate: SmsNotifier"
+        }
+      ]
+    },
+    {
+      "path": "src/shop/application/usecases/place_order_use_case.py",
+      "line": 11,
+      "column": 9,
+      "severity": "warning",
+      "source": "pods",
+      "message": "No pod in this workspace provides IClock.",
+      "related": []
     }
   ],
-  "summary": { "files": 31, "errors": 1, "warnings": 0, "information": 0 }
+  "summary": {
+    "files": 22,
+    "errors": 1,
+    "warnings": 1,
+    "information": 0
+  }
 }
 ```
 
@@ -312,6 +398,9 @@ spakky routes
 KIND  METHOD  PATH                 HANDLER                   LOCATION
 http  GET     /greetings/{name}    GreetingController.greet  src/shop/interfaces/http/greeting_controller.py:26
 http  GET     /actuator/health     (spakky-fastapi)          -
+http  GET     /actuator/readiness  (spakky-fastapi)          -
+http  GET     /actuator/liveness   (spakky-fastapi)          -
+http  GET     /actuator/info       (spakky-fastapi)          -
 ```
 
 소스를 import하지 않고 데코레이터를 읽습니다. 데코레이터는 이름이 아니라 import한 곳으로 가려냅니다. `from elsewhere import get`의 `@get`은 세지 않고, `from spakky.plugins.fastapi.routes import get as fetch`의 `@fetch`는 셉니다.
@@ -356,7 +445,7 @@ spakky info
 
 ```text
 spakky 0.4.0
-uv 0.13.3
+uv 0.13.3 (Homebrew 2026-10-20 aarch64-apple-darwin)
 
 Project shop 0.1.0
   directory  /work/shop
@@ -367,8 +456,14 @@ Project shop 0.1.0
 Packages (uv.lock)
   spakky                 16.0.0       framework
   spakky-actuator        16.0.0       core
+  spakky-auth            16.0.0       core
   spakky-cli             0.4.0        tool
+  spakky-data            16.0.0       core
+  spakky-domain          16.0.0       core
   spakky-fastapi         16.0.0       plugin (web)
+  spakky-logging         16.0.0       plugin (observability)
+  spakky-sqlalchemy      16.0.0       plugin (data)
+  spakky-tracing         16.0.0       core
 ```
 
 - 패키지는 이름이 `spakky`이거나 `spakky-`로 시작하는 것입니다. `uv.lock`이 있으면 거기 고정된 버전을, 없으면 `pyproject.toml`의 `dependencies`와 `[dependency-groups]`에 적힌 조건(`>=16.0.0`)을 냅니다.
@@ -379,20 +474,114 @@ Packages (uv.lock)
 
 ```json
 {
-  "cli": { "version": "0.4.0" },
-  "uv": { "program": "uv", "version": "0.13.3" },
+  "cli": {
+    "version": "0.4.0"
+  },
+  "uv": {
+    "program": "uv",
+    "version": "0.13.3 (Homebrew 2026-10-20 aarch64-apple-darwin)"
+  },
   "project": {
     "name": "shop",
     "version": "0.1.0",
     "directory": "/work/shop",
     "package": "shop",
-    "run": { "kind": "asgi", "target": "shop.main:api" },
-    "python": { "pinned": "3.12", "requires": ">=3.12" },
+    "run": {
+      "kind": "asgi",
+      "target": "shop.main:api"
+    },
+    "python": {
+      "pinned": "3.12",
+      "requires": ">=3.12"
+    },
     "packages_from": "uv.lock",
     "packages": [
-      { "name": "spakky-fastapi", "version": "16.0.0", "requirement": ">=16.0.0", "role": "plugin", "short_name": "fastapi", "category": "web" }
+      {
+        "name": "spakky",
+        "version": "16.0.0",
+        "requirement": ">=16.0.0",
+        "role": "framework",
+        "short_name": null,
+        "category": null
+      },
+      {
+        "name": "spakky-actuator",
+        "version": "16.0.0",
+        "requirement": null,
+        "role": "core",
+        "short_name": "actuator",
+        "category": null
+      },
+      {
+        "name": "spakky-auth",
+        "version": "16.0.0",
+        "requirement": null,
+        "role": "core",
+        "short_name": "auth",
+        "category": null
+      },
+      {
+        "name": "spakky-cli",
+        "version": "0.4.0",
+        "requirement": ">=0.4.0",
+        "role": "tool",
+        "short_name": null,
+        "category": null
+      },
+      {
+        "name": "spakky-data",
+        "version": "16.0.0",
+        "requirement": ">=16.0.0",
+        "role": "core",
+        "short_name": "data",
+        "category": null
+      },
+      {
+        "name": "spakky-domain",
+        "version": "16.0.0",
+        "requirement": ">=16.0.0",
+        "role": "core",
+        "short_name": "domain",
+        "category": null
+      },
+      {
+        "name": "spakky-fastapi",
+        "version": "16.0.0",
+        "requirement": ">=16.0.0",
+        "role": "plugin",
+        "short_name": "fastapi",
+        "category": "web"
+      },
+      {
+        "name": "spakky-logging",
+        "version": "16.0.0",
+        "requirement": ">=16.0.0",
+        "role": "plugin",
+        "short_name": "logging",
+        "category": "observability"
+      },
+      {
+        "name": "spakky-sqlalchemy",
+        "version": "16.0.0",
+        "requirement": ">=16.0.0",
+        "role": "plugin",
+        "short_name": "sqlalchemy",
+        "category": "data"
+      },
+      {
+        "name": "spakky-tracing",
+        "version": "16.0.0",
+        "requirement": null,
+        "role": "core",
+        "short_name": "tracing",
+        "category": null
+      }
     ],
-    "plugins": ["fastapi"]
+    "plugins": [
+      "fastapi",
+      "logging",
+      "sqlalchemy"
+    ]
   }
 }
 ```
@@ -431,7 +620,10 @@ spakky image --tag registry.example.com/shop:1.0 --push
   "tag": "shop:0.1.0",
   "engine": "docker",
   "dockerfile": "Dockerfile",
-  "files": ["Dockerfile", ".dockerignore"],
+  "files": [
+    "Dockerfile",
+    ".dockerignore"
+  ],
   "built": true,
   "pushed": false
 }
@@ -552,16 +744,20 @@ cargo test --locked
 | `tests/shop.rs` | 2 | 주문 예제의 Pod 트리와 이벤트 흐름 JSON |
 | `tests/projects.rs` | 4 | `pyproject.toml`에서 읽는 프로젝트와 애플리케이션 |
 | `tests/cli.rs` | 10 | `--help`, `--version`, 종료 코드, `pods`·`events`의 출력이 라이브러리의 결과와 같은지, 명령 앞뒤의 `--timings` |
-| `tests/catalog.rs` | 7 | `catalog.toml`이 저장소의 `plugins/*`, `core/*`, 각 `@Configuration`의 환경 변수와 맞는지, 템플릿의 실행 종류가 목록에 있는지 |
-| `tests/scaffold.rs` | 28 | `init`, `add`, `remove`, `generate`를 임시 폴더에서 `--no-sync`로 실행한 결과, `init`의 질문, 짧은 패키지 이름과 46자 패키지 이름에서 import가 접히는 자리, 만든 README의 실행 안내 |
+| `tests/catalog.rs` | 9 | `catalog.toml`이 저장소의 `plugins/*`, `core/*`와 맞는지, 패키지의 `env`와 `env_omitted`가 설정 클래스의 필드 전체와 같고 `required`가 기본값 없는 필드와 같은지, 템플릿의 실행 종류가 목록에 있는지, `needs_service`가 붙은 패키지 |
+| `tests/scaffold.rs` | 36 | `init`, `add`, `remove`, `generate`를 임시 폴더에서 `--no-sync`로 실행한 결과, `init`의 질문, 짧은 패키지 이름과 46자 패키지 이름에서 import가 접히는 자리, 만든 README의 실행 안내, `--path`가 패키지 밖일 때의 거부, 가상 환경이 없을 때 `uv`를 실행하지 않는지, `sqlalchemy`와 함께 들어가고 빠지는 `aiosqlite`, 출력의 절대 경로 |
 | `tests/run.rs` | 20 | `run --print`가 실행 종류와 옵션마다 내는 명령, `[tool.spakky.run]`이 없을 때의 오류, 가짜 `uv`로 본 `run`·`test`의 인자와 종료 코드, `SIGTERM`·`SIGINT` 전달, `--watch`의 종료 |
-| `tests/watch.rs` | 4 | 다시 띄우는 파일과 무시하는 경로(`.venv`, `__pycache__`, `.git`, 에디터 임시 파일) |
+| `tests/watch.rs` | 5 | 다시 띄우는 파일과 무시하는 경로(`.venv`, `__pycache__`, `.git`, 에디터 임시 파일), 실행 중에 생기면 감시를 더하는 폴더 |
 | `tests/check.rs` | 8 | `check`의 줄 형식, 요약, 종료 코드, `--strict`, `--json`, 진단이 `pods`의 `findings`와 이벤트 흐름의 진단과 같은지 |
 | `tests/routes.rs` | 16 | `tests/routes/`의 Python 파일에서 읽은 HTTP·WebSocket·gRPC·CLI·이벤트·태스크 엔드포인트, 이름만 같은 데코레이터, `<dynamic>`, actuator 경로 |
 | `tests/info.rs` | 8 | `uv.lock`이 있을 때와 없을 때의 패키지와 버전, 프로젝트 밖에서의 출력, `uv` 버전 |
 | `tests/image.rs` | 15 | `image --no-build`와 `init --docker`가 쓰는 파일, 이미 있는 `Dockerfile`, 가짜 엔진으로 본 `build`·`push`의 인자와 실패 |
+| `tests/manifest.rs` | 6 | `remove --no-sync`가 뺀 줄과 그 줄의 주석만 지우는지(가운데·첫·마지막 원소, 한 줄 배열, 빈 줄로 떨어진 주석) |
+| `tests/envfile.rs` | 6 | `.env.example`에 구간이 없거나 끝 표시가 없을 때 그대로 두는지, `\r\n` 보존, 사용자가 고친 구간 |
+| `tests/naming.rs` | 6 | Python 키워드 이름(`None`, `True`, `import`)을 거부하거나, 만든 파일이 모두 파싱되는지 |
+| `tests/symlinks.rs` | 5 | 끊어진 심볼릭 링크가 있는 자리에 `init --force`, `generate`, `add`, `image`가 쓰지 않는지 (Unix) |
 | `tests/plan.rs` | 13 | 파일 쓰기 계획의 충돌 확인과 되돌리기, `.env.example` 구간, 이름 변환, 한 줄에 들어가는 import·시그니처 합치기 |
-| `tests/live.rs` | 9 (`#[ignore]`) | 실제 `uv`와 PyPI로 템플릿 넷, 플러그인 조합, `generate`의 모든 종류를 만들어 ruff, pyrefly, pytest, `spakky pods`를 돌립니다. `--no-sync`와 `--no-format`으로 만든 파일이 짧은 패키지 이름과 46자 패키지 이름에서 `ruff format --check`, `ruff check`를 통과하는지도 봅니다. `web` 프로젝트에서는 `spakky run`으로 띄운 서버가 `GET /greetings/Spakky`와 `/actuator/health`에 200으로 답하는지, `spakky test`와 `spakky check --strict`가 0으로 끝나는지, `spakky routes`와 `spakky info`가 프로젝트와 `uv.lock`에 맞는지, `spakky image`로 만든 이미지의 컨테이너가 답하는지 봅니다. |
+| `tests/live.rs` | 14 (`#[ignore]`), 1 | 실제 `uv`와 PyPI로 템플릿 넷, 플러그인 조합, `generate`의 모든 종류를 만들어 ruff, pyrefly, pytest, `spakky pods`를 돌립니다. `--no-sync`와 `--no-format`으로 만든 파일이 짧은 패키지 이름과 46자 패키지 이름에서 `ruff format --check`, `ruff check`를 통과하는지도 봅니다. `web` 프로젝트에서는 `spakky run`으로 띄운 서버가 `GET /greetings/Spakky`와 `/actuator/health`에 200으로 답하는지, `spakky test`와 `spakky check --strict`가 0으로 끝나는지, `spakky routes`와 `spakky info`가 프로젝트와 `uv.lock`에 맞는지, `spakky image`로 만든 이미지의 컨테이너가 답하는지 봅니다. 시작 검사는 `.env.example`을 `.env`로 복사한 뒤 진입 모듈을 import해 애플리케이션을 시작합니다(`minimal`은 `main()`을 부릅니다). 대상은 템플릿 넷, 루트 `README.md`·`docs/guides/developer-tools.md`·이 문서의 코드 블록에 적힌 모든 `spakky init`·`add`·`remove`, 카탈로그 패키지 하나씩(`needs_service`가 있는 것만 뺍니다), `generate event-handler`가 알려 준 `spakky add event`를 따른 프로젝트, `sqlalchemy`를 넣었다 뺀 프로젝트입니다. 기본 실행에 드는 테스트 하나는 세 문서의 예제에 `needs_service` 패키지가 없는지 봅니다. |
 
 테스트가 분석하는 예제 프로젝트는 `tests/library/`, `tests/routes/`, `tests/checks/`에 있습니다. 가짜 실행 파일을 쓰는 테스트(`run`, `test`, `image`)는 셸 스크립트라서 Unix에서만 돕니다.
 
@@ -577,5 +773,7 @@ cargo test --locked --test live -- --ignored
 uv build --wheel --out-dir /tmp/spakky-wheels .
 UV_FIND_LINKS=/tmp/spakky-wheels cargo test --locked --test live -- --ignored
 ```
+
+아직 올리지 않은 프레임워크 패키지로 돌릴 때도 같은 변수를 씁니다. 저장소 루트에서 `uv build --all-packages --wheel --out-dir /tmp/spakky-wheels`로 wheel을 같은 폴더에 만들면 됩니다. 테스트는 `uv`를 그대로 부르므로 `UV_FIND_LINKS`가 `spakky init`의 `uv add`에도 전해집니다. 폴더의 wheel이 PyPI에 있는 것과 버전이 같으면 어느 쪽이 설치됐는지 `uv.lock`의 `source`로 확인합니다.
 
 이 엔진은 Python으로 먼저 쓴 분석기를 옮긴 것이고, Python 구현은 모두 지웠습니다.
