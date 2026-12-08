@@ -4,16 +4,17 @@ Spakky 프레임워크 전용 개발 도구 확장을 두는 곳입니다. `core
 
 | 경로 | 언어 | 하는 일 |
 |------|------|---------|
-| `spakky-analyzer/` | Rust | Pod 의존 관계와 이벤트 흐름을 분석해 LSP로 답하는 서버입니다(`spakky-analyzer serve`). 에디터 확장은 이 서버를 씁니다. PyPI에 `spakky-analyzer`로 올립니다(`uv add --dev spakky-analyzer`). |
-| `vscode/` | TypeScript | `spakky-analyzer`를 함께 넣어 띄우고 결과를 보여주는 VS Code 확장입니다. 플랫폼마다 `.vsix`를 따로 만들어 GitHub Release, VS Code Marketplace, Open VSX에 올립니다. |
+| `spakky-cli/` | Rust | Pod 의존 관계와 이벤트 흐름을 분석해 LSP로 답하는 서버입니다(`spakky serve`). 에디터 확장은 이 서버를 씁니다. PyPI에 `spakky-cli`로 올립니다(`uv add --dev spakky-cli`). |
+| `spakky-analyzer/` | — | `spakky-cli`의 옛 PyPI 이름입니다. PyPI는 프로젝트 이름을 바꿀 수 없어서, 코드 없이 `spakky-cli`에 의존하기만 하는 0.3.0을 이 이름으로 한 번 올립니다. 그 뒤로는 버전을 올리지 않습니다. |
+| `vscode/` | TypeScript | `spakky` 실행 파일을 함께 넣어 띄우고 결과를 보여주는 VS Code 확장입니다. 플랫폼마다 `.vsix`를 따로 만들어 GitHub Release, VS Code Marketplace, Open VSX에 올립니다. |
 
 ## 에디터를 더할 때
 
-분석과 판단은 모두 `spakky-analyzer`에 있습니다. 새 에디터를 지원하려면 그 에디터의 LSP 클라이언트 설정만 `extensions/<에디터>/`에 추가합니다.
+분석과 판단은 모두 `spakky-cli`에 있습니다. 새 에디터를 지원하려면 그 에디터의 LSP 클라이언트 설정만 `extensions/<에디터>/`에 추가합니다.
 
 - 표준 LSP 요청(`textDocument/implementation`, `textDocument/references`, `textDocument/codeLens`, 진단)은 클라이언트 코드 없이 동작합니다.
-- CodeLens를 누르면 실행되는 `spakky.showLocations`, `spakky.showEventFlow`와 서버 알림 `spakky/analyzed`, 커스텀 요청 `spakky/pods`, `spakky/eventflow/focus`는 에디터마다 화면에 붙이는 코드가 필요합니다. 형식은 `spakky-analyzer/README.md`에 있습니다.
+- CodeLens를 누르면 실행되는 `spakky.showLocations`, `spakky.showEventFlow`와 서버 알림 `spakky/analyzed`, 커스텀 요청 `spakky/pods`, `spakky/eventflow/focus`는 에디터마다 화면에 붙이는 코드가 필요합니다. 형식은 `spakky-cli/README.md`에 있습니다.
 
 ## 버전과 배포
 
-두 도구는 프레임워크 패키지가 아니라 개발을 돕는 도구라서 프레임워크의 통합 버전을 따르지 않습니다. 둘이 같은 버전을 쓰고(`spakky-analyzer/Cargo.toml`, `spakky-analyzer/pyproject.toml`, `vscode/package.json`), 버전은 PR에서 직접 올립니다. 빌드와 게시는 `.github/workflows/release-tools.yml`이 하고, PR 검사는 `.github/workflows/ci.yml`의 `extensions` job들이 합니다. 릴리스 방법과 처음 게시하기 전에 저장소 소유자가 할 일은 `CONTRIBUTING.md`의 "개발 도구의 릴리스"에 있습니다.
+두 도구는 프레임워크 패키지가 아니라 개발을 돕는 도구라서 프레임워크의 통합 버전을 따르지 않습니다. 둘이 같은 버전을 쓰고(`spakky-cli/Cargo.toml`, `spakky-cli/pyproject.toml`, `vscode/package.json`), 버전은 PR에서 직접 올립니다. 빌드와 게시는 `.github/workflows/release-tools.yml`이 하고, PR 검사는 `.github/workflows/ci.yml`의 `extensions` job들이 합니다. 릴리스 방법과 처음 게시하기 전에 저장소 소유자가 할 일은 `CONTRIBUTING.md`의 "개발 도구의 릴리스"에 있습니다.

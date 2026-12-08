@@ -453,7 +453,7 @@ versioning과 changelog 자동화를 위해 **Conventional Commits**를 사용�
 형식: `<type>(<scope>): <subject>`
 
 - **type**: `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore`
-- **scope**: `core`, `domain`, `auth`, `data`, `event`, `task`, `agent`, `actuator`, `cache`, `tracing`, `outbox`, `saga`, `fastapi`, `kafka`, `rabbitmq`, `redis`, `cryptography`, `openfga`, `oidc`, `oauth`, `policy`, `sqlalchemy`, `typer`, `celery`, `logging`, `opentelemetry`, `grpc`, `llm`, `agui`, `a2a`, `mcp`, `extensions`(`extensions/` 아래의 `spakky-analyzer`와 VS Code 확장)
+- **scope**: `core`, `domain`, `auth`, `data`, `event`, `task`, `agent`, `actuator`, `cache`, `tracing`, `outbox`, `saga`, `fastapi`, `kafka`, `rabbitmq`, `redis`, `cryptography`, `openfga`, `oidc`, `oauth`, `policy`, `sqlalchemy`, `typer`, `celery`, `logging`, `opentelemetry`, `grpc`, `llm`, `agui`, `a2a`, `mcp`, `extensions`(`extensions/` 아래의 `spakky` CLI와 VS Code 확장)
 
 예시:
 
@@ -515,9 +515,9 @@ PyPI trusted publishing은 PyPI 프로젝트와 workflow 파일 단위로 등록
 
 ### 개발 도구의 릴리스
 
-`extensions/` 아래의 `spakky-analyzer`(PyPI)와 VS Code 확장(VS Code Marketplace, Open VSX)은 프레임워크 패키지가 아니라 개발을 돕는 도구입니다. 그래서 통합 버전을 따르지 않고, 두 도구가 공유하는 버전을 따로 가지며, `release.yml`이 아니라 `Release Developer Tools` workflow(`release-tools.yml`)로 릴리스합니다.
+`extensions/` 아래의 `spakky-cli`(PyPI)와 VS Code 확장(VS Code Marketplace, Open VSX)은 프레임워크 패키지가 아니라 개발을 돕는 도구입니다. 그래서 통합 버전을 따르지 않고, 두 도구가 공유하는 버전을 따로 가지며, `release.yml`이 아니라 `Release Developer Tools` workflow(`release-tools.yml`)로 릴리스합니다.
 
-- **버전**: `extensions/spakky-analyzer/Cargo.toml`, `extensions/spakky-analyzer/pyproject.toml`, `extensions/vscode/package.json`의 `version`이 같아야 합니다. 올릴 때는 이 셋과 `Cargo.lock`, `package-lock.json`의 자기 항목, `extensions/vscode/CHANGELOG.md`를 PR에서 함께 고칩니다. commitizen과 `scripts/bump_packages.py`는 이 파일들을 건드리지 않습니다.
+- **버전**: `extensions/spakky-cli/Cargo.toml`, `extensions/spakky-cli/pyproject.toml`, `extensions/vscode/package.json`의 `version`이 같아야 합니다. 올릴 때는 이 셋과 `Cargo.lock`, `package-lock.json`의 자기 항목, `extensions/vscode/CHANGELOG.md`를 PR에서 함께 고칩니다. commitizen과 `scripts/bump_packages.py`는 이 파일들을 건드리지 않습니다.
 - **태그**: `tools-v<버전>`(예: `tools-v0.1.0`)입니다. 프레임워크의 `v<버전>` 태그와 섞이지 않도록 `[tool.commitizen]`의 `ignored_tag_formats`에 넣어 두었습니다.
 - **하는 일**: 다섯 플랫폼(Linux x64·arm64, macOS x64·arm64, Windows x64)의 wheel과 sdist를 만들고, wheel에서 꺼낸 실행 파일을 넣어 플랫폼마다 `.vsix`를 만듭니다. 빌드가 모두 끝난 뒤에 PyPI에 올리고, `tools-v<버전>` GitHub Release에 `.vsix`를 붙이고, Marketplace와 Open VSX에 게시합니다.
 
@@ -526,13 +526,15 @@ gh workflow run release-tools.yml --ref <브랜치> -f dry_run=true   # 빌드�
 gh workflow run release-tools.yml --ref main -f dry_run=false      # main에서만 게시합니다
 ```
 
+- **옛 이름 `spakky-analyzer`**: `spakky-cli`는 0.2.2까지 PyPI의 `spakky-analyzer`였습니다. PyPI는 프로젝트 이름을 바꿀 수 없으므로, `extensions/spakky-analyzer/`에 코드 없이 `spakky-cli`에 의존하기만 하는 0.3.0을 두고 `release-tools.yml`이 `spakky-cli` 다음에 올립니다. 이 패키지의 버전은 올리지 않습니다. 이미 올라간 버전은 워크플로가 건너뜁니다. PyPI의 `spakky-analyzer` 프로젝트에는 `release-tools.yml` publisher가 이미 등록되어 있어야 합니다(0.2.2까지 이 워크플로로 올렸습니다).
+
 같은 버전의 태그가 이미 있으면 게시 실행은 시작하자마자 실패합니다. 아래는 처음 한 번 저장소 소유자가 직접 해야 하는 일입니다.
 
-1.  **PyPI pending publisher**: [PyPI publishing 설정](https://pypi.org/manage/account/publishing/)에 pending publisher를 추가합니다. `release-tools.yml`의 첫 실행이 PyPI 프로젝트를 만들므로 등록은 한 번이면 됩니다. 등록하지 않으면 `Publish spakky-analyzer to PyPI` job이 실패하고 그 뒤의 확장 게시도 실행되지 않습니다.
+1.  **PyPI pending publisher**: [PyPI publishing 설정](https://pypi.org/manage/account/publishing/)에 pending publisher를 추가합니다. `release-tools.yml`의 첫 실행이 PyPI 프로젝트를 만들므로 등록은 한 번이면 됩니다. 등록하지 않으면 `Publish spakky-cli to PyPI` job이 실패하고 그 뒤의 확장 게시도 실행되지 않습니다.
 
     | 항목 | 값 |
     | ---- | ---- |
-    | PyPI Project Name | `spakky-analyzer` |
+    | PyPI Project Name | `spakky-cli` |
     | Owner | `E5presso` |
     | Repository name | `spakky-framework` |
     | Workflow name | `release-tools.yml` |

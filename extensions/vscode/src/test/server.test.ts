@@ -4,9 +4,9 @@ import { findServer, INSTALL_COMMAND, SERVER_NOT_FOUND_MESSAGE, ServerSearch } f
 
 const WORKSPACE = "/work/lending";
 const EXTENSION = "/editor/extensions/spakky";
-const IN_VIRTUALENV = "/work/lending/.venv/bin/spakky-analyzer";
-const BUNDLED = "/editor/extensions/spakky/bin/spakky-analyzer";
-const ON_PATH = "/usr/local/bin/spakky-analyzer";
+const IN_VIRTUALENV = "/work/lending/.venv/bin/spakky";
+const BUNDLED = "/editor/extensions/spakky/bin/spakky";
+const ON_PATH = "/usr/local/bin/spakky";
 
 function search(files: string[], changes: Partial<ServerSearch> = {}): ServerSearch {
   return {
@@ -58,8 +58,8 @@ test("nothing found returns undefined", () => {
   assert.strictEqual(findServer(search([], { workspaceFolders: [], searchPath: undefined })), undefined);
 });
 
-test("Windows looks in .venv\\Scripts for spakky-analyzer.exe", () => {
-  const installed = "C:\\work\\lending\\.venv\\Scripts\\spakky-analyzer.exe";
+test("Windows looks in .venv\\Scripts for spakky.exe", () => {
+  const installed = "C:\\work\\lending\\.venv\\Scripts\\spakky.exe";
   const found = findServer(
     search([installed], {
       workspaceFolders: ["C:\\work\\lending"],
@@ -72,7 +72,7 @@ test("Windows looks in .venv\\Scripts for spakky-analyzer.exe", () => {
 });
 
 test("Windows splits PATH on semicolons and looks for the .exe", () => {
-  const onPath = "C:\\bin\\spakky-analyzer.exe";
+  const onPath = "C:\\bin\\spakky.exe";
   const found = findServer(
     search([onPath], {
       workspaceFolders: ["C:\\work\\lending"],

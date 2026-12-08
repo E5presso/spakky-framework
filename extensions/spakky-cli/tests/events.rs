@@ -4,7 +4,7 @@ mod common;
 
 use common::{CONTRACTS, LENDING, LENDING_FILE, Project, line_in, line_of, place};
 use serde_json::json;
-use spakky_analyzer::places::Severity;
+use spakky_cli::places::Severity;
 
 #[test]
 fn targets_on_publish_call_expect_receiving_handlers() {
@@ -142,7 +142,7 @@ class ReturnHandler:
 "#;
 
 /// Write the made-up "book return" project: the middle event has no `@on_fault` handler.
-fn returns_flow(directory: &str) -> (std::path::PathBuf, spakky_analyzer::events::EventFlow) {
+fn returns_flow(directory: &str) -> (std::path::PathBuf, spakky_cli::events::EventFlow) {
     let root = std::env::temp_dir().join(format!("{directory}-{}", std::process::id()));
     std::fs::create_dir_all(&root).expect("create the project directory");
     let contracts = CONTRACTS
@@ -151,16 +151,15 @@ fn returns_flow(directory: &str) -> (std::path::PathBuf, spakky_analyzer::events
         + "\n\n@dataclass\nclass HoldNotified(AbstractIntegrationEvent): ...\n";
     std::fs::write(root.join("contracts.py"), contracts).expect("write the events");
     std::fs::write(root.join("returns.py"), RETURNS).expect("write the handlers");
-    let modules = spakky_analyzer::source::load(&root, None).expect("load the project");
-    let flow = spakky_analyzer::events::EventFlow::analyze(
-        &spakky_analyzer::symbols::SymbolTable::new(&modules),
-    );
+    let modules = spakky_cli::source::load(&root, None).expect("load the project");
+    let flow =
+        spakky_cli::events::EventFlow::analyze(&spakky_cli::symbols::SymbolTable::new(&modules));
     (root, flow)
 }
 
 #[test]
 fn rollback_expect_path_to_stop_at_first_event_without_fault_handler() {
-    let (root, flow) = returns_flow("spakky-analyzer-returns-rollback");
+    let (root, flow) = returns_flow("spakky-cli-returns-rollback");
     let line = line_in("async def mail", RETURNS);
 
     let focus = flow
@@ -203,7 +202,7 @@ fn rollback_expect_path_to_stop_at_first_event_without_fault_handler() {
 
 #[test]
 fn lens_on_fault_handler_expect_fault_event_name() {
-    let (root, flow) = returns_flow("spakky-analyzer-returns-lens");
+    let (root, flow) = returns_flow("spakky-cli-returns-lens");
     let line = line_in("async def withdraw_notice", RETURNS);
 
     let titles: Vec<String> = flow

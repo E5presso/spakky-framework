@@ -77,8 +77,8 @@ jobs:
           echo "Extensions changed: $EXTENSIONS"
           echo "extensions=$EXTENSIONS" >> $GITHUB_OUTPUT
 
-  extensions-analyzer:
-    name: Extensions spakky-analyzer (Rust)
+  extensions-cli:
+    name: Extensions spakky-cli (Rust)
     needs: detect
     if: needs.detect.outputs.extensions == 'true'
     runs-on: ubuntu-latest
@@ -86,7 +86,7 @@ jobs:
       contents: read
     defaults:
       run:
-        working-directory: extensions/spakky-analyzer
+        working-directory: extensions/spakky-cli
     steps:
       - uses: actions/checkout@v4
 

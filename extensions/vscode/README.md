@@ -4,16 +4,16 @@
 
 [시작하기](#시작하기) · [문서](https://framework.spakky.com/guides/developer-tools/) · [변경 내역](CHANGELOG.md)
 
-[Spakky](https://framework.spakky.com/) 프로젝트에서 어느 Pod가 어느 생성자 인자에 주입되는지, 이벤트를 누가 발행하고 누가 받는지를 에디터에서 보여줍니다. 분석은 Rust로 쓴 `spakky-analyzer`가 소스를 실행하지 않고 읽어서 하고, 파일을 저장할 때마다 다시 합니다.
+[Spakky](https://framework.spakky.com/) 프로젝트에서 어느 Pod가 어느 생성자 인자에 주입되는지, 이벤트를 누가 발행하고 누가 받는지를 에디터에서 보여줍니다. 분석은 Rust로 쓴 `spakky` CLI가 소스를 실행하지 않고 읽어서 하고, 파일을 저장할 때마다 다시 합니다.
 
 ## 시작하기
 
-1. 이 확장을 설치합니다. 확장에는 `spakky-analyzer` 실행 파일이 들어 있습니다(Linux x64·arm64, macOS x64·arm64, Windows x64).
+1. 이 확장을 설치합니다. 확장에는 `spakky` 실행 파일이 들어 있습니다(Linux x64·arm64, macOS x64·arm64, Windows x64).
 2. Spakky 프로젝트 폴더를 열고 Python 파일을 엽니다. 확장은 Python 파일을 열 때 켜집니다.
 3. 프로젝트와 같은 버전의 분석기를 쓰려면 프로젝트에 설치합니다. 확장은 워크스페이스의 `.venv`에 있는 실행 파일을 먼저 씁니다.
 
 ```bash
-uv add --dev spakky-analyzer
+uv add --dev spakky-cli
 ```
 
 ## 주입되는 Pod를 인자 옆에서 봅니다
@@ -82,14 +82,14 @@ VS Code의 표시 언어가 한국어면 CodeLens, 인레이 힌트, hover, 진�
 | `Spakky: Show Pods of Tests and Examples` / `Hide ...` | Pods 뷰에 테스트와 예제의 Pod를 보이거나 숨깁니다. |
 | `Spakky: Get Started` | 시작하기 화면을 엽니다. |
 | `Spakky: Refresh Pods` | Pods 뷰를 다시 읽습니다. |
-| `Spakky: Restart Server` | `spakky-analyzer`를 다시 찾아 띄웁니다. |
+| `Spakky: Restart Server` | `spakky` 실행 파일을 다시 찾아 띄웁니다. |
 | `Spakky: Show Output` | **Spakky** 출력 채널을 엽니다. |
 
 ## 설정
 
 | 설정 | 기본값 | 뜻 |
 |------|--------|----|
-| `spakky.languageServer.command` | `""` | `spakky-analyzer` 실행 파일의 경로. 비워 두면 아래 순서로 찾습니다. |
+| `spakky.languageServer.command` | `""` | `spakky` 실행 파일의 경로. 비워 두면 아래 순서로 찾습니다. |
 | `spakky.injections.display` | `inlayHint` | 생성자 인자가 받는 Pod를 적는 곳. `inlayHint`(인자 뒤), `codeLens`(인자 윗줄), `both`, `off`. |
 | `spakky.trace.server` | `off` | `messages`나 `verbose`로 두면 서버와 주고받은 메시지를 **Spakky** 출력 채널에 씁니다. |
 
@@ -97,8 +97,8 @@ VS Code의 표시 언어가 한국어면 CodeLens, 인레이 힌트, hover, 진�
 
 1. 환경 변수 `SPAKKY_LANGUAGE_SERVER`
 2. 설정 `spakky.languageServer.command`
-3. 워크스페이스 폴더의 `.venv/bin/spakky-analyzer` (Windows는 `.venv\Scripts\spakky-analyzer.exe`)
-4. 확장에 들어 있는 `bin/spakky-analyzer`
+3. 워크스페이스 폴더의 `.venv/bin/spakky` (Windows는 `.venv\Scripts\spakky.exe`)
+4. 확장에 들어 있는 `bin/spakky`
 5. `PATH`
 
 지금 쓰는 실행 파일과 찾은 곳은 상태 표시줄 오른쪽의 `{}`(언어 상태)에서 **Spakky** 항목으로 봅니다.
@@ -107,7 +107,7 @@ VS Code의 표시 언어가 한국어면 CodeLens, 인레이 힌트, hover, 진�
 
 | 증상 | 확인할 것 |
 |------|-----------|
-| "the spakky-analyzer executable was not found" | 프로젝트에서 `uv add --dev spakky-analyzer`를 실행한 뒤 `Spakky: Restart Server`를 실행합니다. |
+| "the spakky executable was not found" | 프로젝트에서 `uv add --dev spakky-cli`를 실행한 뒤 `Spakky: Restart Server`를 실행합니다. |
 | "could not start ..." | `Spakky: Show Output`으로 출력 채널을 봅니다. `spakky.languageServer.command`의 경로가 실행 파일인지 확인합니다. |
 | CodeLens와 진단이 예전 내용입니다 | 분석은 저장할 때 합니다. 파싱되지 않는 파일이 있으면 직전 결과를 그대로 두고, Event Flow 패널에 그 사실을 적습니다. |
 | 에디터에 아무것도 안 보입니다 | VS Code 설정 `editor.inlayHints.enabled`와 `editor.codeLens`를 확인합니다. 둘 다 꺼져 있으면 hover와 진단만 보입니다. |
@@ -119,7 +119,7 @@ VS Code의 표시 언어가 한국어면 CodeLens, 인레이 힌트, hover, 진�
 npm ci
 npm run compile
 npm run test:unit      # 실행 파일을 찾는 순서, Pods 뷰의 묶음과 정렬, 번역 누락 (Node 테스트 19개)
-npm run bundle         # spakky-analyzer를 빌드해 bin/에 넣습니다 (Rust 필요)
+npm run bundle         # spakky 실행 파일을 빌드해 bin/에 넣습니다 (Rust 필요)
 npm test               # VS Code를 내려받아 src/test/workspace를 열고 검사합니다
 npm run screenshots    # images/feature-*.png를 다시 찍습니다
 npm run package -- --target darwin-arm64
@@ -127,7 +127,7 @@ npm run package -- --target darwin-arm64
 
 - `npm test`는 `SPAKKY_TEST_EDITOR`(에디터 실행 파일), `SPAKKY_TEST_WORKSPACE`, `SPAKKY_LANGUAGE_SERVER`로 대상을 바꿉니다.
 - `npm run screenshots`는 `SPAKKY_SCREENSHOT_THEME`(예: `Default Light Modern`)과 `SPAKKY_SCREENSHOT_DIRECTORY`를 받습니다. `SPAKKY_LANGUAGE=ko`를 주면 표시 언어와 상관없이 한국어 화면을 찍습니다.
-- 문구를 더하면 `src/l10n/ko.json`(실행 중 문구)과 `package.nls.ko.json`(명령, 설정, 시작하기의 제목)에 번역을 함께 넣습니다. 시작하기 화면의 본문 `walkthrough/<단계>.md`를 고치면 한국어 본문 `walkthrough/<단계>.nls.ko.md`도 같은 구조로 고칩니다. 빠지면 `npm run test:unit`이 실패합니다. 분석기가 내는 문구는 `extensions/spakky-analyzer/src/text.rs`에 있습니다.
+- 문구를 더하면 `src/l10n/ko.json`(실행 중 문구)과 `package.nls.ko.json`(명령, 설정, 시작하기의 제목)에 번역을 함께 넣습니다. 시작하기 화면의 본문 `walkthrough/<단계>.md`를 고치면 한국어 본문 `walkthrough/<단계>.nls.ko.md`도 같은 구조로 고칩니다. 빠지면 `npm run test:unit`이 실패합니다. 분석기가 내는 문구는 `extensions/spakky-cli/src/text.rs`에 있습니다.
 - `images/icon.png`와 `images/banner.png`는 같은 폴더의 SVG를 headless Chrome으로 그린 것입니다.
 - `.vsix`는 플랫폼마다 따로 만듭니다. `bin/`의 실행 파일이 그 플랫폼용이기 때문입니다. 릴리스 workflow가 다섯 플랫폼의 `.vsix`를 만듭니다.
 - `CHANGELOG.md`는 버전을 올리는 PR에서 직접 씁니다. `release-tools.yml`이 그 버전의 절을 GitHub Release 노트로 씁니다.

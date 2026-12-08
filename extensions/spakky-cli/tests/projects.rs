@@ -3,11 +3,11 @@
 use std::fs;
 use std::path::PathBuf;
 
-use spakky_analyzer::projects::Projects;
+use spakky_cli::projects::Projects;
 
 fn workspace(label: &str, files: &[(&str, &str)]) -> PathBuf {
     let root = std::env::temp_dir().join(format!(
-        "spakky-analyzer-projects-{label}-{}",
+        "spakky-cli-projects-{label}-{}",
         std::process::id()
     ));
     for (directory, text) in files {
@@ -125,7 +125,7 @@ fn read_with_projects_that_depend_on_each_other_expect_no_application() {
 
 #[test]
 fn read_without_the_directory_expect_no_projects() {
-    let projects = Projects::read(&std::env::temp_dir().join("spakky-analyzer-projects-absent"));
+    let projects = Projects::read(&std::env::temp_dir().join("spakky-cli-projects-absent"));
 
     assert!(projects.applications_of("apps/billing").is_empty());
 }

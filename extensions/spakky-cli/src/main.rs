@@ -5,15 +5,14 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use serde_json::json;
-use spakky_analyzer::events::EventFlow;
-use spakky_analyzer::pods::PodGraph;
-use spakky_analyzer::projects::Projects;
-use spakky_analyzer::server;
-use spakky_analyzer::source::load;
-use spakky_analyzer::symbols::SymbolTable;
+use spakky_cli::events::EventFlow;
+use spakky_cli::pods::PodGraph;
+use spakky_cli::projects::Projects;
+use spakky_cli::server;
+use spakky_cli::source::load;
+use spakky_cli::symbols::SymbolTable;
 
-const USAGE: &str =
-    "usage: spakky-analyzer serve | spakky-analyzer <pods|events> <root> [--timings]";
+const USAGE: &str = "usage: spakky serve | spakky <pods|events> <root> [--timings]";
 const SERVE_COMMAND: &str = "serve";
 const POD_COMMAND: &str = "pods";
 const EVENT_COMMAND: &str = "events";

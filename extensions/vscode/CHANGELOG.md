@@ -1,6 +1,13 @@
 # Changelog
 
-Spakky VS Code 확장과 `spakky-analyzer`의 변경 내역입니다. 두 도구는 같은 버전으로 함께 릴리스하고, 프레임워크 패키지의 버전과는 따로 올립니다.
+Spakky VS Code 확장과 `spakky` CLI(0.2.2까지는 `spakky-analyzer`)의 변경 내역입니다. 두 도구는 같은 버전으로 함께 릴리스하고, 프레임워크 패키지의 버전과는 따로 올립니다.
+
+## 0.3.0
+
+- 실행 파일 이름을 `spakky-analyzer`에서 `spakky`로 바꿉니다. 명령은 `spakky serve`, `spakky pods <폴더>`, `spakky events <폴더>`이고 동작은 전과 같습니다. `spakky-analyzer`라는 이름의 실행 파일은 더 내지 않습니다.
+- PyPI 패키지 이름을 `spakky-analyzer`에서 `spakky-cli`로 바꿉니다. 프로젝트에서는 `uv remove --dev spakky-analyzer` 뒤에 `uv add --dev spakky-cli`를 실행합니다. PyPI는 프로젝트 이름을 바꿀 수 없어서 이름을 옮기는 방식으로 합니다. PyPI의 `spakky-analyzer` 0.3.0은 코드 없이 `spakky-cli`에 의존하기만 하는 패키지이고, 이 이름으로는 그 뒤에 새 버전이 나오지 않습니다. `spakky-analyzer`를 그대로 둔 프로젝트도 0.3.0으로 올리면 `spakky-cli`가 함께 설치되어 `spakky` 실행 파일이 생깁니다.
+- 확장은 워크스페이스의 `.venv/bin/spakky`(Windows는 `.venv\Scripts\spakky.exe`)와 확장에 든 `bin/spakky`를 찾습니다. `.venv`에 `spakky-analyzer`만 있으면 확장에 든 실행 파일을 씁니다.
+- 설정 `spakky.languageServer.command`에 `spakky-analyzer`의 경로를 적어 두었으면 `spakky`의 경로로 고칩니다.
 
 ## 0.2.2
 

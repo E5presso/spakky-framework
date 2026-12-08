@@ -7,11 +7,11 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use spakky_analyzer::events::EventFlow;
-use spakky_analyzer::places::Place;
-use spakky_analyzer::pods::PodGraph;
-use spakky_analyzer::source::load;
-use spakky_analyzer::symbols::SymbolTable;
+use spakky_cli::events::EventFlow;
+use spakky_cli::places::Place;
+use spakky_cli::pods::PodGraph;
+use spakky_cli::source::load;
+use spakky_cli::symbols::SymbolTable;
 
 pub const CONTRACTS: &str = include_str!("../library/contracts.py");
 pub const LENDING: &str = include_str!("../library/lending.py");
@@ -34,7 +34,7 @@ impl Project {
     pub fn write() -> Self {
         let number = PROJECTS.fetch_add(1, Ordering::SeqCst);
         let root = std::env::temp_dir().join(format!(
-            "spakky-analyzer-library-{}-{number}",
+            "spakky-cli-library-{}-{number}",
             std::process::id()
         ));
         let hidden = root.join(".venv").join("lib");

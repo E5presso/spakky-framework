@@ -8,8 +8,8 @@ use common::{
     FINES, FINES_FILE, LENDING_FILE, PAYMENTS, PAYMENTS_FILE, Project, line_in, line_of, place,
 };
 use serde_json::json;
-use spakky_analyzer::places::Insertion;
-use spakky_analyzer::pods::{ChoiceReason, DependencyState, PodGraph, PodKind};
+use spakky_cli::places::Insertion;
+use spakky_cli::pods::{ChoiceReason, DependencyState, PodGraph, PodKind};
 
 const PRIMARY_IMPORT: &str = "from spakky.core.pod.annotations.primary import Primary\n";
 const AMBIGUOUS_ADVICE: &str = "Mark one with @Primary, or select one with a Qualifier.";
@@ -35,7 +35,7 @@ fn states<'g>(graph: &'g PodGraph, pod: &str) -> Vec<(&'g str, DependencyState, 
         .collect()
 }
 
-fn names<'g>(pods: &[&'g spakky_analyzer::pods::PodInfo]) -> Vec<&'g str> {
+fn names<'g>(pods: &[&'g spakky_cli::pods::PodInfo]) -> Vec<&'g str> {
     pods.iter().map(|pod| pod.name.as_str()).collect()
 }
 
@@ -679,7 +679,7 @@ class Pong:
 
 /// An application with one clock and a test that registers a fake clock of its own.
 fn clock_project() -> (std::path::PathBuf, PodGraph) {
-    let root = std::env::temp_dir().join(format!("spakky-analyzer-clock-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("spakky-cli-clock-{}", std::process::id()));
     for (directory, file, text) in [
         ("app", "ports.py", CLOCK_PORT),
         ("app", "reports.py", CLOCK_APP),
@@ -688,8 +688,8 @@ fn clock_project() -> (std::path::PathBuf, PodGraph) {
         std::fs::create_dir_all(root.join(directory)).expect("create a project directory");
         std::fs::write(root.join(directory).join(file), text).expect("write a project file");
     }
-    let modules = spakky_analyzer::source::load(&root, None).expect("load the project");
-    let graph = PodGraph::analyze(&spakky_analyzer::symbols::SymbolTable::new(&modules));
+    let modules = spakky_cli::source::load(&root, None).expect("load the project");
+    let graph = PodGraph::analyze(&spakky_cli::symbols::SymbolTable::new(&modules));
     (root, graph)
 }
 
@@ -728,7 +728,7 @@ fn test_pods_expect_not_candidates_for_application_code_and_no_findings() {
 
 #[test]
 fn is_test_code_expect_tests_examples_and_test_files_only() {
-    let place = |path: &str| spakky_analyzer::places::Place {
+    let place = |path: &str| spakky_cli::places::Place {
         path: path.to_owned(),
         line: 1,
     };
@@ -821,11 +821,11 @@ class 보고서:
 
 #[test]
 fn hints_on_non_ascii_parameter_expect_utf16_column() {
-    let root = std::env::temp_dir().join(format!("spakky-analyzer-utf16-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("spakky-cli-utf16-{}", std::process::id()));
     std::fs::create_dir_all(&root).expect("create the project directory");
     std::fs::write(root.join("reports.py"), KOREAN_PARAMETER).expect("write the project file");
-    let modules = spakky_analyzer::source::load(&root, None).expect("load the project");
-    let graph = PodGraph::analyze(&spakky_analyzer::symbols::SymbolTable::new(&modules));
+    let modules = spakky_cli::source::load(&root, None).expect("load the project");
+    let graph = PodGraph::analyze(&spakky_cli::symbols::SymbolTable::new(&modules));
     std::fs::remove_dir_all(&root).expect("remove the project");
 
     let hints = graph.hints("reports.py");
@@ -849,8 +849,7 @@ class Ledger:
 
 #[test]
 fn service_expect_nearest_directory_with_pyproject_else_first_directory() {
-    let root =
-        std::env::temp_dir().join(format!("spakky-analyzer-services-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("spakky-cli-services-{}", std::process::id()));
     for (directory, project) in [
         ("apps/billing/src/billing", Some("apps/billing")),
         ("apps/billing/tests", None),
@@ -868,8 +867,8 @@ fn service_expect_nearest_directory_with_pyproject_else_first_directory() {
     // The workspace's own pyproject.toml names no service.
     std::fs::write(root.join("pyproject.toml"), "[project]\n").expect("write a pyproject.toml");
     std::fs::write(root.join("ledger.py"), SERVICE_POD).expect("write a project file");
-    let modules = spakky_analyzer::source::load(&root, None).expect("load the project");
-    let graph = PodGraph::analyze(&spakky_analyzer::symbols::SymbolTable::new(&modules));
+    let modules = spakky_cli::source::load(&root, None).expect("load the project");
+    let graph = PodGraph::analyze(&spakky_cli::symbols::SymbolTable::new(&modules));
     std::fs::remove_dir_all(&root).expect("remove the project");
 
     let services: Vec<(&str, &str)> = graph
@@ -930,13 +929,12 @@ class WeeklyReport(Report):
 
 #[test]
 fn hints_on_inherited_constructor_expect_one_hint_in_the_base_file() {
-    let root =
-        std::env::temp_dir().join(format!("spakky-analyzer-inherited-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("spakky-cli-inherited-{}", std::process::id()));
     std::fs::create_dir_all(&root).expect("create the project directory");
     std::fs::write(root.join("base.py"), INHERITED_BASE).expect("write the base file");
     std::fs::write(root.join("reports.py"), INHERITED_PODS).expect("write the pods file");
-    let modules = spakky_analyzer::source::load(&root, None).expect("load the project");
-    let graph = PodGraph::analyze(&spakky_analyzer::symbols::SymbolTable::new(&modules));
+    let modules = spakky_cli::source::load(&root, None).expect("load the project");
+    let graph = PodGraph::analyze(&spakky_cli::symbols::SymbolTable::new(&modules));
     std::fs::remove_dir_all(&root).expect("remove the project");
 
     let in_base = graph.hints("base.py");
@@ -1005,10 +1003,8 @@ class ArchivedRefundLedger(ILedger): ...
 
 /// Two applications that each provide the ledger of a library both depend on.
 fn ledger_workspace(label: &str, extra: &[(&str, &str, &str)]) -> (std::path::PathBuf, PodGraph) {
-    let root = std::env::temp_dir().join(format!(
-        "spakky-analyzer-ledger-{label}-{}",
-        std::process::id()
-    ));
+    let root =
+        std::env::temp_dir().join(format!("spakky-cli-ledger-{label}-{}", std::process::id()));
     let files = [
         (
             "libs/ports",
@@ -1033,9 +1029,9 @@ fn ledger_workspace(label: &str, extra: &[(&str, &str, &str)]) -> (std::path::Pa
         std::fs::create_dir_all(root.join(directory)).expect("create a project directory");
         std::fs::write(root.join(directory).join(file), text).expect("write a project file");
     }
-    let modules = spakky_analyzer::source::load(&root, None).expect("load the workspace");
-    let table = spakky_analyzer::symbols::SymbolTable::new(&modules);
-    let projects = spakky_analyzer::projects::Projects::read(&root);
+    let modules = spakky_cli::source::load(&root, None).expect("load the workspace");
+    let table = spakky_cli::symbols::SymbolTable::new(&modules);
+    let projects = spakky_cli::projects::Projects::read(&root);
     let graph = PodGraph::analyze_within(&table, &projects);
     std::fs::remove_dir_all(&root).expect("remove the workspace");
     (root, graph)
@@ -1135,10 +1131,7 @@ fn analyze_within_with_two_pods_in_one_application_expect_ambiguous_there_only()
 
 #[test]
 fn analyze_with_several_projects_expect_one_container_for_the_workspace() {
-    let root = std::env::temp_dir().join(format!(
-        "spakky-analyzer-ledger-whole-{}",
-        std::process::id()
-    ));
+    let root = std::env::temp_dir().join(format!("spakky-cli-ledger-whole-{}", std::process::id()));
     for (directory, file, text) in [
         ("libs/ports/shop_ports", "ledger.py", LEDGER_PORT),
         ("apps/billing/billing", "ledger.py", BILLING_LEDGER),
@@ -1147,9 +1140,9 @@ fn analyze_with_several_projects_expect_one_container_for_the_workspace() {
         std::fs::create_dir_all(root.join(directory)).expect("create a project directory");
         std::fs::write(root.join(directory).join(file), text).expect("write a project file");
     }
-    let modules = spakky_analyzer::source::load(&root, None).expect("load the workspace");
-    let table = spakky_analyzer::symbols::SymbolTable::new(&modules);
-    let projects = spakky_analyzer::projects::Projects::read(&root);
+    let modules = spakky_cli::source::load(&root, None).expect("load the workspace");
+    let table = spakky_cli::symbols::SymbolTable::new(&modules);
+    let projects = spakky_cli::projects::Projects::read(&root);
     let graph = PodGraph::analyze_within(&table, &projects);
     std::fs::remove_dir_all(&root).expect("remove the workspace");
 
@@ -1299,7 +1292,7 @@ fn analyze_within_with_one_pod_chosen_by_different_rules_expect_no_single_reason
 
 #[test]
 fn findings_with_a_loop_through_two_applications_expect_no_cycle() {
-    let root = std::env::temp_dir().join(format!("spakky-analyzer-loop-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("spakky-cli-loop-{}", std::process::id()));
     let pod = "from spakky.core.pod.annotations.pod import Pod\n";
     let files = [
         (
@@ -1355,9 +1348,9 @@ fn findings_with_a_loop_through_two_applications_expect_no_cycle() {
         std::fs::create_dir_all(root.join(directory)).expect("create a project directory");
         std::fs::write(root.join(directory).join(file), text).expect("write a project file");
     }
-    let modules = spakky_analyzer::source::load(&root, None).expect("load the workspace");
-    let table = spakky_analyzer::symbols::SymbolTable::new(&modules);
-    let projects = spakky_analyzer::projects::Projects::read(&root);
+    let modules = spakky_cli::source::load(&root, None).expect("load the workspace");
+    let table = spakky_cli::symbols::SymbolTable::new(&modules);
+    let projects = spakky_cli::projects::Projects::read(&root);
     let graph = PodGraph::analyze_within(&table, &projects);
     std::fs::remove_dir_all(&root).expect("remove the workspace");
 
@@ -1368,14 +1361,14 @@ fn findings_with_a_loop_through_two_applications_expect_no_cycle() {
 
 /// Write a workspace, analyze it within its projects, and remove it.
 fn analyzed_workspace(label: &str, files: &[(&str, &str, String)]) -> PodGraph {
-    let root = std::env::temp_dir().join(format!("spakky-analyzer-{label}-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("spakky-cli-{label}-{}", std::process::id()));
     for (directory, file, text) in files {
         std::fs::create_dir_all(root.join(directory)).expect("create a project directory");
         std::fs::write(root.join(directory).join(file), text).expect("write a project file");
     }
-    let modules = spakky_analyzer::source::load(&root, None).expect("load the workspace");
-    let table = spakky_analyzer::symbols::SymbolTable::new(&modules);
-    let projects = spakky_analyzer::projects::Projects::read(&root);
+    let modules = spakky_cli::source::load(&root, None).expect("load the workspace");
+    let table = spakky_cli::symbols::SymbolTable::new(&modules);
+    let projects = spakky_cli::projects::Projects::read(&root);
     let graph = PodGraph::analyze_within(&table, &projects);
     std::fs::remove_dir_all(&root).expect("remove the workspace");
     graph

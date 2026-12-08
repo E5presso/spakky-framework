@@ -1,4 +1,4 @@
-/** Shapes of the answers `spakky-analyzer serve` gives to the extension's own requests. */
+/** Shapes of the answers `spakky serve` gives to the extension's own requests. */
 
 export interface Place {
   path: string;

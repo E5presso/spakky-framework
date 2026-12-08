@@ -218,7 +218,7 @@
     } else {
       box.append(
         element("p", "state-title", t("The Spakky server is not running")),
-        element("p", "muted", t("The event flow is read by spakky-analyzer. The Spakky output says why it is not running.")),
+        element("p", "muted", t("The event flow is read by the spakky executable. The Spakky output says why it is not running.")),
       );
       const actions = element("p");
       actions.append(

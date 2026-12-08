@@ -1,11 +1,15 @@
 [package]
-name = "spakky-analyzer"
-version = "0.2.2"
+name = "spakky-cli"
+version = "0.3.0"
 edition = "2024"
 description = "Static analysis of a Spakky project: pod injection and event flow"
 license = "MIT"
 repository = "https://github.com/E5presso/spakky-framework"
 publish = false
+
+[[bin]]
+name = "spakky"
+path = "src/main.rs"
 
 [dependencies]
 lsp-server = "0.10.0"

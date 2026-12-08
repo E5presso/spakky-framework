@@ -29,7 +29,7 @@ const PAGE_WORDS = [
   "No event flow at the cursor",
   "Put the cursor inside an @on_event or @on_fault handler, or inside the run method of a use case that emits an event.",
   "The Spakky server is not running",
-  "The event flow is read by spakky-analyzer. The Spakky output says why it is not running.",
+  "The event flow is read by the spakky executable. The Spakky output says why it is not running.",
   "Restart Server",
   "Show Output"
 ];

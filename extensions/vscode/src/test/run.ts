@@ -7,7 +7,7 @@ import { runTests } from "@vscode/test-electron";
  *
  * SPAKKY_TEST_EDITOR: path of the editor executable (VS Code or a fork). Unset: downloads VS Code.
  * SPAKKY_TEST_WORKSPACE: folder of a Spakky project to open. Unset: `src/test/workspace`.
- * SPAKKY_LANGUAGE_SERVER: path of the spakky-analyzer executable. Unset: the one `npm run bundle` put in `bin/`.
+ * SPAKKY_LANGUAGE_SERVER: path of the spakky executable. Unset: the one `npm run bundle` put in `bin/`.
  */
 async function main(): Promise<void> {
   const workspace =
