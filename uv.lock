@@ -4929,7 +4929,6 @@ outbox = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "greenlet" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pytest-asyncio" },
     { name = "pytest-integration-mark" },
@@ -4952,7 +4951,6 @@ provides-extras = ["outbox", "agent", "event"]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "greenlet", specifier = ">=3.3.2" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.3" },
     { name = "pytest-asyncio", specifier = ">=1.3.0" },
     { name = "pytest-integration-mark", specifier = ">=0.2.0" },
