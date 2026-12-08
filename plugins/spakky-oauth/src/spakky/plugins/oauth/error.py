@@ -111,3 +111,36 @@ class OAuthRevocationNotSupportedError(AbstractSpakkyOAuthError):
     """Raised when a token is revoked through a registration without an endpoint."""
 
     message = "OAuth client registration has no revocation endpoint"
+
+
+@final
+class OAuthStoreUnavailableError(AbstractSpakkyOAuthError):
+    """Raised when the OAuth client is used without an application store.
+
+    Token and authorization-state stores are application-owned. The application
+    starts without them as long as no Pod injects ``OAuthClient``; once one
+    does, startup fails with this error unless both store Pods are registered.
+    ``required_by`` is empty when the client was resolved from the container
+    directly and the missing store was first used at call time.
+    """
+
+    message = "OAuth client requires application-registered stores"
+
+    required_by: tuple[str, ...]
+    store_types: tuple[type, ...]
+
+    def __init__(
+        self,
+        required_by: tuple[str, ...],
+        store_types: tuple[type, ...],
+    ) -> None:
+        """Keep the client users and the missing contracts for diagnostics.
+
+        Args:
+            required_by: Fully qualified Pods that inject ``OAuthClient``.
+            store_types: Store contracts no registered Pod implements.
+        """
+        # Passed on so pickle and copy can rebuild the error from its args.
+        super().__init__(required_by, store_types)
+        self.required_by = required_by
+        self.store_types = store_types

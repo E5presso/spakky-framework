@@ -45,6 +45,8 @@ from spakky.plugins.oauth.store import (
     IOAuthClock,
     IOAuthTokenStore,
     SystemOAuthClock,
+    UnavailableOAuthAuthorizationStateStore,
+    UnavailableOAuthTokenStore,
 )
 from spakky.plugins.oauth.token import (
     OAuthAccessToken,
@@ -87,13 +89,21 @@ class OAuthClient:
     def __init__(
         self,
         config: OAuthConfig,
-        token_store: IOAuthTokenStore,
-        state_store: IOAuthAuthorizationStateStore,
+        token_store: IOAuthTokenStore | None,
+        state_store: IOAuthAuthorizationStateStore | None,
         clock: IOAuthClock | None = None,
     ) -> None:
         self.__config = config
-        self.__tokens = token_store
-        self.__states = state_store
+        # None means the application registered no store; see
+        # OAuthStoreValidationPostProcessor for the startup check.
+        self.__tokens = (
+            token_store if token_store is not None else UnavailableOAuthTokenStore()
+        )
+        self.__states = (
+            state_store
+            if state_store is not None
+            else UnavailableOAuthAuthorizationStateStore()
+        )
         self.__clock = clock if clock is not None else SystemOAuthClock()
         self.__locks = WeakValueDictionary()
 

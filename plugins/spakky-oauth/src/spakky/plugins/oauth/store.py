@@ -4,6 +4,7 @@ from abc import ABC, abstractmethod
 from datetime import UTC, datetime
 from typing import override
 
+from spakky.plugins.oauth.error import OAuthStoreUnavailableError
 from spakky.plugins.oauth.token import (
     OAuthPendingAuthorization,
     OAuthState,
@@ -117,3 +118,39 @@ class InMemoryOAuthAuthorizationStateStore(IOAuthAuthorizationStateStore):
         ]
         for state in expired:
             del self.__pending[state]
+
+
+class UnavailableOAuthTokenStore(IOAuthTokenStore):
+    """Stand-in used when the application registered no token store.
+
+    Every operation fails with ``OAuthStoreUnavailableError`` instead of
+    keeping tokens somewhere the application did not choose.
+    """
+
+    @override
+    async def load(self, key: OAuthTokenKey) -> OAuthTokenSet | None:
+        raise OAuthStoreUnavailableError((), (IOAuthTokenStore,))
+
+    @override
+    async def save(self, key: OAuthTokenKey, tokens: OAuthTokenSet) -> None:
+        raise OAuthStoreUnavailableError((), (IOAuthTokenStore,))
+
+    @override
+    async def delete(self, key: OAuthTokenKey) -> None:
+        raise OAuthStoreUnavailableError((), (IOAuthTokenStore,))
+
+
+class UnavailableOAuthAuthorizationStateStore(IOAuthAuthorizationStateStore):
+    """Stand-in used when the application registered no authorization-state store.
+
+    Every operation fails with ``OAuthStoreUnavailableError`` instead of
+    keeping pending authorizations somewhere the application did not choose.
+    """
+
+    @override
+    async def save(self, state: OAuthState, pending: OAuthPendingAuthorization) -> None:
+        raise OAuthStoreUnavailableError((), (IOAuthAuthorizationStateStore,))
+
+    @override
+    async def take(self, state: OAuthState) -> OAuthPendingAuthorization | None:
+        raise OAuthStoreUnavailableError((), (IOAuthAuthorizationStateStore,))
