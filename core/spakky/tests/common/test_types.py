@@ -494,7 +494,9 @@ def test_get_callable_methods_every_member_kind_expect_same_names_as_reading_eve
         expected = names_by_reading_every_member(target)
 
     with warnings.catch_warnings():
-        warnings.simplefilter("error")
+        # Python 3.13은 클래스 속성인 partial을 읽을 때 FutureWarning을 내므로 폐기 경고만 오류로 본다.
+        warnings.simplefilter("ignore")
+        warnings.simplefilter("error", DeprecationWarning)
         actual = {name for name, _ in get_callable_methods(target)}
 
     assert actual == expected
