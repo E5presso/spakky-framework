@@ -994,3 +994,185 @@ fn init_on_a_terminal_with_every_value_given_expect_nothing_asked() {
     assert_eq!(report.plugins, ["typer", "logging"]);
     assert!(prompt.asked.borrow().is_empty());
 }
+
+const LINE_WIDTH: usize = 88;
+const TEMPLATES: [&str; 4] = ["web", "cli", "worker", "minimal"];
+const SHORT_PACKAGE: &str = "shop";
+/// 46 characters: every import of a class from this package is longer than a line.
+const LONG_PACKAGE: &str = "an_application_with_a_very_long_package_name_x";
+const SPLIT_IMPORT: &str = " import (\n";
+
+/// The Python files below `directory`, with their text.
+fn python_files(directory: &std::path::Path, files: &mut Vec<(String, String)>) {
+    for entry in std::fs::read_dir(directory).expect("read a directory") {
+        let path = entry.expect("read an entry").path();
+        if path.is_dir() {
+            python_files(&path, files);
+        } else if path.extension().is_some_and(|extension| extension == "py") {
+            let text = std::fs::read_to_string(&path).expect("read a file");
+            files.push((path.display().to_string(), text));
+        }
+    }
+}
+
+#[test]
+fn init_with_short_package_expect_every_import_on_one_line() {
+    for template in TEMPLATES {
+        let scratch = Scratch::new("init-short");
+
+        let output = scratch.spakky(&[
+            "init",
+            "app",
+            "--template",
+            template,
+            "--package",
+            SHORT_PACKAGE,
+            "--plugin",
+            "logging",
+            "--no-sync",
+        ]);
+
+        assert!(output.status.success(), "{template}: {}", stderr(&output));
+        let mut files = Vec::new();
+        python_files(&scratch.path("app"), &mut files);
+        assert!(!files.is_empty());
+        for (path, text) in &files {
+            assert!(!text.contains(SPLIT_IMPORT), "{path} splits an import");
+            for line in text.lines() {
+                assert!(line.chars().count() <= LINE_WIDTH, "{path}: {line}");
+            }
+        }
+        let entry = scratch.read("app/src/shop/main.py");
+        let fixtures = scratch.read("app/tests/conftest.py");
+        if template == "minimal" {
+            assert!(entry.contains(
+                "\nfrom shop.application.usecases.greet_use_case import GreetUseCase\nfrom shop.bootstrap import create_application\n"
+            ));
+        } else {
+            assert!(entry.contains("\nfrom shop.bootstrap import create_application\n"));
+        }
+        assert!(fixtures.contains("\nfrom shop.bootstrap import create_application\n"));
+    }
+}
+
+#[test]
+fn init_with_long_package_expect_only_imports_over_the_width_split() {
+    for template in TEMPLATES {
+        let scratch = Scratch::new("init-long");
+
+        let output = scratch.spakky(&[
+            "init",
+            "app",
+            "--template",
+            template,
+            "--package",
+            LONG_PACKAGE,
+            "--no-sync",
+        ]);
+
+        assert!(output.status.success(), "{template}: {}", stderr(&output));
+        let entry = scratch.read(&format!("app/src/{LONG_PACKAGE}/main.py"));
+        let fixtures = scratch.read("app/tests/conftest.py");
+        let use_case = scratch.read("app/tests/application/usecases/test_greet_use_case.py");
+        // 87 columns on one line: it fits.
+        assert!(fixtures.contains(&format!(
+            "\nfrom {LONG_PACKAGE}.bootstrap import create_application\n"
+        )));
+        if template != "minimal" {
+            assert!(entry.contains(&format!(
+                "\nfrom {LONG_PACKAGE}.bootstrap import create_application\n"
+            )));
+        }
+        // 108 columns on one line: one name per line, with a trailing comma.
+        assert!(use_case.contains(&format!(
+            "\nfrom {LONG_PACKAGE}.application.usecases.greet_use_case import (\n    GreetUseCase,\n)\n"
+        )));
+    }
+}
+
+#[test]
+fn generate_with_short_and_long_names_expect_imports_split_only_over_the_width() {
+    let scratch = Scratch::new("generate-width");
+    shop(&scratch);
+    let long = "InternationalShipmentConsignmentReconciliation";
+
+    for (kind, name) in [
+        ("aggregate", "Order"),
+        ("repository", "Order"),
+        ("command", "Pay"),
+    ] {
+        let output = scratch.spakky(&["generate", kind, name, "--project", "shop", "--no-format"]);
+        assert!(output.status.success(), "{kind}: {}", stderr(&output));
+    }
+    let lengthy = scratch.spakky(&[
+        "generate",
+        "usecase",
+        long,
+        "--project",
+        "shop",
+        "--no-format",
+    ]);
+    assert!(lengthy.status.success(), "{}", stderr(&lengthy));
+
+    let repository = scratch.read("shop/src/shop/infrastructure/repositories/order_repository.py");
+    assert!(repository.contains("\nfrom shop.domain.models.order import Order\n"));
+    assert!(repository.contains("    async def get(self, aggregate_id: UUID) -> Order:\n"));
+    let repository_test =
+        scratch.read("shop/tests/infrastructure/repositories/test_order_repository.py");
+    assert!(repository_test.contains(
+        "\nfrom shop.infrastructure.repositories.order_repository import OrderRepository\n"
+    ));
+    let command = scratch.read("shop/src/shop/application/commands/pay_command.py");
+    assert!(command.contains("class PayUseCase(IAsyncCommandUseCase[PayCommand, str]):\n"));
+    assert!(command.contains("    async def run(self, command: PayCommand) -> str:\n"));
+    let mut files = Vec::new();
+    python_files(&scratch.path("shop/src/shop/domain"), &mut files);
+    python_files(&scratch.path("shop/src/shop/infrastructure"), &mut files);
+    python_files(&scratch.path("shop/tests/domain"), &mut files);
+    python_files(&scratch.path("shop/tests/infrastructure"), &mut files);
+    for (path, text) in &files {
+        for line in text.lines() {
+            // Only an import from the framework is longer than a line here.
+            assert!(
+                !(line.starts_with("from shop.") && line.ends_with('(')),
+                "{path}: {line}"
+            );
+        }
+    }
+    let lengthy_test = scratch.read(
+        "shop/tests/application/usecases/test_international_shipment_consignment_reconciliation_use_case.py",
+    );
+    assert!(lengthy_test.contains(&format!("_use_case import (\n    {long}UseCase,\n)\n")));
+}
+
+#[test]
+fn generate_in_project_with_its_own_line_length_expect_imports_joined_up_to_it() {
+    let scratch = Scratch::new("generate-line-length");
+    shop(&scratch);
+    let manifest = scratch.read("shop/pyproject.toml");
+    scratch.write(
+        "shop/pyproject.toml",
+        &manifest.replace("[tool.ruff]\n", "[tool.ruff]\nline-length = 160\n"),
+    );
+    let long = "InternationalShipmentConsignmentReconciliation";
+
+    let output = scratch.spakky(&[
+        "generate",
+        "usecase",
+        long,
+        "--project",
+        "shop",
+        "--no-format",
+    ]);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(
+        scratch
+            .read("shop/pyproject.toml")
+            .contains("line-length = 160")
+    );
+    let test = scratch.read(
+        "shop/tests/application/usecases/test_international_shipment_consignment_reconciliation_use_case.py",
+    );
+    assert!(test.contains(&format!("_use_case import {long}UseCase\n")));
+}

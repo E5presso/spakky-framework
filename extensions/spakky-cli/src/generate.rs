@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use crate::catalog::{Catalog, DISTRIBUTION_PREFIX, Kind};
 use crate::failure::Failure;
+use crate::layout::DEFAULT_WIDTH;
 use crate::manifest::Manifest;
 use crate::naming::Name;
 use crate::plan::Plan;
@@ -117,6 +118,7 @@ fn class(
 ) -> Result<(String, Plan), Failure> {
     let manifest = Manifest::read(&options.project)?;
     let package = manifest.package()?;
+    let width = manifest.line_width().unwrap_or(DEFAULT_WIDTH);
     let installed = manifest.distributions();
     for distribution in &kind.requires {
         if !installed.contains(&Manifest::normalized(distribution)) {
@@ -182,7 +184,11 @@ fn class(
     let kind_templates = format!("{TEMPLATE_ROOT}/{}", kind.name);
     plan.add(
         &format!("{directory}/{}{PYTHON_EXTENSION}", class.snake),
-        templates.render(&format!("{kind_templates}/{SOURCE_TEMPLATE}"), &context)?,
+        templates.render(
+            &format!("{kind_templates}/{SOURCE_TEMPLATE}"),
+            &context,
+            width,
+        )?,
     );
     if options.test {
         let mirrored = directory
@@ -198,7 +204,11 @@ fn class(
                 "{test_directory}/{TEST_PREFIX}{}{PYTHON_EXTENSION}",
                 class.snake
             ),
-            templates.render(&format!("{kind_templates}/{TEST_TEMPLATE}"), &context)?,
+            templates.render(
+                &format!("{kind_templates}/{TEST_TEMPLATE}"),
+                &context,
+                width,
+            )?,
         );
     }
     Ok((class.pascal, plan))
@@ -225,7 +235,7 @@ fn plugin(options: &GenerateOptions, templates: &Templates) -> Result<(String, P
         if options.test || !target.starts_with(&test_prefix) {
             plan.add(
                 &format!("{root}/{target}"),
-                templates.render(&name, &context)?,
+                templates.render(&name, &context, DEFAULT_WIDTH)?,
             );
         }
     }

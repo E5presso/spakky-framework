@@ -13,6 +13,8 @@ use crate::source::PROJECT_FILE;
 const PROJECT_TABLE: &str = "project";
 const DEPENDENCIES_KEY: &str = "dependencies";
 const TOOL_TABLE: &str = "tool";
+const RUFF_TABLE: &str = "ruff";
+const LINE_LENGTH_KEY: &str = "line-length";
 /// The table of `pyproject.toml` the `spakky` commands read.
 pub const SPAKKY_TABLE: &str = "spakky";
 /// `[tool.spakky] package`: the Python package under `src/` that holds the application.
@@ -70,6 +72,16 @@ impl Manifest {
                     self.directory.join(PROJECT_FILE).display()
                 ))
             })
+    }
+
+    /// The line width the project formats to: `[tool.ruff] line-length`, if it is set.
+    pub fn line_width(&self) -> Option<usize> {
+        self.document
+            .get(TOOL_TABLE)
+            .and_then(|tool| tool.get(RUFF_TABLE))
+            .and_then(|ruff| ruff.get(LINE_LENGTH_KEY))
+            .and_then(Item::as_integer)
+            .and_then(|width| usize::try_from(width).ok())
     }
 
     /// The distributions the project has: those it requires and those `uv.lock` pins.

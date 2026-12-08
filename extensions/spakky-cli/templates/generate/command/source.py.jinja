@@ -20,7 +20,10 @@ class {{ stem.pascal }}UseCase(
     """Carries out {{ class_name }}."""
 
     @override
-    async def run(self, command: {{ class_name }}) -> str:
+    async def run(
+        self,
+        command: {{ class_name }},
+    ) -> str:
         """Carry out the command.
 
         Args:

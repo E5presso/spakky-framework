@@ -16,7 +16,10 @@ class {{ class_name }}:
     """Reacts to {{ target.class_name }}."""
 
     @on_event({{ target.class_name }})
-    async def handle(self, event: {{ target.class_name }}) -> None:
+    async def handle(
+        self,
+        event: {{ target.class_name }},
+    ) -> None:
         """Handle one {{ target.class_name }}.
 
         Args:

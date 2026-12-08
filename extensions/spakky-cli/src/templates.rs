@@ -7,11 +7,14 @@ use minijinja::{Environment, UndefinedBehavior};
 use serde::Serialize;
 
 use crate::failure::Failure;
+use crate::layout::fold;
 
 static TEMPLATES: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/templates");
 
 /// What a template file name ends with; the written file drops it.
 const TEMPLATE_EXTENSION: &str = ".jinja";
+/// What the name of the template of a Python file ends with.
+const PYTHON_TEMPLATE: &str = ".py.jinja";
 /// A path component that starts with this is written with a leading dot (`dot_gitignore`).
 const DOT_PREFIX: &str = "dot_";
 const PACKAGE_PLACEHOLDER: &str = "__package__";
@@ -71,11 +74,23 @@ impl Templates {
         names
     }
 
-    pub fn render(&self, name: &str, context: &impl Serialize) -> Result<String, Failure> {
-        self.environment
+    /// The text of the template `name`. A Python file is laid out for lines of `width` columns.
+    pub fn render(
+        &self,
+        name: &str,
+        context: &impl Serialize,
+        width: usize,
+    ) -> Result<String, Failure> {
+        let text = self
+            .environment
             .get_template(name)
             .and_then(|template| template.render(Serde(context)))
-            .map_err(|error| Failure::failed(format!("cannot render {name}: {error:#}")))
+            .map_err(|error| Failure::failed(format!("cannot render {name}: {error:#}")))?;
+        Ok(if name.ends_with(PYTHON_TEMPLATE) {
+            fold(&text, width)
+        } else {
+            text
+        })
     }
 
     /// Where the template `name` below `directory` is written, relative to the output root.

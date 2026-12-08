@@ -9,6 +9,7 @@ pub mod events;
 pub mod failure;
 pub mod generate;
 pub mod init;
+pub mod layout;
 pub mod manifest;
 pub mod naming;
 pub mod places;

@@ -8,7 +8,9 @@ from spakky.domain.error import AbstractDomainValidationError
 from spakky.domain.models.entity import AbstractEntity
 
 
-class {{ class_name }}NameEmptyError(AbstractDomainValidationError):
+class {{ class_name }}NameEmptyError(
+    AbstractDomainValidationError,
+):
     """Raised when a {{ class_name }} has no name."""
 
     message = "{{ class_name }} name must not be empty."

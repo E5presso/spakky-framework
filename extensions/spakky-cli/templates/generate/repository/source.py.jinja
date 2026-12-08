@@ -30,7 +30,10 @@ class {{ class_name }}(
         self._stored = {}
 
     @override
-    async def get(self, aggregate_id: UUID) -> {{ target.class_name }}:
+    async def get(
+        self,
+        aggregate_id: UUID,
+    ) -> {{ target.class_name }}:
         found = self._stored.get(aggregate_id)
         if found is None:
             raise EntityNotFoundError

@@ -141,3 +141,57 @@ fn environment_block_expect_added_once_and_removed_with_its_blank_line() {
         ""
     );
 }
+
+const WIDTH: usize = 88;
+
+#[test]
+fn fold_import_that_fits_expect_one_line_without_parentheses() {
+    let written = "import pytest\n\nfrom shop.bootstrap import (\n    create_application,\n)\nfrom shop.models import (\n    Order,\n    OrderLine,\n)\n\nX = 1\n";
+
+    let folded = spakky_cli::layout::fold(written, WIDTH);
+
+    assert_eq!(
+        folded,
+        "import pytest\n\nfrom shop.bootstrap import create_application\nfrom shop.models import Order, OrderLine\n\nX = 1\n"
+    );
+}
+
+#[test]
+fn fold_import_at_and_over_the_width_expect_only_the_fitting_one_joined() {
+    // `from <module> import Order` is 88 columns with the first module and 89 with the second.
+    let fits = format!("shop.{}", "a".repeat(88 - "from shop. import Order".len()));
+    let too_long = format!("{fits}a");
+    let written = |module: &str| format!("from {module} import (\n    Order,\n)\n");
+
+    let joined = spakky_cli::layout::fold(&written(&fits), WIDTH);
+    let kept = spakky_cli::layout::fold(&written(&too_long), WIDTH);
+
+    assert_eq!(joined, format!("from {fits} import Order\n"));
+    assert_eq!(joined.trim_end().chars().count(), WIDTH);
+    assert_eq!(kept, written(&too_long));
+}
+
+#[test]
+fn fold_signature_and_class_header_expect_joined_with_parentheses_when_they_fit() {
+    let written = "class OrderUseCase(\n    IAsyncCommandUseCase[OrderCommand, str],\n):\n    @override\n    async def run(\n        self,\n        command: OrderCommand,\n    ) -> str:\n        return command.subject\n";
+    let long = "a".repeat(60);
+    let too_long =
+        format!("    def run(\n        self,\n        command: {long},\n    ) -> {long}:\n");
+
+    assert_eq!(
+        spakky_cli::layout::fold(written, WIDTH),
+        "class OrderUseCase(IAsyncCommandUseCase[OrderCommand, str]):\n    @override\n    async def run(self, command: OrderCommand) -> str:\n        return command.subject\n"
+    );
+    assert_eq!(spakky_cli::layout::fold(&too_long, WIDTH), too_long);
+}
+
+#[test]
+fn fold_other_statements_and_nested_items_expect_text_unchanged() {
+    let call = "result = runner.invoke(\n    application,\n    arguments,\n)\n";
+    let nested = "def build(\n    first: dict[\n        str,\n        int,\n    ],\n) -> None:\n    return None\n";
+    let unfinished = "from shop.models import (\n    Order,\n";
+
+    for written in [call, nested, unfinished] {
+        assert_eq!(spakky_cli::layout::fold(written, WIDTH), written);
+    }
+}

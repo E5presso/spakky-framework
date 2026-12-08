@@ -182,3 +182,67 @@ fn add_and_remove_with_uv_expect_dependency_with_version_and_then_gone() {
     );
     check(&scratch, "app");
 }
+
+/// Run `uv tool run ruff <arguments>` in `project` and fail the test when it fails.
+fn ruff(scratch: &Scratch, project: &str, arguments: &[&str]) {
+    let output = Command::new("uv")
+        .args(["tool", "run", "ruff"])
+        .args(arguments)
+        .current_dir(scratch.path(project))
+        .output()
+        .expect("run uv");
+    assert!(
+        output.status.success(),
+        "`ruff {}` failed in {project}:\n{}{}",
+        arguments.join(" "),
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+/// Without `uv`, nothing formats the files after they are written: the
+/// templates alone have to match `ruff format`, whatever the package name is.
+#[test]
+#[ignore = "needs uv and the network"]
+fn init_and_generate_without_uv_expect_ruff_passes_for_short_and_long_packages() {
+    let packages = ["shop", "an_application_with_a_very_long_package_name_x"];
+    for template in TEMPLATES {
+        for package in packages {
+            let scratch = Scratch::new("live-unformatted");
+            let mut arguments = vec![
+                "init",
+                "app",
+                "--template",
+                template,
+                "--package",
+                package,
+                "--no-sync",
+            ];
+            for plugin in [
+                "fastapi",
+                "grpc",
+                "typer",
+                "celery",
+                "mediator",
+                "sqlalchemy",
+                "logging",
+            ] {
+                arguments.extend(["--plugin", plugin]);
+            }
+            let created = scratch.spakky(&arguments);
+            assert!(created.status.success(), "{template}: {}", stderr(&created));
+            for (kind, name) in KINDS {
+                // `configuration` needs pydantic-settings, which only `uv` adds.
+                if kind == "configuration" {
+                    continue;
+                }
+                let output =
+                    scratch.spakky(&["generate", kind, name, "--project", "app", "--no-format"]);
+                assert!(output.status.success(), "{kind}: {}", stderr(&output));
+            }
+
+            ruff(&scratch, "app", &["format", "--check", "."]);
+            ruff(&scratch, "app", &["check", "."]);
+        }
+    }
+}

@@ -171,7 +171,8 @@ spakky g controller Order --dry-run
 - 만들 파일이 하나라도 이미 있으면 아무것도 쓰지 않고 오류로 끝납니다.
 - 필요한 패키지가 `pyproject.toml`의 `dependencies`에도 `uv.lock`에도 없으면, 넣는 명령을 알려 주며 끝납니다(``Run `spakky add fastapi` first.``).
 - `repository Order`는 프로젝트 `src/`에 클래스 `Order`가 있어야 합니다. 없으면 `spakky generate aggregate Order`를 먼저 하라고 알립니다. `event-handler OrderPlaced`도 같은 식으로 클래스 `OrderPlaced`가 있어야 합니다.
-- 쓴 뒤에 `uv run --no-sync ruff`로 그 파일들의 import 순서와 형식을 맞춥니다. 프로젝트에 ruff가 없으면 건너뛰고 결과의 `formatted`가 `false`가 됩니다.
+- import, 함수 시그니처, 클래스 머리는 한 줄(88자, 프로젝트에 `[tool.ruff] line-length`가 있으면 그 값)에 들어가면 한 줄로, 넘으면 한 줄에 이름 하나씩 씁니다. `init`이 만드는 파일도 같습니다.
+- 쓴 뒤에 `uv run --no-sync ruff`로 그 파일들의 import 순서와 형식을 맞춥니다. 프로젝트에 ruff가 없으면 건너뛰고 결과의 `formatted`가 `false`가 됩니다. 그때도 만든 파일은 `ruff format --check`를 통과합니다. 예외는 클래스 이름이 아주 길어 호출이나 `assert` 한 줄이 88자를 넘는 경우입니다(32자 이름은 통과하고 44자 이름은 넘습니다). 그 줄은 ruff가 접습니다.
 - `plugin`은 프로젝트 밖에서도 됩니다. 만든 패키지는 `spakky-<이름>/` 안에서 `uv sync` 뒤에 검사합니다.
 
 ```json
@@ -250,7 +251,7 @@ spakky events <root>
 
 - `pods`: `{"pods": [...], "findings": [...]}`. `pods`는 language server의 `spakky/pods` 응답과 같은 모양입니다.
 - `events`: `{"schema_version": 4, "events": [...], "nodes": [...], "issues": [...], "cycles": [...], "rollbacks": [...]}`.
-- `--timings`를 붙이면 단계별 시간을 stderr에 씁니다(`spakky pods . --timings`). 0.3.0까지는 `spakky --timings pods .`처럼 명령 앞에도 쓸 수 있었지만 0.4.0부터는 명령 뒤에만 씁니다.
+- `--timings`를 붙이면 단계별 시간을 stderr에 씁니다. 명령 앞(`spakky --timings pods .`)과 뒤(`spakky pods . --timings`) 어디에나 쓸 수 있습니다. 다른 명령은 이 옵션을 받고 무시합니다.
 - 두 명령은 순환이나 진단이 있어도 종료 코드 0으로 끝납니다. 인자가 틀리면 사용법을 stderr에 쓰고 2로 끝납니다.
 - 테스트와 예제의 Pod(`tests/`, `test/`, `examples/` 폴더, `conftest.py`, `src/` 밖의 `test_*.py`, `*_test.py`)는 애플리케이션 코드의 주입 후보로 세지 않습니다. `src/` 아래의 `send_invoice_test.py`처럼 이름에 test가 든 파일은 애플리케이션 코드로 봅니다. 테스트와 예제 파일 안에서는 모호한 주입, 없는 Pod, Pod 순환 진단도 내지 않습니다. 테스트는 필요한 Pod만 골라 자기 컨테이너에 넣기 때문입니다.
 - 애플리케이션마다 컨테이너가 따로 뜨는 워크스페이스에서는 주입 후보를 애플리케이션별로 셉니다. `pyproject.toml`이 있는 폴더가 프로젝트이고, 다른 프로젝트가 의존하지 않는 프로젝트가 애플리케이션입니다. 애플리케이션의 컨테이너에는 그 애플리케이션과, 그 `pyproject.toml`의 `dependencies`·`optional-dependencies`를 따라가 닿는 프로젝트의 Pod만 들어갑니다. 예를 들어 `apps/billing`과 `apps/refund`가 `libs/ports`의 `ILedger`를 하나씩 구현하면, `apps/billing`의 유스케이스에는 `apps/billing`의 구현 하나만 후보입니다. 두 애플리케이션이 함께 쓰는 `libs/ports` 안의 Pod가 `ILedger`를 받으면 힌트에 `← 애플리케이션마다 다른 Pod (2개)`라고 적습니다. 프로젝트에 들지 않는 파일의 Pod는 모든 애플리케이션의 후보입니다. `pyproject.toml`이 파싱되지 않거나 `[project]` 표가 없거나(Poetry 형식) `dependencies`나 `optional-dependencies`가 `dynamic`이면 의존 관계를 알 수 없으므로 그 폴더도 프로젝트에 들지 않는 것으로 봅니다. 애플리케이션 안에서 후보를 하나도 찾지 못하거나 고를 수 없는데 워크스페이스 전체에서는 고를 수 있으면(다른 프로젝트의 `@Primary`), 워크스페이스 전체에서 고릅니다. 워크스페이스 루트의 `pyproject.toml`은 프로젝트로 세지 않습니다. 루트가 서비스를 전부 의존 패키지로 적어 두는 워크스페이스에서 서비스들이 한 컨테이너로 묶이지 않게 하기 위해서입니다. 그래서 루트 `pyproject.toml`이 라이브러리들을 묶어 실행하는 애플리케이션이면, 한 라이브러리 안에 후보가 하나 있을 때 다른 라이브러리의 `@Primary` 대신 그 후보를 적습니다. `tests/`, `test/`, `examples/` 아래의 프로젝트는 애플리케이션으로 세지 않습니다. 그 타입의 Pod가 자기 자신뿐인 애플리케이션은 그 Pod를 쓰지 않는 것으로 봅니다. 예를 들어 `libs/cache`의 `CachingLedger`가 `ILedger`를 구현하면서 생성자에서 `ILedger`를 받는데 `libs/cache`에 의존하는 `apps/report`에는 다른 `ILedger` Pod가 없으면, `apps/report`에서 `CachingLedger`가 자기 자신을 받는다고 적지 않습니다. `CachingLedger`를 담는 애플리케이션 어디에도 다른 `ILedger` Pod가 없으면 워크스페이스 전체의 `ILedger` Pod에서 고릅니다. 워크스페이스에 `ILedger` Pod가 `CachingLedger`뿐이면 자기 순환으로 알립니다. `list[ILedger]`처럼 여럿을 받는 인자에는 이 규칙을 쓰지 않습니다. Pod 순환은 한 컨테이너가 순환의 주입을 모두 할 때만 알립니다. 컨테이너는 애플리케이션 하나이고, `pyproject.toml`이 없는 워크스페이스처럼 애플리케이션을 나눌 수 없으면 워크스페이스 전체입니다. Pod를 담는 애플리케이션 어디에도 그 타입의 Pod가 없어서 워크스페이스 전체에서 고른 주입은 모든 컨테이너가 하는 것으로 봅니다.
@@ -270,6 +271,7 @@ spakky events <root>
 | `src/main.rs` | 명령과 옵션(clap)입니다. 명령마다 아래 모듈을 부르고 결과를 글이나 JSON으로 냅니다. |
 | `catalog.toml`, `src/catalog.rs` | 템플릿, 코어 패키지, 플러그인과 환경 변수, `generate`의 종류 목록과 그것을 읽는 코드입니다. |
 | `templates/`, `src/templates.rs` | `init`과 `generate`가 쓰는 파일의 틀(minijinja)입니다. 실행 파일에 들어갑니다. 경로의 `__package__`는 패키지 이름, `__name__`은 파일 이름, `dot_`는 `.`으로 바뀌고 `.jinja`는 떨어집니다. |
+| `src/layout.rs` | 만든 Python 파일의 줄을 맞춥니다. 틀에는 import, 함수 시그니처, 클래스 머리를 한 줄에 이름 하나씩 적어 두고, 한 줄(88자, `generate`는 프로젝트의 `[tool.ruff] line-length`)에 들어가면 한 줄로 합칩니다. |
 | `src/plan.rs` | 쓸 파일을 모으고, 이미 있는 파일을 확인한 뒤에 쓰고, 실패하면 쓴 것을 지웁니다. |
 | `src/init.rs`, `src/plugins.rs`, `src/generate.rs` | `init`, `add`·`remove`, `generate`입니다. |
 | `src/manifest.rs` | `pyproject.toml`을 `toml_edit`로 읽고 고칩니다. `uv.lock`에서 설치된 패키지 이름을 읽습니다. |
@@ -293,11 +295,11 @@ cargo test --locked
 | `tests/server.rs` | 23 | LSP 요청과 응답, 초기화 옵션, 한국어 문구. 서버를 같은 프로세스에서 `Connection::memory()`로 띄웁니다. |
 | `tests/shop.rs` | 2 | 주문 예제의 Pod 트리와 이벤트 흐름 JSON |
 | `tests/projects.rs` | 4 | `pyproject.toml`에서 읽는 프로젝트와 애플리케이션 |
-| `tests/cli.rs` | 8 | `--help`, `--version`, 종료 코드, `pods`·`events`의 출력이 라이브러리의 결과와 같은지 |
+| `tests/cli.rs` | 10 | `--help`, `--version`, 종료 코드, `pods`·`events`의 출력이 라이브러리의 결과와 같은지, 명령 앞뒤의 `--timings` |
 | `tests/catalog.rs` | 6 | `catalog.toml`이 저장소의 `plugins/*`, `core/*`, 각 `@Configuration`의 환경 변수와 맞는지 |
-| `tests/scaffold.rs` | 23 | `init`, `add`, `remove`, `generate`를 임시 폴더에서 `--no-sync`로 실행한 결과, `init`의 질문 |
-| `tests/plan.rs` | 9 | 파일 쓰기 계획의 충돌 확인과 되돌리기, `.env.example` 구간, 이름 변환 |
-| `tests/live.rs` | 5 (`#[ignore]`) | 실제 `uv`와 PyPI로 템플릿 넷, 플러그인 조합, `generate`의 모든 종류를 만들어 ruff, pyrefly, pytest, `spakky pods`를 돌립니다. |
+| `tests/scaffold.rs` | 27 | `init`, `add`, `remove`, `generate`를 임시 폴더에서 `--no-sync`로 실행한 결과, `init`의 질문, 짧은 패키지 이름과 46자 패키지 이름에서 import가 접히는 자리 |
+| `tests/plan.rs` | 13 | 파일 쓰기 계획의 충돌 확인과 되돌리기, `.env.example` 구간, 이름 변환, 한 줄에 들어가는 import·시그니처 합치기 |
+| `tests/live.rs` | 6 (`#[ignore]`) | 실제 `uv`와 PyPI로 템플릿 넷, 플러그인 조합, `generate`의 모든 종류를 만들어 ruff, pyrefly, pytest, `spakky pods`를 돌립니다. `--no-sync`와 `--no-format`으로 만든 파일이 짧은 패키지 이름과 46자 패키지 이름에서 `ruff format --check`, `ruff check`를 통과하는지도 봅니다. |
 
 테스트가 분석하는 예제 프로젝트는 `tests/library/`에 있습니다.
 

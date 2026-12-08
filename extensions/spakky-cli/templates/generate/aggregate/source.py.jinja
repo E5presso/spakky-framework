@@ -9,7 +9,9 @@ from spakky.domain.models.aggregate_root import AbstractAggregateRoot
 from spakky.domain.models.event import AbstractDomainEvent
 
 
-class {{ class_name }}NameEmptyError(AbstractDomainValidationError):
+class {{ class_name }}NameEmptyError(
+    AbstractDomainValidationError,
+):
     """Raised when a {{ class_name }} has no name."""
 
     message = "{{ class_name }} name must not be empty."

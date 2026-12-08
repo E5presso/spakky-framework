@@ -9,6 +9,7 @@ use serde_json::json;
 use crate::catalog::{CORE_CATEGORY, Catalog, FRAMEWORK, Package, Run, Template};
 use crate::envfile::EnvFile;
 use crate::failure::Failure;
+use crate::layout::DEFAULT_WIDTH;
 use crate::naming::Name;
 use crate::plan::Plan;
 use crate::prompt::Prompt;
@@ -159,7 +160,7 @@ pub fn init(
         for name in templates.under(directory) {
             plan.add(
                 &Templates::target(&name, directory, &package, ""),
-                templates.render(&name, &context)?,
+                templates.render(&name, &context, DEFAULT_WIDTH)?,
             );
         }
     }

@@ -20,7 +20,10 @@ class {{ stem.pascal }}UseCase(
     """Answers {{ class_name }}."""
 
     @override
-    async def run(self, query: {{ class_name }}) -> tuple[str, ...]:
+    async def run(
+        self,
+        query: {{ class_name }},
+    ) -> tuple[str, ...]:
         """Answer the query without changing state.
 
         Args:
