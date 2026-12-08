@@ -24,32 +24,53 @@ pub struct Name {
 }
 
 impl Name {
-    /// Read `PlaceOrder`, `place_order` or `place-order`.
+    /// Read `PlaceOrder`, `place_order` or `place-order` as the name of a class and its module.
     ///
-    /// Fails when the result could not name a Python class: it is empty,
-    /// starts with a digit, holds a character other than letters, digits and
-    /// the separators, or is a keyword.
+    /// Fails when the text is not spelled as a name (see [`Name::spelled`]),
+    /// or when its class spelling or its module spelling is a Python keyword:
+    /// `none` would be written as `class None`, `import` as `import.py`.
     pub fn parse(text: &str) -> Result<Self, Failure> {
+        Self::spelled(text)?.importable()
+    }
+
+    /// Read `PlaceOrder`, `place_order` or `place-order` without asking what it will name.
+    ///
+    /// Fails when the text is empty, starts with a digit, or holds a
+    /// character other than letters, digits and the separators. A keyword
+    /// passes: `None` is a fine start of `NoneController`.
+    pub fn spelled(text: &str) -> Result<Self, Failure> {
         let trimmed = text.trim();
         let allowed = trimmed
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'));
         let pascal = trimmed.to_upper_camel_case();
-        let snake = trimmed.to_snake_case();
         let starts_with_letter = pascal
             .chars()
             .next()
             .is_some_and(|c| c.is_ascii_alphabetic());
-        if !allowed || !starts_with_letter || PYTHON_KEYWORDS.contains(&snake.as_str()) {
+        if !allowed || !starts_with_letter {
             return Err(Failure::usage(format!(
                 "'{text}' is not a valid name: use letters, digits, '_' or '-', starting with a letter"
             )));
         }
         Ok(Self {
             kebab: trimmed.to_kebab_case(),
+            snake: trimmed.to_snake_case(),
             pascal,
-            snake,
         })
+    }
+
+    /// The name, when it can be both a class (`pascal`) and a module (`snake`).
+    pub fn importable(self) -> Result<Self, Failure> {
+        for spelling in [&self.pascal, &self.snake] {
+            if PYTHON_KEYWORDS.contains(&spelling.as_str()) {
+                return Err(Failure::usage(format!(
+                    "'{}' cannot be used as a name: `{spelling}` is a Python keyword",
+                    self.pascal
+                )));
+            }
+        }
+        Ok(self)
     }
 
     /// The name with `suffix` at its end, added only when it is not there yet.
@@ -59,7 +80,7 @@ impl Name {
         if suffix.is_empty() || self.pascal.ends_with(suffix) {
             return Ok(self.clone());
         }
-        Self::parse(&format!("{}{suffix}", self.pascal))
+        Self::spelled(&format!("{}{suffix}", self.pascal))
     }
 
     /// The name without `suffix` at its end (`Order` of `OrderController`).
@@ -67,7 +88,7 @@ impl Name {
     /// A name that is nothing but the suffix stays as it is.
     pub fn without_suffix(&self, suffix: &str) -> Result<Self, Failure> {
         match self.pascal.strip_suffix(suffix) {
-            Some(stem) if !suffix.is_empty() && !stem.is_empty() => Self::parse(stem),
+            Some(stem) if !suffix.is_empty() && !stem.is_empty() => Self::spelled(stem),
             _ => Ok(self.clone()),
         }
     }

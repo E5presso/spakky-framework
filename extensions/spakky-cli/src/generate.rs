@@ -64,6 +64,10 @@ pub struct GenerateReport {
     pub formatted: bool,
 }
 
+/// The kinds whose template also declares a class named by the name without the suffix
+/// (`Audit` of `AuditAspect`).
+const KINDS_WITH_STEM_CLASS: [&str; 1] = ["aspect"];
+
 /// Write the files of one kind, or list them when `dry_run` is set.
 pub fn generate(
     options: &GenerateOptions,
@@ -133,15 +137,22 @@ fn class(
         }
     }
 
-    let given = Name::parse(&options.name)?;
+    let given = Name::spelled(&options.name)?;
     if !kind.suffix.is_empty() && given.pascal == kind.suffix {
         return Err(Failure::usage(format!(
             "'{}' is only the suffix of a {}: give it a name, like `Order{}`",
             options.name, kind.name, kind.suffix
         )));
     }
-    let class = given.with_suffix(&kind.suffix)?;
+    // What must not be a keyword is what gets written: `None` is no class,
+    // `NoneController` in `none_controller.py` is.
+    let class = given.with_suffix(&kind.suffix)?.importable()?;
     let stem = class.without_suffix(&kind.suffix)?;
+    let stem = if KINDS_WITH_STEM_CLASS.contains(&kind.name.as_str()) {
+        stem.importable()?
+    } else {
+        stem
+    };
 
     let package_directory = format!("{SOURCE_DIRECTORY}/{package}");
     let directory = match &options.path {

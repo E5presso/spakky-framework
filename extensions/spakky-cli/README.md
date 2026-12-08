@@ -177,6 +177,7 @@ spakky g controller Order --dry-run
 | `--dry-run` | 만들 파일의 목록만 냅니다. |
 | `--json` | 결과를 JSON으로 냅니다. |
 
+- 이름은 최종 클래스 이름과 파일 이름으로 판단합니다. `spakky generate pod None`은 `class None`이 되므로 종료 코드 2로 끝나고, `spakky generate usecase None`은 `NoneUseCase`(`none_use_case.py`)를 만듭니다. `aspect`는 접미사를 뗀 이름으로 어노테이션 클래스도 만들기 때문에 그 이름도 Python 키워드면 안 됩니다.
 - 테스트는 `tests/` 아래 같은 경로에 `test_<파일>.py`로 만듭니다. 폴더에 `__init__.py`가 없으면 `src/` 쪽에만 만듭니다.
 - 만들 파일이 하나라도 이미 있으면 아무것도 쓰지 않고 오류로 끝납니다.
 - 필요한 패키지가 `pyproject.toml`의 `dependencies`에도 `uv.lock`에도 없으면, 넣는 명령을 알려 주며 끝납니다(``Run `spakky add fastapi` first.``).

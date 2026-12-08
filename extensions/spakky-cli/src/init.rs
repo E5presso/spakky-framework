@@ -95,10 +95,12 @@ pub fn init(
             ));
         }
     };
-    let project = Name::parse(&name)?.kebab;
+    // The project name becomes a distribution name; only the package has to be importable.
+    let spelled = Name::spelled(&name)?;
+    let project = spelled.kebab;
     let package = match &options.package {
         Some(package) => package.clone(),
-        None => Name::parse(&name)?.snake,
+        None => spelled.snake,
     };
     if !Name::is_package(&package) {
         return Err(Failure::usage(format!(
