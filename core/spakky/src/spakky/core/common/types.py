@@ -7,7 +7,7 @@ particularly for Optional/Union type handling.
 from inspect import getmembers_static
 from functools import reduce
 from operator import or_
-from types import UnionType
+from types import MemberDescriptorType, UnionType
 from typing import (
     Any,
     Union,
@@ -68,6 +68,8 @@ def get_callable_methods(obj: object) -> list[tuple[str, Callable[..., Any]]]:
 
     Uses inspect.getmembers_static() to avoid invoking descriptors during
     introspection, then retrieves bound methods only for non-property callables.
+    A non-callable descriptor is looked up on the class first, so descriptors
+    that must not be read from an instance are not triggered on it.
 
     Args:
         obj: The object to inspect.
@@ -76,12 +78,22 @@ def get_callable_methods(obj: object) -> list[tuple[str, Callable[..., Any]]]:
         List of (name, bound_method) tuples for callable non-property members.
     """
     result: list[tuple[str, Callable[..., object]]] = []
+    owner = obj if isinstance(obj, type) else type(obj)
 
     for name, value in getmembers_static(obj):
         if isinstance(value, property):
             continue
 
         try:
+            if not callable(value) and not isinstance(value, MemberDescriptorType):
+                # A descriptor that is not callable itself (classmethod, or one
+                # that only warns or computes on instances such as pydantic's
+                # `model_fields`) is resolved on the class, never on the instance.
+                declared = getattr(
+                    owner, name, None
+                )  # introspection resolves descriptors on the class
+                if not callable(declared):
+                    continue
             actual = getattr(
                 obj, name
             )  # introspection skips properties raising on access

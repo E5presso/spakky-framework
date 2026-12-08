@@ -1,5 +1,11 @@
 from typing import Optional, Union
 
+import warnings
+from collections.abc import Callable
+from functools import cached_property
+
+from pydantic import BaseModel
+
 from spakky.core.common.types import get_callable_methods, is_optional, remove_none
 
 
@@ -85,6 +91,25 @@ def test_get_callable_methods_skips_on_getattr_exception() -> None:
     assert "method" in method_names
 
 
+def test_get_callable_methods_descriptor_raising_runtime_error_expect_skipped() -> None:
+    """접근할 때 AttributeError가 아닌 예외를 내는 descriptor도 건너뛴다."""
+
+    class UnreadyDescriptor:
+        def __get__(self, obj: object, objtype: type | None = None) -> str:
+            raise RuntimeError("not ready")
+
+    class Sample:
+        unready = UnreadyDescriptor()
+
+        def method(self) -> str:
+            return "value"
+
+    method_names = [name for name, _ in get_callable_methods(Sample())]
+
+    assert "unready" not in method_names
+    assert "method" in method_names
+
+
 def test_get_callable_methods_excludes_non_callable_attributes() -> None:
     """호출 불가능한 속성이 get_callable_methods 결과에서 제외됨을 검증한다."""
 
@@ -134,3 +159,107 @@ def test_remove_none_with_union_of_none() -> None:
     # Test Union[int, None] -> int
     result = remove_none(Union[int, None])  # noqa: UP007 - legacy typing input contract
     assert result is int
+
+
+def test_get_callable_methods_pydantic_model_instance_expect_no_deprecation_warning() -> (
+    None
+):
+    """pydantic 모델 인스턴스를 훑어도 인스턴스 접근 금지 속성의 경고가 나지 않는다."""
+
+    class Settings(BaseModel):
+        host: str = "localhost"
+
+        def describe(self) -> str:
+            return self.host
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        methods = dict(get_callable_methods(Settings()))
+
+    assert methods["describe"]() == "localhost"
+    assert "model_fields" not in methods
+    assert "model_computed_fields" not in methods
+
+
+def test_get_callable_methods_classmethod_and_staticmethod_expect_included() -> None:
+    """classmethod와 staticmethod는 호출 가능한 멤버로 돌려준다."""
+
+    class Sample:
+        @classmethod
+        def create(cls) -> str:
+            return cls.__name__
+
+        @staticmethod
+        def helper() -> str:
+            return "helped"
+
+    methods = dict(get_callable_methods(Sample()))
+
+    assert methods["create"]() == "Sample"
+    assert methods["helper"]() == "helped"
+
+
+def test_get_callable_methods_callable_stored_on_instance_expect_included() -> None:
+    """클래스 기본값이 None이어도 인스턴스에 담은 호출 가능한 값은 돌려준다."""
+
+    class Sample:
+        callback: Callable[[], str] | None = None
+
+        def __init__(self) -> None:
+            self.callback = lambda: "called"
+
+    methods = dict(get_callable_methods(Sample()))
+
+    assert methods["callback"]() == "called"
+
+
+def test_get_callable_methods_callable_stored_in_slot_expect_included() -> None:
+    """__slots__에 담은 호출 가능한 값은 인스턴스에서 읽어 돌려준다."""
+
+    class Sample:
+        __slots__ = ("callback", "label")
+
+        def __init__(self) -> None:
+            self.callback = lambda: "called"
+            self.label = "plain"
+
+    methods = dict(get_callable_methods(Sample()))
+
+    assert methods["callback"]() == "called"
+    assert "label" not in methods
+
+
+def test_get_callable_methods_cached_property_expect_not_computed() -> None:
+    """cached_property는 훑는 동안 계산하지 않는다."""
+    computed: list[str] = []
+
+    class Sample:
+        @cached_property
+        def loader(self) -> Callable[[], str]:
+            computed.append("loaded")
+            return lambda: "value"
+
+    methods = dict(get_callable_methods(Sample()))
+
+    assert "loader" not in methods
+    assert computed == []
+
+
+def test_get_callable_methods_class_object_expect_class_level_callables() -> None:
+    """클래스 자체를 넘기면 그 클래스에서 호출 가능한 멤버를 돌려준다."""
+
+    class Sample:
+        limit: int = 3
+
+        def method(self) -> str:
+            return "result"
+
+        @classmethod
+        def create(cls) -> str:
+            return cls.__name__
+
+    methods = dict(get_callable_methods(Sample))
+
+    assert methods["method"] is Sample.method
+    assert methods["create"]() == "Sample"
+    assert "limit" not in methods
