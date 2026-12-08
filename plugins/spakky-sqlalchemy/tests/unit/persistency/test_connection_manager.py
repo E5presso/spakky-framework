@@ -334,3 +334,24 @@ def test_async_connection_manager_pool_sizing_expect_only_arguments_pool_accepts
     sizing = {"pool_size", "max_overflow", "pool_timeout"}
     assert sizing & create.call_args.kwargs.keys() == expected
     assert {"pool_recycle", "pool_pre_ping"} <= create.call_args.kwargs.keys()
+
+
+@pytest.mark.asyncio
+async def test_async_connection_manager_in_memory_aiosqlite_expect_real_async_query(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """인메모리 aiosqlite 주소로 async 엔진을 만들고 실제 질의를 수행한다."""
+    monkeypatch.setenv(
+        "SPAKKY_SQLALCHEMY__CONNECTION_STRING", "sqlite+aiosqlite:///:memory:"
+    )
+    monkeypatch.delenv("SPAKKY_SQLALCHEMY__ASYNC_POOL_MODE", raising=False)
+    manager = AsyncConnectionManager(SQLAlchemyConnectionConfig())
+    try:
+        async with manager.connection.begin() as connection:
+            await connection.execute(text("CREATE TABLE notes (body TEXT)"))
+            await connection.execute(text("INSERT INTO notes VALUES ('kept')"))
+        # StaticPool은 연결 하나를 계속 쓰므로 다음 연결에서도 같은 인메모리 DB가 보인다.
+        async with manager.connection.connect() as connection:
+            assert await connection.scalar(text("SELECT body FROM notes")) == "kept"
+    finally:
+        await manager.dispose()
