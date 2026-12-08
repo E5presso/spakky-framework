@@ -88,6 +88,35 @@ class MyController:
             await websocket.send_text(f"Echo: {data}")
 ```
 
+### `Mutable`/`Immutable` 요청 본문
+
+핸들러 인자의 타입이 `spakky.core.common.mutability`의 `Mutable`이나 `Immutable`을 상속한 클래스이면
+(`AbstractCommand`, `AbstractQuery`, `AbstractValueObject` 등 도메인 모델 포함) 요청 본문에서 읽습니다.
+`Annotated[PlaceOrder, Body()]`를 직접 쓴 것과 같습니다.
+
+```python
+from spakky.core.common.mutability import Immutable
+from spakky.plugins.fastapi.routes import post
+from spakky.plugins.fastapi.stereotypes.api_controller import ApiController
+
+
+class PlaceOrder(Immutable):
+    product: str
+    quantity: int = 1
+
+
+@ApiController("/orders")
+class OrderController:
+    @post("")
+    async def place(self, command: PlaceOrder) -> dict[str, int]:
+        return {"quantity": command.quantity}
+```
+
+- `PlaceOrder | None = None`처럼 `| None`을 붙인 인자도 본문으로 읽습니다.
+- 본문 인자가 둘 이상이면 FastAPI 규칙대로 인자 이름을 키로 한 JSON(`{"command": {...}, "note": {...}}`)에서 읽습니다.
+- `Annotated[PlaceOrder, Body(embed=True)]`, `Depends(...)`처럼 FastAPI 표식을 직접 쓴 인자는 바꾸지 않습니다.
+- `list[PlaceOrder]` 같은 컬렉션은 FastAPI가 원래 본문으로 읽습니다.
+
 ### Server-Sent Events
 
 `@sse`는 컨트롤러의 (async) generator 메서드를 `text/event-stream` 응답으로 등록합니다. async iterator를
@@ -231,6 +260,7 @@ FastAPI wrapper가 Spakky request context를 clear한 뒤 credential 전달체�
 | `FastAPIActuatorConfig` | FastAPI actuator endpoint 노출 설정 |
 | `RegisterActuatorPostProcessor` | 자동 actuator endpoint 등록 post-processor |
 | `RegisterRoutesPostProcessor` | 자동 route 등록 post-processor |
+| `ModelBodyParameters` | `Mutable`/`Immutable` 타입의 핸들러 인자를 요청 본문으로 표시(`spakky.plugins.fastapi.body`) |
 
 ## 설정
 

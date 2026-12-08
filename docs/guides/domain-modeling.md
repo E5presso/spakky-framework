@@ -276,4 +276,4 @@ replace(price, amount=2000)             # 새 Price. price는 그대로입니다
 - 클래스에 `__init__`을 직접 쓰면 그 클래스에서는 그것을 씁니다. 그 하위 클래스는 필드로 만든 생성자를 다시 받습니다.
 - 도메인 모델이 아닌 클래스도 `Mutable`이나 `Immutable`을 직접 상속하면 같은 방식으로 동작합니다.
 - pydantic의 `TypeAdapter`와 `BaseModel` 필드로 그대로 쓸 수 있습니다. pydantic이 필드를 검증해 인스턴스를 채운 뒤 `__post_init__`을 부르므로 `validate()`가 실행됩니다. 클래스에 직접 쓴 `__init__`은 이 경로에서 불리지 않습니다. 직렬화와 JSON 스키마에는 생성자가 받는 필드만 들어갑니다.
-- FastAPI 핸들러의 인자로 요청 본문을 받을 때는 `Annotated[PlaceOrder, Body()]`로 씁니다. FastAPI는 `BaseModel`과 표준 dataclass만 본문으로 추론하고, 그 밖의 타입은 쿼리 파라미터로 봅니다.
+- `spakky-fastapi`의 `@ApiController` 핸들러는 인자의 타입이 `Mutable`이나 `Immutable`의 하위 클래스이면 요청 본문에서 읽습니다(`command: PlaceOrder`). `Annotated[PlaceOrder, Body()]`를 직접 쓸 필요가 없습니다. `spakky-fastapi`를 거치지 않고 FastAPI에 직접 등록한 핸들러에서는 `Annotated[PlaceOrder, Body()]`로 씁니다. FastAPI 자체는 `BaseModel`과 표준 dataclass만 본문으로 추론하기 때문입니다.
