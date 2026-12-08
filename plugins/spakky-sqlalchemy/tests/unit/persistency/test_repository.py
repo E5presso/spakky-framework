@@ -6,7 +6,6 @@ from unittest.mock import AsyncMock, MagicMock, PropertyMock
 from uuid import UUID
 
 import pytest
-from spakky.core.common.mutability import mutable
 from spakky.core.utils.uuid import uuid7
 from spakky.data.persistency.aggregate_collector import AggregateCollector
 from spakky.data.persistency.repository import VersionConflictError
@@ -28,7 +27,6 @@ from spakky.plugins.sqlalchemy.persistency.session_manager import (
 )
 
 
-@mutable
 class SampleEntity(AbstractAggregateRoot[UUID]):
     """Test domain entity."""
 

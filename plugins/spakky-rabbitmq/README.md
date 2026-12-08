@@ -55,12 +55,10 @@ export SPAKKY_RABBITMQ__AUTH_ERROR_ACTION="nack_requeue"
 ### 이벤트 발행
 
 ```python
-from spakky.core.common.mutability import immutable
 from spakky.domain.models.event import AbstractIntegrationEvent
 from spakky.event.event_publisher import IEventPublisher
 from spakky.core.pod.annotations.pod import Pod
 
-@immutable
 class UserCreatedEvent(AbstractIntegrationEvent):
     user_id: int
     email: str

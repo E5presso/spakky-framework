@@ -9,7 +9,6 @@ from spakky.auth import (
     AuthRequirementProviderUnavailableError,
     AuthVerificationProviderUnavailableError,
 )
-from spakky.core.common.mutability import immutable
 from spakky.domain.models.event import AbstractIntegrationEvent
 
 from spakky.event.delivery import (
@@ -45,7 +44,6 @@ from spakky.event.subscription import (
 )
 
 
-@immutable
 class OrderPlaced(AbstractIntegrationEvent):
     """An order was placed."""
 
@@ -489,7 +487,6 @@ async def test_delivery_pending_handler_missing_expect_dead_letter_not_completed
         assert failure.retryable is False
 
 
-@immutable
 class OrderShipped(AbstractIntegrationEvent):
     """An order was shipped."""
 

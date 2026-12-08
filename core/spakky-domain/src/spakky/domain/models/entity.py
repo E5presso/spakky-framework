@@ -5,13 +5,12 @@ identity, validation, and immutability enforcement.
 """
 
 from abc import ABC, abstractmethod
-from dataclasses import field
 from datetime import UTC, datetime
 from typing import Any, ClassVar, override
 from uuid import UUID
 
 from spakky.core.common.interfaces.equatable import IEquatable
-from spakky.core.common.mutability import mutable
+from spakky.core.common.mutability import Mutable, field
 from spakky.core.utils.uuid import uuid7
 
 from spakky.domain.error import AbstractSpakkyDomainError
@@ -24,8 +23,7 @@ class CannotMonkeyPatchEntityError(AbstractSpakkyDomainError):
     message = "Cannot monkey patch an entity."
 
 
-@mutable
-class AbstractEntity[EquatableT](AbstractDomainModel, IEquatable, ABC):
+class AbstractEntity[EquatableT](AbstractDomainModel, IEquatable, Mutable, ABC):
     """Base class for DDD entities with identity and validation.
 
     Entities are objects with unique identity that maintain consistency
@@ -146,7 +144,7 @@ class AbstractEntity[EquatableT](AbstractDomainModel, IEquatable, ABC):
         Raises:
             CannotMonkeyPatchEntityError: If attribute not in schema.
         """
-        if __name not in self.__dataclass_fields__:
+        if __name not in self.__spakky_fields__:
             raise CannotMonkeyPatchEntityError
         __old: Any | None = getattr(
             self, __name, None

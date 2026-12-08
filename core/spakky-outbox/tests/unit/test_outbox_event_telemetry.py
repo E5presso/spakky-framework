@@ -4,7 +4,6 @@ from collections.abc import Iterator
 from typing import override
 
 import pytest
-from spakky.core.common.mutability import immutable
 from spakky.data.persistency.transaction_synchronization import (
     TransactionSynchronization,
 )
@@ -18,7 +17,6 @@ from spakky.outbox.common.message import OutboxMessage
 from spakky.outbox.relay.wakeup import OutboxRelayWakeup
 
 
-@immutable
 class OrderConfirmed(AbstractIntegrationEvent):
     order_id: str
 

@@ -15,7 +15,6 @@ from typing import Any, override
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from confluent_kafka import KafkaError, KafkaException, TopicPartition
-from spakky.core.common.mutability import immutable
 from spakky.domain.models.event import AbstractEvent, AbstractIntegrationEvent
 from spakky.event.delivery import (
     AsyncSubscriptionDelivery,
@@ -51,21 +50,18 @@ type SyncHandler = Callable[..., None]
 """Handler body written once; the async harness wraps it in a coroutine."""
 
 
-@immutable
 class SampleEvent(AbstractIntegrationEvent):
     """Test integration event."""
 
     data: str
 
 
-@immutable
 class AnotherEvent(AbstractIntegrationEvent):
     """Another test integration event."""
 
     value: int
 
 
-@immutable
 class RenamedEvent(AbstractIntegrationEvent):
     """Integration event with custom outbound topic identity."""
 

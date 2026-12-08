@@ -1,64 +1,487 @@
-from dataclasses import FrozenInstanceError
+import copy
+import dataclasses
+import pickle
+import sys
+import typing
+from typing import ClassVar
 
 import pytest
+from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from spakky.core.common.interfaces.equatable import IEquatable
-from spakky.core.common.mutability import immutable, mutable
+from spakky.core.common.mutability import (
+    MISSING,
+    ConflictingFieldDefaultError,
+    ForeignFieldError,
+    FrozenInstanceError,
+    Immutable,
+    MixedMutabilityError,
+    Mutable,
+    MutableFieldDefaultError,
+    UnannotatedFieldError,
+    UnknownFieldError,
+    field,
+    fields,
+    replace,
+)
 
 
-def test_mutable_is_dataclass() -> None:
-    """수정 가능(mutable) 데코레이터가 데이터클래스로 정상 동작함을 검증한다."""
+class Money(Immutable):
+    amount: int
+    currency: str = "KRW"
 
-    @mutable
-    class MutableDataClass:
-        name: str
 
-    MutableDataClass(name="John")
+class Price(Money):
+    tags: list[str] = field(default_factory=list)
+
+
+class Account(Mutable):
+    owner: str
+    balance: int = 0
+
+
+class Envelope[ItemT](Immutable):
+    item: ItemT
+    note: str = ""
+
+
+class MoneyEnvelope(Envelope[Money]):
+    sealed: bool = False
+
+
+class Shelf[ItemT](Immutable):
+    items: list[ItemT]
+
+
+class Recursive(Mutable):
+    inner: "Recursive | None" = None
+
+
+def test_immutable_subclass_without_decorator_expect_own_and_inherited_fields() -> None:
+    """Immutable을 상속한 클래스의 하위 클래스는 데코레이터 없이 부모와 자신의 필드를 받는다."""
+    price = Price(amount=1, currency="USD", tags=["sale"])
+
+    assert (price.amount, price.currency, price.tags) == (1, "USD", ["sale"])
+    assert [item.name for item in fields(Price)] == ["amount", "currency", "tags"]
+
+
+def test_mutable_subclass_without_decorator_expect_own_and_inherited_fields() -> None:
+    """Mutable을 상속한 클래스의 하위 클래스도 데코레이터 없이 필드를 더한다."""
+
+    class SavingsAccount(Account):
+        rate: float
+
+    account = SavingsAccount(owner="kim", rate=0.5)
+
+    assert (account.owner, account.balance, account.rate) == ("kim", 0, 0.5)
+
+
+def test_constructor_positional_argument_expect_type_error() -> None:
+    """생성자는 키워드 인자만 받는다."""
     with pytest.raises(TypeError):
-        MutableDataClass("John")  # type: ignore[call-arg] - keyword-only dataclass test
-    with pytest.raises(AssertionError):
-        assert MutableDataClass(name="John") == MutableDataClass(name="John")
+        Money(1)  # type: ignore[misc] - 위치 인자를 거부하는지 확인한다
 
-    @mutable
-    class MutableDataClassWithEquatable(MutableDataClass, IEquatable):
-        def __eq__(self, __value: object) -> bool:
-            if not isinstance(__value, type(self)):
-                return False
-            return self.name == __value.name
 
-        def __hash__(self) -> int:
-            return hash(self.name)
+def test_constructor_missing_required_field_expect_type_error() -> None:
+    """기본값이 없는 필드를 빼면 생성자가 거부한다."""
+    with pytest.raises(TypeError):
+        Price(currency="USD")  # type: ignore[call-arg] - 필수 인자 누락을 확인한다
 
-    assert MutableDataClassWithEquatable(name="John") == MutableDataClassWithEquatable(
-        name="John"
+
+def test_default_factory_expect_new_value_per_instance() -> None:
+    """default_factory는 인스턴스마다 새 값을 만든다."""
+    first = Price(amount=1)
+    second = Price(amount=1)
+
+    assert first.tags == []
+    assert first.tags is not second.tags
+
+
+def test_immutable_set_attribute_expect_frozen_instance_error() -> None:
+    """Immutable 인스턴스의 필드는 다시 대입할 수 없다."""
+    money = Money(amount=1)
+
+    with pytest.raises(FrozenInstanceError) as raised:
+        money.amount = 2  # type: ignore[misc] - 불변 필드 대입을 확인한다
+
+    assert raised.value.field_name == "amount"
+    assert isinstance(raised.value, AttributeError)
+    assert money.amount == 1
+
+
+def test_immutable_delete_attribute_expect_frozen_instance_error() -> None:
+    """Immutable 인스턴스의 필드는 지울 수 없다."""
+    money = Money(amount=1)
+
+    with pytest.raises(FrozenInstanceError):
+        del money.amount  # type: ignore[misc] - 불변 필드 삭제를 확인한다
+
+
+def test_mutable_set_attribute_expect_changed() -> None:
+    """Mutable 인스턴스의 필드는 다시 대입할 수 있다."""
+    account = Account(owner="kim")
+
+    account.balance = 10
+
+    assert account.balance == 10
+
+
+def test_equality_without_eq_expect_identity() -> None:
+    """__eq__를 정의하지 않으면 값이 같아도 다른 인스턴스는 같지 않다."""
+    assert Money(amount=1) != Money(amount=1)
+
+
+def test_repr_expect_class_name_and_shown_fields() -> None:
+    """repr은 클래스 이름과 repr=True인 필드를 선언 순서로 보여준다."""
+
+    class Secret(Immutable):
+        name: str
+        token: str = field(repr=False, default="t")
+
+    assert repr(Secret(name="a")) == (
+        "test_repr_expect_class_name_and_shown_fields.<locals>.Secret(name='a')"
     )
 
 
-def test_immutable_is_dataclass() -> None:
-    """불변(immutable) 데코레이터가 데이터클래스로 정상 동작하고 수정이 불가능함을 검증한다."""
+def test_repr_self_reference_expect_ellipsis() -> None:
+    """자기 자신을 가리키는 인스턴스의 repr은 끝없이 돌지 않는다."""
+    node = Recursive()
+    node.inner = node
 
-    @immutable
-    class ImmutableDataClass:
+    assert repr(node) == "Recursive(inner=...)"
+
+
+def test_init_false_field_expect_default_and_not_accepted() -> None:
+    """init=False 필드는 생성자가 받지 않고 기본값이나 factory 값으로 채운다."""
+
+    class Counter(Mutable):
         name: str
+        hits: int = field(init=False, default=0)
+        log: list[str] = field(init=False, default_factory=list)
+        cache: dict[str, int] = field(init=False)
 
-    ImmutableDataClass(name="John")
+    counter = Counter(name="a")
+
+    assert (counter.hits, counter.log) == (0, [])
+    assert not hasattr(counter, "cache")
     with pytest.raises(TypeError):
-        ImmutableDataClass("John")  # type: ignore[call-arg] - keyword-only dataclass test
-    with pytest.raises(AssertionError):
-        assert ImmutableDataClass(name="John") == ImmutableDataClass(name="John")
-    with pytest.raises(FrozenInstanceError):
-        ImmutableDataClass(name="John").name = "Sarah"  # type: ignore[misc] - frozen dataclass mutation test
+        Counter(name="a", hits=1)  # type: ignore[call-arg] - init=False 인자를 거부하는지 확인한다
 
-    @immutable
-    class ImmutableDataClassWithEquatable(ImmutableDataClass, IEquatable):
-        def __eq__(self, __value: object) -> bool:
-            if not isinstance(__value, type(self)):
-                return False
-            return self.name == __value.name
 
-        def __hash__(self) -> int:
-            return hash(self.name)
+def test_private_field_expect_mangled_name() -> None:
+    """이름이 밑줄 두 개로 시작하는 필드는 클래스 이름이 붙은 이름으로 저장된다."""
 
-    assert ImmutableDataClassWithEquatable(
-        name="John"
-    ) == ImmutableDataClassWithEquatable(name="John")
+    class Tracked(Mutable):
+        __seen: bool = field(init=False, default=False)
+
+        def mark(self) -> None:
+            self.__seen = True
+
+        @property
+        def seen(self) -> bool:
+            return self.__seen
+
+    tracked = Tracked()
+    tracked.mark()
+
+    assert tracked.seen is True
+    assert [item.name for item in fields(tracked)] == ["_Tracked__seen"]
+
+
+def test_class_var_expect_not_a_field() -> None:
+    """ClassVar로 적은 속성은 필드가 아니다."""
+
+    class Limits(Immutable):
+        MAX: ClassVar[int] = 3
+        BARE: ClassVar = 4
+        value: int
+
+    assert [item.name for item in fields(Limits)] == ["value"]
+    assert (Limits.MAX, Limits.BARE) == (3, 4)
+
+
+def test_class_var_string_annotation_expect_not_a_field() -> None:
+    """문자열로 적은 ClassVar 어노테이션도 필드에서 뺀다."""
+
+    class Limits(Immutable):
+        MAX: "ClassVar[int]" = 3
+        QUALIFIED: "typing.ClassVar[int]" = 4  # noqa: F821 - 평가하지 않는 문자열 어노테이션
+        value: "int"
+
+    assert [item.name for item in fields(Limits)] == ["value"]
+
+
+def test_unresolved_annotation_expect_field_collected() -> None:
+    """아직 정의되지 않은 이름을 어노테이션으로 써도 필드로 모은다."""
+
+    class Node(Immutable):
+        LIMIT: ClassVar[int] = 1
+        parent: "Later | None" = None  # noqa: F821 - 뒤에 정의되는 이름
+        child: Later | None = None  # type: ignore[name-defined]  # noqa: F821 - 3.14 이상에서 지연 평가되는 이름
+
+    assert [item.name for item in fields(Node)] == ["parent", "child"]
+
+
+if sys.version_info < (3, 14):
+    # 3.13 이하에서는 클래스 본문의 어노테이션이 바로 평가되므로 이름을 미리 둔다.
+    Later = int
+
+
+def test_post_init_expect_called_after_fields_are_set() -> None:
+    """__post_init__은 모든 필드가 채워진 뒤에 불린다."""
+
+    class Positive(Immutable):
+        value: int
+        seen: list[int] = field(default_factory=list)
+
+        def __post_init__(self) -> None:
+            self.seen.append(self.value)
+
+    assert Positive(value=3).seen == [3]
+
+
+def test_explicit_init_expect_kept() -> None:
+    """클래스가 직접 쓴 __init__은 덮어쓰지 않는다."""
+
+    class Custom(Mutable):
+        value: int
+
+        def __init__(self, raw: str) -> None:
+            self.value = int(raw)
+
+    assert Custom("7").value == 7
+
+
+def test_no_fields_expect_constructor_without_arguments() -> None:
+    """필드가 없는 클래스는 인자 없이 만든다."""
+
+    class Marker(Immutable): ...
+
+    assert repr(Marker()).endswith("Marker()")
+
+
+def test_field_default_and_factory_expect_conflicting_field_default_error() -> None:
+    """default와 default_factory를 함께 주면 거부한다."""
+    with pytest.raises(ConflictingFieldDefaultError):
+        field(default=1, default_factory=int)  # type: ignore[call-overload] - 두 기본값을 함께 주는 호출을 확인한다
+
+
+def test_mutable_default_value_expect_mutable_field_default_error() -> None:
+    """list 같은 값을 기본값으로 직접 주면 거부한다."""
+    with pytest.raises(MutableFieldDefaultError) as raised:
+
+        class Basket(Mutable):
+            items: list[str] = []
+
+    assert raised.value.field_name == "items"
+
+
+def test_field_without_annotation_expect_unannotated_field_error() -> None:
+    """어노테이션 없는 속성에 field()를 대입하면 거부한다."""
+    with pytest.raises(UnannotatedFieldError) as raised:
+
+        class Broken(Mutable):
+            count = field(default=0)  # type: ignore[bad-class-definition] - 어노테이션 없는 필드를 확인한다
+
+    assert raised.value.field_name == "count"
+
+
+def test_standard_dataclass_field_expect_foreign_field_error() -> None:
+    """dataclasses.field()로 선언한 필드는 거부한다."""
+    with pytest.raises(ForeignFieldError) as raised:
+
+        class Broken(Mutable):
+            items: list[str] = dataclasses.field(default_factory=list)
+
+    assert raised.value.field_name == "items"
+
+
+def test_mutable_and_immutable_bases_expect_mixed_mutability_error() -> None:
+    """Mutable과 Immutable을 함께 상속하면 거부한다."""
+    with pytest.raises(MixedMutabilityError):
+
+        class Both(Account, Money): ...  # type: ignore[misc] - 가변과 불변을 섞는 상속을 확인한다
+
+
+def test_field_override_in_subclass_expect_new_default_and_same_position() -> None:
+    """하위 클래스가 같은 이름의 필드를 다시 선언하면 기본값만 바뀌고 순서는 유지된다."""
+
+    class Dollar(Money):
+        currency: str = "USD"
+
+    assert Dollar(amount=1).currency == "USD"
+    assert [item.name for item in fields(Dollar)] == ["amount", "currency"]
+
+
+def test_fields_expect_declared_settings() -> None:
+    """fields()는 필드마다 기본값과 init, repr 설정을 돌려준다."""
+    amount, currency, tags = fields(Price(amount=1))
+
+    assert (amount.default, amount.default_factory) == (MISSING, MISSING)
+    assert (currency.default, currency.init, currency.repr) == ("KRW", True, True)
+    assert tags.default_factory is list
+
+
+def test_replace_expect_new_instance_with_changes() -> None:
+    """replace()는 바꾼 필드만 다른 새 인스턴스를 만든다."""
+    money = Money(amount=1)
+
+    changed = replace(money, amount=2)
+
+    assert (changed.amount, changed.currency) == (2, "KRW")
+    assert money.amount == 1
+    assert type(changed) is Money
+
+
+def test_replace_unknown_or_non_init_field_expect_unknown_field_error() -> None:
+    """생성자가 받지 않는 이름을 replace()에 주면 거부한다."""
+
+    class Counter(Mutable):
+        hits: int = field(init=False, default=0)
+
+    with pytest.raises(UnknownFieldError) as raised:
+        replace(Money(amount=1), nope=1)
+    assert raised.value.field_name == "nope"
+    with pytest.raises(UnknownFieldError):
+        replace(Counter(), hits=1)
+
+
+@pytest.mark.skipif(sys.version_info < (3, 13), reason="copy.replace는 3.13에 추가됐다")
+def test_copy_replace_expect_same_result_as_replace() -> None:
+    """copy.replace()도 같은 결과를 낸다."""
+    assert copy.replace(Money(amount=1), amount=5).amount == 5  # type: ignore[attr-defined] - 3.13 이상에만 있다
+    assert copy.replace(Account(owner="a"), balance=5).balance == 5  # type: ignore[attr-defined] - 3.13 이상에만 있다
+
+
+def test_replace_protocol_method_expect_new_instance() -> None:
+    """__replace__는 모든 지원 버전에서 replace()와 같다."""
+    assert Money(amount=1).__replace__(amount=5).amount == 5
+    assert Account(owner="a").__replace__(balance=5).balance == 5
+
+
+def test_immutable_copy_and_pickle_expect_equal_fields() -> None:
+    """불변 인스턴스도 복사와 pickle이 된다."""
+    money = Money(amount=1)
+
+    copied = copy.deepcopy(money)
+    restored = pickle.loads(pickle.dumps(money))
+
+    assert (copied.amount, restored.amount) == (1, 1)
+
+
+def test_generic_instantiation_expect_fields_set() -> None:
+    """타입 인자를 준 제네릭 클래스도 그대로 생성된다."""
+    envelope = Envelope[int](item=1)
+
+    assert envelope.item == 1
+
+
+def test_pydantic_round_trip_expect_same_fields() -> None:
+    """pydantic TypeAdapter로 직렬화한 뒤 다시 읽으면 같은 필드 값이 나온다."""
+    adapter = TypeAdapter(Price)
+    price = Price(amount=1, tags=["sale"])
+
+    payload = adapter.dump_json(price)
+    restored = adapter.validate_json(payload)
+
+    assert payload == b'{"amount":1,"currency":"KRW","tags":["sale"]}'
+    assert (restored.amount, restored.currency, restored.tags) == (1, "KRW", ["sale"])
+    assert type(restored) is Price
+
+
+def test_pydantic_validate_instance_expect_same_object() -> None:
+    """이미 만들어진 인스턴스는 검증에서 그대로 통과한다."""
+    money = Money(amount=1)
+
+    assert TypeAdapter(Money).validate_python(money) is money
+
+
+def test_pydantic_invalid_or_missing_field_expect_validation_error() -> None:
+    """타입이 틀리거나 필수 필드가 없으면 pydantic이 거부한다."""
+    adapter = TypeAdapter(Money)
+
+    with pytest.raises(ValidationError):
+        adapter.validate_python({"amount": "many"})
+    with pytest.raises(ValidationError):
+        adapter.validate_python({"currency": "USD"})
+
+
+def test_pydantic_defaults_expect_applied() -> None:
+    """입력에 없는 필드는 기본값과 default_factory 값으로 채운다."""
+    price = TypeAdapter(Price).validate_python({"amount": 1})
+
+    assert (price.currency, price.tags) == ("KRW", [])
+
+
+def test_pydantic_init_false_field_expect_left_out() -> None:
+    """생성자가 받지 않는 필드는 직렬화에 넣지 않는다."""
+
+    class Counter(Mutable):
+        name: str
+        hits: int = field(init=False, default=0)
+
+    adapter = TypeAdapter(Counter)
+
+    assert adapter.dump_python(Counter(name="a")) == {"name": "a"}
+    assert adapter.validate_python({"name": "a"}).hits == 0
+
+
+def test_pydantic_post_init_expect_called_on_validation() -> None:
+    """pydantic이 만든 인스턴스에도 __post_init__이 불린다."""
+    seen: list[int] = []
+
+    class Positive(Immutable):
+        value: int
+
+        def __post_init__(self) -> None:
+            seen.append(self.value)
+
+    TypeAdapter(Positive).validate_python({"value": 3})
+
+    assert seen == [3]
+
+
+def test_pydantic_generic_alias_expect_type_argument_applied() -> None:
+    """Envelope[Money]의 item은 Money로 검증한다."""
+    adapter = TypeAdapter(Envelope[Money])
+
+    envelope = adapter.validate_python({"item": {"amount": 1}})
+
+    assert isinstance(envelope.item, Money)
+    assert adapter.dump_python(envelope) == {
+        "item": {"amount": 1, "currency": "KRW"},
+        "note": "",
+    }
+
+
+def test_pydantic_subclass_of_generic_alias_expect_type_argument_applied() -> None:
+    """Envelope[Money]를 상속한 클래스도 item을 Money로 검증한다."""
+    envelope = TypeAdapter(MoneyEnvelope).validate_python({"item": {"amount": 1}})
+
+    assert isinstance(envelope.item, Money)
+    assert envelope.sealed is False
+
+
+def test_pydantic_nested_type_parameter_expect_type_argument_applied() -> None:
+    """list[ItemT]처럼 안에 든 타입 파라미터도 인자로 바꿔 검증한다."""
+    shelf = TypeAdapter(Shelf[Money]).validate_python({"items": [{"amount": 1}]})
+
+    assert isinstance(shelf.items[0], Money)
+
+
+def test_pydantic_unbound_generic_expect_any_value_accepted() -> None:
+    """타입 인자를 주지 않은 제네릭 클래스는 그 필드에 어떤 값이든 받는다."""
+    envelope = TypeAdapter(Envelope).validate_python({"item": "anything"})
+
+    assert envelope.item == "anything"
+
+
+def test_pydantic_model_field_expect_nested_validation() -> None:
+    """pydantic BaseModel의 필드로 쓰면 dict에서 인스턴스를 만든다."""
+
+    class Order(BaseModel):
+        price: Money
+
+    order = Order.model_validate({"price": {"amount": 2}})
+
+    assert order.price.amount == 2
+    assert order.model_dump() == {"price": {"amount": 2, "currency": "KRW"}}

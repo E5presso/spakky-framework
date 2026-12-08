@@ -2,7 +2,6 @@
 
 import pytest
 from pydantic import TypeAdapter
-from spakky.core.common.mutability import immutable
 from spakky.domain.models.event import AbstractIntegrationEvent
 from spakky.tracing import W3CTracePropagator
 
@@ -13,7 +12,6 @@ from spakky.event.bus.transport_event_bus import (
 from spakky.event.event_publisher import IAsyncEventTransport, IEventTransport
 
 
-@immutable
 class SampleIntegrationEvent(AbstractIntegrationEvent):
     data: str
 

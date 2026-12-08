@@ -1,6 +1,5 @@
 from uuid import UUID
 
-from spakky.core.common.mutability import immutable
 from spakky.core.pod.interfaces.application_context import IApplicationContext
 from spakky.core.pod.interfaces.aware.application_context_aware import (
     IApplicationContextAware,
@@ -9,33 +8,28 @@ from spakky.domain.models.event import AbstractIntegrationEvent
 from spakky.event.stereotype.event_handler import EventHandler, on_event
 
 
-@immutable
 class SampleEvent(AbstractIntegrationEvent):
     message: str
 
 
-@immutable
 class DuplicateTestEvent(AbstractIntegrationEvent):
     """Event for duplicate handler registration tests."""
 
     data: str
 
 
-@immutable
 class AsyncTestEvent(AbstractIntegrationEvent):
     """Event for async handler tests."""
 
     message: str
 
 
-@immutable
 class FailingEvent(AbstractIntegrationEvent):
     """Event whose synchronous handler always fails, exercising dead-letter routing."""
 
     message: str
 
 
-@immutable
 class AsyncFailingEvent(AbstractIntegrationEvent):
     """Event whose asynchronous handler always fails, exercising dead-letter routing."""
 

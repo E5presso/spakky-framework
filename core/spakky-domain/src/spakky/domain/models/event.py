@@ -5,7 +5,6 @@ in event-driven systems.
 """
 
 from abc import ABC
-from dataclasses import field
 from datetime import datetime, UTC
 from typing import Self, override
 from uuid import UUID, uuid4
@@ -13,13 +12,14 @@ from uuid import UUID, uuid4
 from spakky.core.common.interfaces.cloneable import ICloneable
 from spakky.core.common.interfaces.comparable import IComparable
 from spakky.core.common.interfaces.equatable import IEquatable
-from spakky.core.common.mutability import immutable
+from spakky.core.common.mutability import Immutable, field
 
 from spakky.domain.models.base import AbstractDomainModel
 
 
-@immutable
-class AbstractEvent(AbstractDomainModel, IEquatable, IComparable, ICloneable, ABC):
+class AbstractEvent(
+    AbstractDomainModel, IEquatable, IComparable, ICloneable, Immutable, ABC
+):
     """Base class for domain events."""
 
     event_id: UUID = field(default_factory=uuid4)
@@ -129,7 +129,6 @@ class AbstractEvent(AbstractDomainModel, IEquatable, IComparable, ICloneable, AB
         self.validate()
 
 
-@immutable
 class AbstractDomainEvent(AbstractEvent, ABC):
     """Base class for domain events.
 
@@ -140,7 +139,6 @@ class AbstractDomainEvent(AbstractEvent, ABC):
     ...
 
 
-@immutable
 class AbstractIntegrationEvent(AbstractEvent, ABC):
     """Base class for integration events.
 

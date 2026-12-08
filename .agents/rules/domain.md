@@ -20,8 +20,9 @@ paths:
 - `next_id()` 클래스 메서드 필수 구현
 - 이벤트: `add_event(event)` 로 등록 (루트에서만)
 
+- 데코레이터 없이 기반 클래스만 상속한다. 필드 설정은 `spakky.core.common.mutability.field`
+
 ```python
-@dataclass
 class Order(AbstractAggregateRoot[UUID]):
     customer_id: UUID
 
@@ -40,7 +41,7 @@ class Order(AbstractAggregateRoot[UUID]):
 
 ## Event
 
-- `@immutable` (frozen dataclass) — 이벤트는 변경 불가
+- `Immutable` 상속 (`AbstractEvent`가 이미 상속) — 이벤트는 변경 불가. 하위 클래스에 데코레이터를 붙이지 않는다
 - **DomainEvent**: 과거분사형, 접미사 없음 (`OrderPlaced` ✅ / `OrderPlacedEvent` ❌)
 - **IntegrationEvent**: `IntegrationEvent` 접미사 사용
 

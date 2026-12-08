@@ -26,11 +26,9 @@ pip install spakky-domain
 ```python
 from uuid import UUID, uuid4
 
-from spakky.core.common.mutability import mutable
 from spakky.domain.models.entity import AbstractEntity
 
 
-@mutable
 class User(AbstractEntity[UUID]):
     name: str
     email: str
@@ -66,11 +64,9 @@ user.persisted_version  # user.version과 같음
 값 객체는 불변이며 속성 값으로 비교됩니다.
 
 ```python
-from spakky.core.common.mutability import immutable
 from spakky.domain.models.value_object import AbstractValueObject
 
 
-@immutable
 class Money(AbstractValueObject):
     amount: int
     currency: str
@@ -88,18 +84,15 @@ class Money(AbstractValueObject):
 from typing import Self
 from uuid import UUID, uuid4
 
-from spakky.core.common.mutability import mutable, immutable
 from spakky.domain.models.aggregate_root import AbstractAggregateRoot
 from spakky.domain.models.event import AbstractDomainEvent
 
 
-@immutable
 class OrderCreatedEvent(AbstractDomainEvent):
     order_id: UUID
     customer_id: UUID
 
 
-@mutable
 class Order(AbstractAggregateRoot[UUID]):
     customer_id: UUID
     total: int
@@ -124,19 +117,16 @@ class Order(AbstractAggregateRoot[UUID]):
 도메인 이벤트는 도메인 내부의 상태 변화를 표현합니다.
 
 ```python
-from spakky.core.common.mutability import immutable
 from spakky.domain.models.event import AbstractDomainEvent, AbstractIntegrationEvent
 
 
 # Internal domain event
-@immutable
 class UserRegistered(AbstractDomainEvent):
     user_id: str
     email: str
 
 
 # Cross-boundary integration event
-@immutable
 class UserRegisteredIntegration(AbstractIntegrationEvent):
     user_id: str
     email: str
@@ -154,13 +144,11 @@ class UserRegisteredIntegration(AbstractIntegrationEvent):
 ```python
 from uuid import UUID
 
-from spakky.core.common.mutability import immutable
 from spakky.domain.application.command import AbstractCommand, IAsyncCommandUseCase
 from spakky.domain.application.query import AbstractQuery, IAsyncQueryUseCase
 
 
 # Command
-@immutable
 class CreateUserCommand(AbstractCommand):
     name: str
     email: str
@@ -173,7 +161,6 @@ class CreateUserUseCase(IAsyncCommandUseCase[CreateUserCommand, UUID]):
 
 
 # Query
-@immutable
 class GetUserQuery(AbstractQuery):
     user_id: UUID
 

@@ -11,7 +11,6 @@ from spakky.auth import AuthVerificationProviderUnavailableError, protected
 from spakky.core.application.application import SpakkyApplication
 from spakky.core.application.application_context import ApplicationContext
 from spakky.core.application.plugin import Plugin
-from spakky.core.common.mutability import immutable
 from spakky.core.pod.annotations.pod import Pod
 from spakky.data.aspects.transactional import Transactional
 from spakky.data.persistency.transaction import (
@@ -66,21 +65,18 @@ from spakky.event.stereotype.event_handler import EventHandler, on_event
 from spakky.event.subscription import MixedSubscriptionModeError
 
 
-@immutable
 class OrderPlaced(AbstractIntegrationEvent):
     """An order was placed."""
 
     order: str
 
 
-@immutable
 class OrderCharged(AbstractIntegrationEvent):
     """An order was charged."""
 
     order: str
 
 
-@immutable
 class LocalChange(AbstractDomainEvent):
     """A local change the in-memory broker must ignore."""
 

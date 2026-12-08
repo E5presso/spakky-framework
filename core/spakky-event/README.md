@@ -36,17 +36,14 @@ pip install "spakky-mediator>=9.0.0"
 메시지 브로커 플러그인(RabbitMQ/Kafka)을 사용할 때는 이벤트를 `AbstractIntegrationEvent`로 정의하세요.
 
 ```python
-from spakky.core.common.mutability import immutable
 from spakky.domain.models.event import AbstractIntegrationEvent
 
 
-@immutable
 class UserCreatedEvent(AbstractIntegrationEvent):
     user_id: str
     email: str
 
 
-@immutable
 class UserDeletedEvent(AbstractIntegrationEvent):
     user_id: str
 ```
@@ -193,12 +190,10 @@ app = (
 bounded context 내부 이벤트에는 `AbstractDomainEvent`를 정의하고 같은 publisher 진입점을 사용합니다. 위의 브로커 예제에 사용한 `UserCreatedEvent`는 Integration Event이므로 로컬 dispatch 대상이 아닙니다.
 
 ```python
-from spakky.core.common.mutability import immutable
 from spakky.domain.models.event import AbstractDomainEvent
 from spakky.event import IAsyncEventPublisher
 
 
-@immutable
 class UserCreated(AbstractDomainEvent):
     user_id: str
     email: str

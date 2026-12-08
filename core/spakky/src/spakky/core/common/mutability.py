@@ -1,11 +1,466 @@
-"""Utilities for creating mutable and immutable dataclasses.
+"""Base classes that make their subclasses keyword-only data classes.
 
-This module provides decorators that create dataclasses with predefined mutability settings.
+A class that inherits `Mutable` or `Immutable` gets its `__init__` and
+`__repr__` from its annotated attributes, and so does every subclass of it,
+without a decorator on each one.
+
+    class Money(Immutable):
+        amount: int
+
+    class Price(Money):
+        currency: str
+
+    Price(amount=1, currency="KRW")
+
+The field model is small on purpose: every field is keyword-only, equality is
+left to the class, and a field is configured with `field()` from this module.
+The standard `dataclasses` module is not involved.
 """
 
+import sys
 from abc import ABC
-from dataclasses import Field, dataclass, field
-from typing import Any, ClassVar, dataclass_transform
+from collections.abc import Callable, Mapping
+from enum import Enum, auto
+from reprlib import recursive_repr
+from types import get_original_bases
+from typing import (
+    Any,
+    ClassVar,
+    Final,
+    TypeVar,
+    dataclass_transform,
+    final,
+    get_args,
+    get_origin,
+    get_type_hints,
+    overload,
+    override,
+)
+
+from spakky.core.common.error import AbstractSpakkyFrameworkError
+
+_FIELDS: Final = "__spakky_fields__"
+_REPR_NAMES: Final = "__spakky_repr_names__"
+
+
+class _Missing(Enum):
+    MISSING = auto()
+
+
+MISSING: Final = _Missing.MISSING
+"""Marks a field that has no default value or no default factory."""
+
+
+class AbstractFieldError(AbstractSpakkyFrameworkError, ABC):
+    """Base class of errors about one field of a `Mutable` or `Immutable` class."""
+
+    field_name: str
+    """Name of the field the error is about."""
+
+    def __init__(self, field_name: str) -> None:
+        self.field_name = field_name
+        super().__init__(self.message)
+
+
+class FrozenInstanceError(AbstractFieldError, AttributeError):
+    """Raised when an attribute of an `Immutable` instance is set or deleted."""
+
+    message = "Cannot change an attribute of an immutable instance."
+
+
+class MutableFieldDefaultError(AbstractFieldError):
+    """Raised when a field default is an unhashable value such as a list.
+
+    Every instance would share that one value; use `default_factory`.
+    """
+
+    message = "A mutable field default must be given as a default factory."
+
+
+class ForeignFieldError(AbstractFieldError):
+    """Raised when a field is declared with `dataclasses.field()`.
+
+    The standard `Field` object would become the field's default value; use
+    `field()` from this module.
+    """
+
+    message = "A field must be declared with spakky.core.common.mutability.field."
+
+
+class UnannotatedFieldError(AbstractFieldError):
+    """Raised when `field()` is assigned to an attribute that has no annotation."""
+
+    message = "A field must have a type annotation."
+
+
+class UnknownFieldError(AbstractFieldError):
+    """Raised when `replace()` is given a name that is not an init field."""
+
+    message = "The name is not a field that the constructor accepts."
+
+
+class ConflictingFieldDefaultError(AbstractSpakkyFrameworkError):
+    """Raised when `field()` receives both `default` and `default_factory`."""
+
+    message = "A field cannot have both a default and a default factory."
+
+
+class MixedMutabilityError(AbstractSpakkyFrameworkError):
+    """Raised when a class inherits both `Mutable` and `Immutable`."""
+
+    message = "A class cannot be both mutable and immutable."
+
+
+@final
+class Field:
+    """One field of a `Mutable` or `Immutable` class."""
+
+    __slots__ = ("name", "default", "default_factory", "init", "repr")
+
+    name: str
+    """Attribute name; a private name is stored in its mangled form."""
+    default: object
+    """Default value, or `MISSING`."""
+    default_factory: Callable[[], object] | _Missing
+    """Callable that builds the default value, or `MISSING`."""
+    init: bool
+    """Whether the constructor accepts this field as a keyword argument."""
+    repr: bool
+    """Whether `repr()` shows this field."""
+
+    def __init__(
+        self,
+        *,
+        name: str,
+        default: object,
+        default_factory: Callable[[], object] | _Missing,
+        init: bool,
+        repr: bool,
+    ) -> None:
+        self.name = name
+        self.default = default
+        self.default_factory = default_factory
+        self.init = init
+        self.repr = repr
+
+
+@final
+class _FieldSpec:
+    """What `field()` leaves on the class body until the class is built."""
+
+    __slots__ = ("default", "default_factory", "init", "repr")
+
+    def __init__(
+        self,
+        default: object,
+        default_factory: Callable[[], object] | _Missing,
+        init: bool,
+        repr: bool,
+    ) -> None:
+        self.default = default
+        self.default_factory = default_factory
+        self.init = init
+        self.repr = repr
+
+
+@overload
+def field[T](*, default: T, init: bool = True, repr: bool = True) -> T: ...
+
+
+@overload
+def field[T](
+    *, default_factory: Callable[[], T], init: bool = True, repr: bool = True
+) -> T: ...
+
+
+@overload
+def field(
+    *, init: bool = True, repr: bool = True
+) -> Any: ...  # Any: 기본값이 없는 필드는 어떤 타입의 속성에도 대입된다
+
+
+def field(
+    *,
+    default: object = MISSING,
+    default_factory: Callable[[], object] | _Missing = MISSING,
+    init: bool = True,
+    repr: bool = True,
+) -> Any:  # Any: 타입 검사기에는 필드 타입의 값으로 보여야 한다 (dataclass_transform의 field specifier 규약)
+    """Configure one field of a `Mutable` or `Immutable` class.
+
+    Args:
+        default: Value used when the constructor is not given this field.
+        default_factory: Callable that builds that value for each instance.
+        init: Whether the constructor accepts this field.
+        repr: Whether `repr()` shows this field.
+
+    Raises:
+        ConflictingFieldDefaultError: If both defaults are given.
+    """
+    if default is not MISSING and default_factory is not MISSING:
+        raise ConflictingFieldDefaultError
+    return _FieldSpec(default, default_factory, init, repr)
+
+
+@final
+class _ModelBuilder:
+    """Turns the annotated attributes of a class into fields and a constructor."""
+
+    @staticmethod
+    def own_annotations(cls: type) -> Mapping[str, object]:
+        """Return the annotations written in the body of `cls` itself."""
+        if sys.version_info >= (3, 14):  # pragma: no cover - 3.14 이상에서만 실행된다
+            import annotationlib
+
+            try:
+                return cls.__annotations__
+            except NameError:
+                # A name that is not defined yet. Only field names and the
+                # ClassVar marker are needed, so such a name stays as its text.
+                lenient = annotationlib.get_annotations(
+                    cls, format=annotationlib.Format.FORWARDREF
+                )
+                return {
+                    name: annotation.__forward_arg__
+                    if isinstance(annotation, annotationlib.ForwardRef)
+                    else annotation
+                    for name, annotation in lenient.items()
+                }
+        return cls.__dict__.get(  # pragma: no cover - 3.13 이하에서만 실행된다
+            "__annotations__", {}
+        )
+
+    @staticmethod
+    def is_class_var(annotation: object) -> bool:
+        """Tell whether an annotation, evaluated or still text, is a `ClassVar`."""
+        if isinstance(annotation, str):
+            return annotation.split("[", 1)[0].rsplit(".", 1)[-1].strip() == "ClassVar"
+        if annotation is ClassVar:
+            return True
+        return get_origin(annotation) is ClassVar
+
+    @staticmethod
+    def is_standard_field(value: object) -> bool:
+        """Tell whether `value` is what `dataclasses.field()` returns."""
+        kind = type(value)
+        return kind.__name__ == "Field" and kind.__module__ == "dataclasses"
+
+    @staticmethod
+    def collect_fields(cls: type) -> dict[str, Field]:
+        collected: dict[str, Field] = {}
+        for base in cls.__mro__[-1:0:-1]:
+            inherited: dict[str, Field] | None = base.__dict__.get(_FIELDS)
+            if inherited is not None:
+                collected.update(inherited)
+        namespace = cls.__dict__
+        annotated: set[str] = set()
+        for name, annotation in _ModelBuilder.own_annotations(cls).items():
+            if _ModelBuilder.is_class_var(annotation):
+                continue
+            annotated.add(name)
+            value: object = namespace.get(name, MISSING)
+            if isinstance(value, _FieldSpec):
+                declared = Field(
+                    name=name,
+                    default=value.default,
+                    default_factory=value.default_factory,
+                    init=value.init,
+                    repr=value.repr,
+                )
+            else:
+                declared = Field(
+                    name=name,
+                    default=value,
+                    default_factory=MISSING,
+                    init=True,
+                    repr=True,
+                )
+            if _ModelBuilder.is_standard_field(declared.default):
+                raise ForeignFieldError(name)
+            if declared.default is MISSING:
+                if value is not MISSING:
+                    delattr(cls, name)
+            else:
+                if type(declared.default).__hash__ is None:
+                    raise MutableFieldDefaultError(name)
+                if value is not declared.default:
+                    setattr(cls, name, declared.default)
+            collected[name] = declared
+        for name, value in namespace.items():
+            if isinstance(value, _FieldSpec) and name not in annotated:
+                raise UnannotatedFieldError(name)
+        return collected
+
+    @staticmethod
+    def compile_init(
+        cls: type, fields: dict[str, Field], frozen: bool
+    ) -> Callable[..., None]:
+        scope: dict[str, object] = {"_MISSING": MISSING}
+        parameters: list[str] = []
+        body: list[str] = []
+        if frozen:
+            # Immutable.__setattr__ always raises, so the constructor writes past it.
+            scope["_set"] = object.__setattr__
+        for index, item in enumerate(fields.values()):
+            name = item.name
+            if item.default_factory is not MISSING:
+                scope[f"_f{index}"] = item.default_factory
+                if item.init:
+                    parameters.append(f"{name}=_MISSING")
+                    value = f"_f{index}() if {name} is _MISSING else {name}"
+                else:
+                    value = f"_f{index}()"
+            elif item.default is not MISSING:
+                scope[f"_d{index}"] = item.default
+                if item.init:
+                    parameters.append(f"{name}=_d{index}")
+                    value = name
+                else:
+                    value = f"_d{index}"
+            elif item.init:
+                parameters.append(name)
+                value = name
+            else:
+                # No default and not accepted by the constructor: the class sets it.
+                continue
+            if frozen:
+                body.append(f"    _set(self, {name!r}, {value})")
+            else:
+                body.append(f"    self.{name} = {value}")
+        post_init = getattr(cls, "__post_init__")  # 기반 클래스에 항상 있다
+        if (
+            post_init is not Mutable.__post_init__
+            and post_init is not Immutable.__post_init__
+        ):
+            body.append("    self.__post_init__()")
+        if not body:
+            body.append("    pass")
+        signature = "self, *, " + ", ".join(parameters) if parameters else "self"
+        source = f"def __init__({signature}):\n" + "\n".join(body)
+        exec(source, scope)  # noqa: S102 - 필드 이름과 고정 문구로만 만든 생성자 소스
+        init: Callable[..., None] = scope["__init__"]  # type: ignore[assignment] - exec이 방금 정의한 함수
+        init.__qualname__ = f"{cls.__qualname__}.__init__"
+        init.__module__ = cls.__module__
+        return init
+
+    @staticmethod
+    def build(cls: type, frozen: bool) -> None:
+        if issubclass(cls, Mutable) and issubclass(cls, Immutable):
+            raise MixedMutabilityError
+        fields = _ModelBuilder.collect_fields(cls)
+        setattr(cls, _FIELDS, fields)
+        setattr(
+            cls, _REPR_NAMES, tuple(item.name for item in fields.values() if item.repr)
+        )
+        if "__init__" not in cls.__dict__:
+            setattr(cls, "__init__", _ModelBuilder.compile_init(cls, fields, frozen))
+
+    @staticmethod
+    @recursive_repr()
+    def repr_of(instance: object) -> str:
+        names: tuple[str, ...] = getattr(type(instance), _REPR_NAMES)  # _build가 채운다
+        shown = ", ".join(
+            f"{name}={getattr(instance, name)!r}"  # 필드를 이름으로 읽는다
+            for name in names
+        )
+        return f"{type(instance).__qualname__}({shown})"
+
+    @staticmethod
+    def type_arguments(
+        source: Any,  # Any: 클래스이거나 Fault[OrderPlaced] 같은 타입 별칭
+    ) -> dict[object, object]:
+        """Map every type parameter reachable from `source` to its argument.
+
+        `Fault[OrderPlaced]` maps `EventT` to `OrderPlaced`, and so does a
+        class that inherits `Fault[OrderPlaced]`.
+        """
+        origin = get_origin(source) or source
+        arguments: dict[object, object] = dict(
+            zip(
+                getattr(origin, "__parameters__", ()),  # 제네릭이 아니면 없다
+                get_args(source),
+            )
+        )
+        for base in get_original_bases(origin):
+            for parameter, argument in _ModelBuilder.type_arguments(base).items():
+                arguments.setdefault(
+                    parameter, _ModelBuilder.substitute(argument, arguments)
+                )
+        return arguments
+
+    @staticmethod
+    def substitute(annotation: object, arguments: dict[object, object]) -> object:
+        """Replace the type parameters in `annotation` with their arguments."""
+        if isinstance(annotation, TypeVar):
+            return arguments.get(annotation, annotation)
+        parameters: tuple[object, ...] = getattr(  # list[EventT]에 남은 타입 파라미터
+            annotation, "__parameters__", ()
+        )
+        if not parameters or get_origin(annotation) is None:
+            return annotation
+        generic: Any = annotation  # Any: 타입 별칭 객체의 첨자 연산은 타입 스텁에 없다
+        return generic[
+            tuple(arguments.get(parameter, parameter) for parameter in parameters)
+        ]
+
+    @staticmethod
+    def pydantic_schema(
+        source: Any,  # Any: 클래스이거나 Fault[OrderPlaced] 같은 타입 별칭
+        handler: Any,  # Any: pydantic.GetCoreSchemaHandler. 코어는 pydantic에 의존하지 않는다
+    ) -> Any:  # Any: pydantic_core.CoreSchema
+        """Describe the class to pydantic as its constructor's keyword arguments.
+
+        Validation builds the instance through its constructor, so
+        `__post_init__` runs; an instance of the class passes through as is.
+        Serialization writes the fields the constructor accepts.
+        """
+        # pydantic이 이 훅을 부를 때만 실행되므로 그때 import한다.
+        from pydantic_core import core_schema
+
+        origin: type[Mutable] | type[Immutable] = get_origin(source) or source
+        arguments = _ModelBuilder.type_arguments(source)
+        hints = get_type_hints(origin, include_extras=True)
+        names: list[str] = []
+        items: dict[str, Any] = {}  # Any: pydantic_core의 TypedDictField
+        for item in origin.__spakky_fields__.values():
+            if not item.init:
+                continue
+            names.append(item.name)
+            inner = handler.generate_schema(
+                _ModelBuilder.substitute(hints[item.name], arguments)
+            )
+            required = True
+            if item.default_factory is not MISSING:
+                required = False
+                inner = core_schema.with_default_schema(
+                    inner, default_factory=item.default_factory
+                )
+            elif item.default is not MISSING:
+                required = False
+                inner = core_schema.with_default_schema(inner, default=item.default)
+            items[item.name] = core_schema.typed_dict_field(inner, required=required)
+        shape = core_schema.typed_dict_schema(items, cls_name=origin.__name__)
+
+        def construct(values: dict[str, object]) -> object:
+            return origin(**values)
+
+        def dump(instance: object) -> dict[str, object]:
+            return {
+                name: getattr(instance, name)  # 필드를 이름으로 읽는다
+                for name in names
+            }
+
+        build = core_schema.no_info_after_validator_function(construct, shape)
+        return core_schema.json_or_python_schema(
+            json_schema=build,
+            python_schema=core_schema.union_schema(
+                [core_schema.is_instance_schema(origin), build],
+                mode="left_to_right",
+            ),
+            serialization=core_schema.plain_serializer_function_ser_schema(
+                dump, return_schema=shape
+            ),
+        )
 
 
 @dataclass_transform(
@@ -14,16 +469,39 @@ from typing import Any, ClassVar, dataclass_transform
     frozen_default=False,
     field_specifiers=(field,),
 )
-def mutable[T](cls: type[T]) -> type[T]:
-    """Decorator to create a mutable dataclass with keyword-only arguments.
+class Mutable:
+    """Base class of data classes whose fields can be reassigned.
 
-    Args:
-        cls: The class to transform into a mutable dataclass.
-
-    Returns:
-        A mutable dataclass with frozen=False, kw_only=True, eq=False.
+    Fields are keyword-only constructor arguments. Equality stays identity
+    based unless the class defines `__eq__`.
     """
-    return dataclass(frozen=False, kw_only=True, eq=False)(cls)
+
+    __spakky_fields__: ClassVar[dict[str, Field]] = {}
+    __spakky_repr_names__: ClassVar[tuple[str, ...]] = ()
+
+    @override
+    def __init_subclass__(cls) -> None:
+        super().__init_subclass__()
+        _ModelBuilder.build(cls, frozen=False)
+
+    def __post_init__(self) -> None:
+        """Run after the constructor has set every field."""
+
+    @override
+    def __repr__(self) -> str:
+        return _ModelBuilder.repr_of(self)
+
+    def __replace__(self, **changes: object) -> "Mutable":
+        return replace(self, **changes)
+
+    @classmethod
+    def __get_pydantic_core_schema__(
+        cls,
+        source: Any,  # Any: pydantic이 넘기는 클래스나 타입 별칭
+        handler: Any,  # Any: pydantic.GetCoreSchemaHandler
+    ) -> Any:  # Any: pydantic_core.CoreSchema
+        """Let pydantic validate and serialize this class by its fields."""
+        return _ModelBuilder.pydantic_schema(source, handler)
 
 
 @dataclass_transform(
@@ -32,17 +510,79 @@ def mutable[T](cls: type[T]) -> type[T]:
     frozen_default=True,
     field_specifiers=(field,),
 )
-def immutable[T](cls: type[T]) -> type[T]:
-    """Decorator to create an immutable dataclass with keyword-only arguments.
+class Immutable:
+    """Base class of data classes whose fields cannot be reassigned.
 
-    Args:
-        cls: The class to transform into an immutable dataclass.
-
-    Returns:
-        An immutable dataclass with frozen=True, kw_only=True, eq=False.
+    Fields are keyword-only constructor arguments. Equality stays identity
+    based unless the class defines `__eq__`.
     """
-    return dataclass(frozen=True, kw_only=True, eq=False)(cls)
+
+    __spakky_fields__: ClassVar[dict[str, Field]] = {}
+    __spakky_repr_names__: ClassVar[tuple[str, ...]] = ()
+
+    @override
+    def __init_subclass__(cls) -> None:
+        super().__init_subclass__()
+        _ModelBuilder.build(cls, frozen=True)
+
+    def __post_init__(self) -> None:
+        """Run after the constructor has set every field."""
+
+    @override
+    def __setattr__(self, name: str, value: object) -> None:
+        raise FrozenInstanceError(name)
+
+    @override
+    def __delattr__(self, name: str) -> None:
+        raise FrozenInstanceError(name)
+
+    @override
+    def __repr__(self) -> str:
+        return _ModelBuilder.repr_of(self)
+
+    def __replace__(self, **changes: object) -> "Immutable":
+        return replace(self, **changes)
+
+    @classmethod
+    def __get_pydantic_core_schema__(
+        cls,
+        source: Any,  # Any: pydantic이 넘기는 클래스나 타입 별칭
+        handler: Any,  # Any: pydantic.GetCoreSchemaHandler
+    ) -> Any:  # Any: pydantic_core.CoreSchema
+        """Let pydantic validate and serialize this class by its fields."""
+        return _ModelBuilder.pydantic_schema(source, handler)
 
 
-class IDataclass(ABC):
-    __dataclass_fields__: ClassVar[dict[str, Field[Any]]]
+def fields(
+    model: Mutable | Immutable | type[Mutable] | type[Immutable],
+) -> tuple[Field, ...]:
+    """Return the fields of a `Mutable` or `Immutable` class or instance.
+
+    The order is declaration order, base classes first.
+    """
+    if isinstance(model, (Mutable, Immutable)):
+        return tuple(type(model).__spakky_fields__.values())
+    return tuple(model.__spakky_fields__.values())
+
+
+def replace[ModelT: Mutable | Immutable](instance: ModelT, **changes: object) -> ModelT:
+    """Build a new instance of the same class with some fields changed.
+
+    Fields the constructor does not accept are not copied; the new instance
+    gets their defaults.
+
+    Raises:
+        UnknownFieldError: If a name is not a field the constructor accepts.
+    """
+    owner = type(instance)
+    declared = instance.__spakky_fields__
+    for name in changes:
+        item = declared.get(name)
+        if item is None or not item.init:
+            raise UnknownFieldError(name)
+    values: dict[str, object] = {
+        item.name: getattr(instance, item.name)  # 필드를 이름으로 읽는다
+        for item in declared.values()
+        if item.init and item.name not in changes
+    }
+    return owner(**values, **changes)

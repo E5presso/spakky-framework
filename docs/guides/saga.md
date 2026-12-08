@@ -104,18 +104,15 @@ app = (
 ```python
 from uuid import UUID
 
-from spakky.core.common.mutability import immutable
 from spakky.domain.models.event import AbstractIntegrationEvent
 
 
-@immutable
 class DocumentSubmitted(AbstractIntegrationEvent):
     document_id: UUID
     owner_id: UUID
     size_bytes: int
 
 
-@immutable
 class QuotaReserved(AbstractIntegrationEvent):
     reservation_id: UUID
     document_id: UUID
@@ -139,7 +136,6 @@ from spakky.event.event_publisher import IAsyncEventPublisher
 from spakky.event.stereotype.event_handler import EventHandler, on_event
 
 
-@immutable
 class ReserveQuotaCommand(AbstractCommand):
     document_id: UUID
     owner_id: UUID
@@ -211,7 +207,6 @@ class StorageHandler:
 되돌리는 일은 자기 커맨드를 받는 유스케이스로 씁니다. `ReleaseQuotaUseCase`는 사가를 모르고, 관리자 화면에서 예약을 수동으로 해제할 때도 같은 유스케이스를 부릅니다.
 
 ```python
-@immutable
 class ReleaseQuotaCommand(AbstractCommand):
     reservation_id: UUID
 

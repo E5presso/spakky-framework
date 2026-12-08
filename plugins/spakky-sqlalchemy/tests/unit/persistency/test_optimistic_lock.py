@@ -7,7 +7,6 @@ from unittest.mock import MagicMock, PropertyMock
 from uuid import UUID
 
 import pytest
-from spakky.core.common.mutability import mutable
 from spakky.core.utils.uuid import uuid7
 from spakky.data.persistency.aggregate_collector import AggregateCollector
 from spakky.data.persistency.repository import VersionConflictError
@@ -33,7 +32,6 @@ from spakky.plugins.sqlalchemy.persistency.session_manager import SessionManager
 VERSION_TEXT_LENGTH = 36
 
 
-@mutable
 class Account(AbstractAggregateRoot[UUID]):
     """Aggregate whose balance is changed by competing use cases."""
 
@@ -74,7 +72,6 @@ class AccountTable(AbstractMappableTable[Account]):
         )
 
 
-@mutable
 class Counter(AbstractAggregateRoot[UUID]):
     """Aggregate stored in a table that opted out of optimistic locking."""
 
@@ -104,7 +101,6 @@ class CounterTable(AbstractMappableTable[Counter]):
         return Counter(uid=self.uid, version=self.version, count=self.count)
 
 
-@mutable
 class Note(AbstractAggregateRoot[UUID]):
     """Aggregate stored in a table that keeps the version as text."""
 
@@ -133,7 +129,6 @@ class NoteTable(AbstractMappableTable[Note]):
         return Note(uid=self.uid, version=UUID(self.version), body=self.body)
 
 
-@mutable
 class Stock(AbstractAggregateRoot[UUID]):
     """Aggregate whose table author manages an integer revision counter."""
 

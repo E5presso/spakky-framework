@@ -3,7 +3,6 @@ from typing import Any, Self
 from uuid import UUID
 
 import pytest
-from spakky.core.common.mutability import mutable
 from spakky.core.utils.uuid import uuid7
 from spakky.domain.models import AbstractEntity
 from spakky.domain.models.aggregate_root import AbstractAggregateRoot
@@ -31,7 +30,6 @@ def test_table_annotation_with_non_table_classs() -> None:
 def test_table_annotation_with_specified_target_domain() -> None:
     """@Table에 명시적 도메인 타입 지정 시 올바르게 매핑되는지 검증."""
 
-    @mutable
     class User(AbstractEntity[UUID]):
         username: str
         password: str
@@ -77,7 +75,6 @@ def test_table_annotation_with_specified_target_domain() -> None:
 def test_table_annotation_with_implicit_target_domain() -> None:
     """@Table에 도메인 타입 생략 시 제네릭 파라미터에서 자동 추론되는지 검증."""
 
-    @mutable
     class Member(AbstractEntity[UUID]):
         username: str
         password: str
@@ -140,7 +137,6 @@ def test_mappable_table_of_aggregate_without_version_column_expect_no_version_ch
 ):
     """version 컬럼이 없는 애그리거트 테이블은 version_id_col 없이 매핑된다."""
 
-    @mutable
     class Ledger(AbstractAggregateRoot[UUID]):
         title: str
 
@@ -168,7 +164,6 @@ def test_mappable_table_of_aggregate_without_version_column_expect_no_version_ch
 def test_mappable_table_of_aggregate_with_version_column_expect_version_check() -> None:
     """version 컬럼이 있는 애그리거트 테이블은 generator 없는 version_id_col로 매핑된다."""
 
-    @mutable
     class Wallet(AbstractAggregateRoot[UUID]):
         owner: str
 
@@ -201,7 +196,6 @@ def test_mappable_table_with_own_versioned_mapper_args_expect_version_check_kept
 ):
     """자체 __mapper_args__에 version_id_col을 직접 지정하면 version 검사가 유지된다."""
 
-    @mutable
     class Parcel(AbstractAggregateRoot[UUID]):
         label: str
 

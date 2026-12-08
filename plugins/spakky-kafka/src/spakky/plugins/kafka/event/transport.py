@@ -20,7 +20,7 @@ from confluent_kafka import KafkaError, KafkaException, Message, Producer
 from confluent_kafka.admin import AdminClient, NewTopic
 from typing import override
 
-from spakky.core.common.mutability import immutable
+from spakky.core.common.mutability import Immutable
 from spakky.core.pod.annotations.pod import Pod
 from spakky.core.service.interfaces.service import IAsyncService, IService
 from spakky.event.error import (
@@ -194,8 +194,7 @@ class KafkaEventTransport(IEventTransport, IService):
         raise EventDeliveryRejectedError([str(error) for error in delivery_errors])
 
 
-@immutable
-class _LoopBoundProducer:
+class _LoopBoundProducer(Immutable):
     """A running producer together with the event loop that owns it."""
 
     producer: AIOKafkaProducer

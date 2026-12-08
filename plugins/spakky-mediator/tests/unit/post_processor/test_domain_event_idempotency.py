@@ -3,7 +3,6 @@
 from datetime import datetime
 
 from spakky.core.application.application_context import ApplicationContext
-from spakky.core.common.mutability import immutable
 from spakky.core.pod.annotations.pod import Pod
 from spakky.data.aspects.transactional import (
     AsyncTransactionalAspect,
@@ -34,7 +33,6 @@ from spakky.plugins.mediator.mediator import AsyncEventMediator, EventMediator
 from spakky.plugins.mediator.post_processor import EventHandlerRegistrationPostProcessor
 
 
-@immutable
 class OrderPlaced(AbstractDomainEvent):
     """An order was placed."""
 

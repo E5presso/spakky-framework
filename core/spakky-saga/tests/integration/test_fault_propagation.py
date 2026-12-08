@@ -4,7 +4,6 @@ import pytest
 from spakky.core.application.application import SpakkyApplication
 from spakky.core.application.application_context import ApplicationContext
 from spakky.core.application.plugin import Plugin
-from spakky.core.common.mutability import immutable
 from spakky.core.pod.annotations.pod import Pod
 from spakky.data.persistency.transaction import (
     AbstractAsyncTransaction,
@@ -27,21 +26,18 @@ from spakky.saga.main import initialize as initialize_saga
 from spakky.saga.routing import on_fault
 
 
-@immutable
 class RegistrationRequested(AbstractIntegrationEvent):
     """A user asked to register a document."""
 
     document_id: str
 
 
-@immutable
 class QuotaReserved(AbstractIntegrationEvent):
     """Storage quota was reserved for a document."""
 
     document_id: str
 
 
-@immutable
 class UploadPromoted(AbstractIntegrationEvent):
     """An uploaded file was moved to permanent storage."""
 

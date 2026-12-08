@@ -1,9 +1,8 @@
-from dataclasses import field
+from spakky.core.common.mutability import field
 from typing import Self
 from uuid import UUID, uuid4
 
 import pytest
-from spakky.core.common.mutability import mutable
 
 from spakky.domain.error import AbstractDomainValidationError
 from spakky.domain.models.entity import (
@@ -15,7 +14,6 @@ from spakky.domain.models.entity import (
 def test_entity_equals() -> None:
     """동일한 uid를 가진 엔티티가 동등함을 검증한다."""
 
-    @mutable
     class User(AbstractEntity[UUID]):
         name: str
 
@@ -36,7 +34,6 @@ def test_entity_equals() -> None:
 def test_entity_not_equals_with_wrong_type() -> None:
     """다른 타입의 엔티티가 동등하지 않음을 검증한다."""
 
-    @mutable
     class User(AbstractEntity[UUID]):
         name: str
 
@@ -48,7 +45,6 @@ def test_entity_not_equals_with_wrong_type() -> None:
         def create(cls: type[Self], name: str) -> Self:
             return cls(uid=cls.next_id(), name=name)
 
-    @mutable
     class Class(AbstractEntity[UUID]):
         name: str
 
@@ -69,7 +65,6 @@ def test_entity_not_equals_with_wrong_type() -> None:
 def test_entity_not_equals_transient() -> None:
     """새로 생성된 엔티티들이 서로 다른 uid를 가지므로 동등하지 않음을 검증한다."""
 
-    @mutable
     class User(AbstractEntity[UUID]):
         name: str
 
@@ -90,7 +85,6 @@ def test_entity_not_equals_transient() -> None:
 def test_entity_not_equals() -> None:
     """다른 uid를 가진 엔티티가 동등하지 않음을 검증한다."""
 
-    @mutable
     class User(AbstractEntity[UUID]):
         name: str
 
@@ -111,7 +105,6 @@ def test_entity_not_equals() -> None:
 def test_entity_hash() -> None:
     """엔티티의 해시값이 uid의 해시값과 동일함을 검증한다."""
 
-    @mutable
     class User(AbstractEntity[UUID]):
         name: str
 
@@ -130,7 +123,6 @@ def test_entity_hash() -> None:
 def test_entity_prevent_monkey_patching() -> None:
     """엔티티의 메서드를 외부에서 동적으로 변경할 수 없음을 검증한다."""
 
-    @mutable
     class User(AbstractEntity[UUID]):
         name: str
 
@@ -156,7 +148,6 @@ def test_entity_prevent_monkey_patching() -> None:
 def test_entity_validation_pass() -> None:
     """엔티티 유효성 검사가 실패하면 AbstractDomainValidationError가 발생함을 검증한다."""
 
-    @mutable
     class User(AbstractEntity[UUID]):
         name: str
         age: int
@@ -178,7 +169,6 @@ def test_entity_validation_pass() -> None:
         def create(cls, name: str, age: int) -> Self:
             return cls(uid=cls.next_id(), name=name, age=age)
 
-    @mutable
     class Class(AbstractEntity[UUID]):
         name: str
 
@@ -213,7 +203,6 @@ def test_entity_validation_pass() -> None:
 def test_entity_attribute_will_not_change_if_validation_error_raised() -> None:
     """유효성 검사 실패 시 엔티티의 속성이 변경되지 않음을 검증한다."""
 
-    @mutable
     class User(AbstractEntity[UUID]):
         name: str
         age: int
@@ -251,7 +240,6 @@ def test_entity_auto_updates_timestamp_and_version_on_change() -> None:
     t2 = datetime(2025, 1, 2, tzinfo=UTC)
     t3 = datetime(2025, 1, 3, tzinfo=UTC)
 
-    @mutable
     class User(AbstractEntity[UUID]):
         name: str
         email: str
@@ -287,7 +275,6 @@ def test_entity_metadata_fields_do_not_trigger_auto_update() -> None:
     """메타데이터 필드 변경이 재귀적 업데이트를 트리거하지 않음을 검증한다."""
     from datetime import UTC, datetime
 
-    @mutable
     class User(AbstractEntity[UUID]):
         name: str
 
@@ -311,7 +298,6 @@ def test_entity_metadata_fields_do_not_trigger_auto_update() -> None:
 def test_entity_auto_update_rollback_on_validation_failure() -> None:
     """유효성 검사 실패 시 updated_at과 version이 롤백됨을 검증한다."""
 
-    @mutable
     class User(AbstractEntity[UUID]):
         name: str
         age: int
@@ -340,7 +326,6 @@ def test_entity_auto_update_rollback_on_validation_failure() -> None:
 def test_entity_persisted_version_of_new_entity_expect_initial_version() -> None:
     """새로 만든 엔티티의 persisted_version은 생성 시점 version과 같음을 검증한다."""
 
-    @mutable
     class User(AbstractEntity[UUID]):
         name: str
 
@@ -356,7 +341,6 @@ def test_entity_persisted_version_of_new_entity_expect_initial_version() -> None
 def test_entity_persisted_version_after_change_expect_loaded_version_kept() -> None:
     """저장소에서 복원한 엔티티를 변경해도 persisted_version은 복원 시점 version을 유지함을 검증한다."""
 
-    @mutable
     class User(AbstractEntity[UUID]):
         name: str
 
@@ -376,7 +360,6 @@ def test_entity_persisted_version_after_change_expect_loaded_version_kept() -> N
 def test_entity_mark_persisted_expect_persisted_version_advanced_without_bump() -> None:
     """mark_persisted가 persisted_version을 현재 version으로 옮기고 version·updated_at은 건드리지 않음을 검증한다."""
 
-    @mutable
     class User(AbstractEntity[UUID]):
         name: str
 
@@ -399,7 +382,6 @@ def test_entity_mark_persisted_expect_persisted_version_advanced_without_bump() 
 def test_entity_stored_version_tracking_expect_equality_and_repr_unaffected() -> None:
     """저장 version 추적 상태가 달라도 동등성·해시·repr이 영향받지 않음을 검증한다."""
 
-    @mutable
     class Member(AbstractEntity[UUID]):
         name: str
 
@@ -424,7 +406,6 @@ def test_entity_stored_version_tracking_expect_equality_and_repr_unaffected() ->
 def test_entity_version_assigned_directly_expect_persisted_version_kept() -> None:
     """version을 직접 대입해도 persisted_version은 저장소에서 복원한 version을 유지함을 검증한다."""
 
-    @mutable
     class User(AbstractEntity[UUID]):
         name: str
 
@@ -444,7 +425,6 @@ def test_entity_version_assigned_directly_expect_persisted_version_kept() -> Non
 def test_entity_change_after_mark_persisted_expect_marked_version_kept() -> None:
     """mark_persisted 이후의 변경은 표시 시점의 version을 persisted_version으로 유지함을 검증한다."""
 
-    @mutable
     class User(AbstractEntity[UUID]):
         name: str
 
@@ -466,7 +446,6 @@ def test_entity_change_after_mark_persisted_expect_marked_version_kept() -> None
 def test_entity_with_own_post_init_expect_persisted_version_follows_version() -> None:
     """__post_init__을 직접 정의해 초기화 훅을 거치지 않는 엔티티도 persisted_version을 제공함을 검증한다."""
 
-    @mutable
     class Membership(AbstractEntity[tuple[UUID, UUID]]):
         user_id: UUID
         group_id: UUID

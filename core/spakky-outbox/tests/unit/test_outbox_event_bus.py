@@ -19,7 +19,6 @@ from spakky.auth import (
     store_auth_context,
 )
 from spakky.core.application.application_context import ApplicationContext
-from spakky.core.common.mutability import immutable
 from spakky.data.persistency.transaction import PhysicalTransaction
 from spakky.data.persistency.transaction_synchronization import (
     TransactionSynchronization,
@@ -39,7 +38,6 @@ from spakky.outbox.ports.storage import IAsyncOutboxStorage, IOutboxStorage
 from spakky.outbox.relay.wakeup import OutboxRelayWakeup
 
 
-@immutable
 class OrderConfirmedIntegrationEvent(AbstractIntegrationEvent):
     order_id: str
     amount: int
@@ -333,7 +331,6 @@ async def test_async_send_stores_signed_snapshot_metadata_in_headers() -> None:
 # ── partition key propagation ──
 
 
-@immutable
 class OrderShippedIntegrationEvent(AbstractIntegrationEvent):
     """Integration event that pins its records to the order it belongs to."""
 

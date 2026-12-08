@@ -31,10 +31,8 @@ Spakky 이벤트 시스템은 두 가지 이벤트 타입을 지원합니다:
 ```python
 from dataclasses import dataclass
 from uuid import UUID
-from spakky.core.common.mutability import immutable
 from spakky.domain.models.event import AbstractDomainEvent
 
-@immutable
 class UserCreatedEvent(AbstractDomainEvent):
     """사용자 생성됨 도메인 이벤트"""
     user_id: UUID
@@ -49,10 +47,8 @@ class UserCreatedEvent(AbstractDomainEvent):
 from dataclasses import dataclass
 from decimal import Decimal
 from uuid import UUID
-from spakky.core.common.mutability import immutable
 from spakky.domain.models.event import AbstractIntegrationEvent
 
-@immutable
 class OrderPlacedEvent(AbstractIntegrationEvent):
     """주문 완료 통합 이벤트"""
     order_id: UUID
@@ -76,10 +72,8 @@ AggregateRoot는 도메인 이벤트를 수집만 합니다. 트랜잭션 커밋
 
 ```python
 from spakky.domain.models.aggregate_root import AbstractAggregateRoot
-from spakky.core.common.mutability import mutable
 from uuid import UUID
 
-@mutable
 class Order(AbstractAggregateRoot[UUID]):
     """주문 애그리게이트"""
     items: list[OrderItem]

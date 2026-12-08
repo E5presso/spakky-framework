@@ -11,7 +11,6 @@ from confluent_kafka import Consumer, Producer, TopicPartition
 from confluent_kafka.admin import AdminClient, NewTopic
 from confluent_kafka.aio import AIOConsumer
 from pydantic import TypeAdapter
-from spakky.core.common.mutability import immutable
 from spakky.domain.models.event import AbstractIntegrationEvent
 from spakky.event import EventDeferredError
 
@@ -61,7 +60,6 @@ async def test_native_deferral_beyond_poll_limit_expect_no_commit_and_restart_re
     """35초 fence·실제 재할당·종료 후에도 DLT 없이 원본 순서로 재전달한다."""
     topic = "test.deferral." + uuid4().hex
 
-    @immutable
     class DeferredEvent(AbstractIntegrationEvent):
         value: str
         topic_name: ClassVar[str] = topic

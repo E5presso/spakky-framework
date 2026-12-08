@@ -6,7 +6,8 @@ compared by their attributes rather than identity.
 
 from abc import ABC
 from collections.abc import Callable
-from dataclasses import fields, is_dataclass
+from dataclasses import fields as dataclass_fields
+from dataclasses import is_dataclass
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from enum import Enum
@@ -16,7 +17,7 @@ from weakref import WeakKeyDictionary
 
 from spakky.core.common.interfaces.cloneable import ICloneable
 from spakky.core.common.interfaces.equatable import IEquatable
-from spakky.core.common.mutability import IDataclass, immutable
+from spakky.core.common.mutability import Immutable, Mutable, fields
 
 from spakky.domain.error import AbstractSpakkyDomainError
 from spakky.domain.models.base import AbstractDomainModel
@@ -43,8 +44,7 @@ _FIELD_NAMES: Final[WeakKeyDictionary[type, tuple[str, ...]]] = WeakKeyDictionar
 """Per-dataclass field name cache used by value object comparison."""
 
 
-@immutable
-class AbstractValueObject(AbstractDomainModel, IEquatable, ICloneable, IDataclass, ABC):
+class AbstractValueObject(AbstractDomainModel, IEquatable, ICloneable, Immutable, ABC):
     """Base class for immutable value objects.
 
     Value objects represent domain concepts without identity, compared by
@@ -111,7 +111,10 @@ class AbstractValueObject(AbstractDomainModel, IEquatable, ICloneable, IDataclas
         # with weak keys so dynamically created classes can still be collected.
         names = _FIELD_NAMES.get(dataclass_type)
         if names is None:
-            names = tuple(field.name for field in fields(dataclass_type))
+            if issubclass(dataclass_type, (Mutable, Immutable)):
+                names = tuple(item.name for item in fields(dataclass_type))
+            else:
+                names = tuple(item.name for item in dataclass_fields(dataclass_type))
             _FIELD_NAMES[dataclass_type] = names
         return names
 
@@ -121,7 +124,7 @@ class AbstractValueObject(AbstractDomainModel, IEquatable, ICloneable, IDataclas
     ) -> tuple[object, ...]:
         return tuple(
             AbstractValueObject._structural_value(
-                getattr(instance, name)  # dataclass field by name; slots lack __dict__
+                getattr(instance, name)  # field by name; slots lack __dict__
             )
             for name in field_names
         )
@@ -131,7 +134,9 @@ class AbstractValueObject(AbstractDomainModel, IEquatable, ICloneable, IDataclas
         value_type = type(value)
         if value_type in _SCALAR_TYPES or isinstance(value, Enum):
             return value
-        if is_dataclass(value) and not isinstance(value, type):
+        if isinstance(value, (Mutable, Immutable)) or (
+            is_dataclass(value) and not isinstance(value, type)
+        ):
             return AbstractValueObject._structural_tuple(
                 value, AbstractValueObject._field_names(value_type)
             )

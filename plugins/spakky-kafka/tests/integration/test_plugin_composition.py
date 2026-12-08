@@ -10,7 +10,6 @@ import pytest
 from spakky.core.application.application import SpakkyApplication
 from spakky.core.application.application_context import ApplicationContext
 from spakky.core.application.plugin import Plugin
-from spakky.core.common.mutability import immutable
 from spakky.core.pod.annotations.pod import Pod
 from spakky.data.persistency.transaction import (
     AbstractAsyncTransaction,
@@ -22,14 +21,12 @@ from spakky.event.event_publisher import IAsyncEventPublisher, IEventPublisher
 from spakky.event.stereotype.event_handler import EventHandler, on_event
 
 
-@immutable
 class LocalChange(AbstractDomainEvent):
     """An aggregate change that must stay in process."""
 
     value: str
 
 
-@immutable
 class SyncRemoteChange(AbstractIntegrationEvent):
     """A change consumed by a synchronous broker handler."""
 
@@ -43,7 +40,6 @@ class SyncRemoteChange(AbstractIntegrationEvent):
         return self.topic
 
 
-@immutable
 class AsyncRemoteChange(AbstractIntegrationEvent):
     """A change consumed by an asynchronous broker handler."""
 
@@ -105,13 +101,11 @@ async def test_native_event_kafka_optional_mediator_expect_actual_broker_deliver
     run_id = uuid4().hex
     monkeypatch.setenv("SPAKKY_KAFKA__GROUP_ID", "composition-" + run_id)
 
-    @immutable
     class ScopedSyncRemoteChange(SyncRemoteChange):
         """One isolated topic using an inherited event_name property."""
 
         topic: ClassVar[str] = "composition.sync." + run_id
 
-    @immutable
     class ScopedAsyncRemoteChange(AsyncRemoteChange):
         """One isolated async topic using an inherited event_name property."""
 

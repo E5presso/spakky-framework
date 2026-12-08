@@ -1,10 +1,9 @@
 """Binding policy values for dependency injection candidate selection."""
 
-from spakky.core.common.mutability import immutable
+from spakky.core.common.mutability import Immutable
 
 
-@immutable
-class PodBinding:
+class PodBinding(Immutable):
     """Explicit interface-to-implementation binding policy.
 
     Application or feature configuration can register this value with

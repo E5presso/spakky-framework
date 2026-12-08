@@ -49,14 +49,12 @@ app = (
 - `AbstractIntegrationEvent` → `IEventBus`(Outbox가 `@Primary`로 가로챔)
 
 ```python
-from spakky.core.common.mutability import immutable
 from spakky.core.stereotype.usecase import UseCase
 from spakky.data.aspects.transactional import Transactional
 from spakky.domain.models.event import AbstractIntegrationEvent
 from spakky.event.event_publisher import IAsyncEventPublisher
 
 
-@immutable
 class OrderCreatedEvent(AbstractIntegrationEvent):
     order_id: int
     customer_id: int

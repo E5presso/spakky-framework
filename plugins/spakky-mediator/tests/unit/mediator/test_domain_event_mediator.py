@@ -1,7 +1,6 @@
 """Tests for event mediator implementations."""
 
 import pytest
-from spakky.core.common.mutability import immutable
 from spakky.domain.models.event import AbstractDomainEvent
 
 from spakky.plugins.mediator.mediator import (
@@ -10,7 +9,6 @@ from spakky.plugins.mediator.mediator import (
 )
 
 
-@immutable
 class UserCreatedEvent(AbstractDomainEvent):
     """Test event for user creation."""
 
@@ -18,7 +16,6 @@ class UserCreatedEvent(AbstractDomainEvent):
     username: str
 
 
-@immutable
 class OrderPlacedEvent(AbstractDomainEvent):
     """Test event for order placement."""
 

@@ -5,16 +5,15 @@ that manage domain events and maintain consistency boundaries.
 """
 
 from abc import ABC
-from dataclasses import field
 from collections.abc import Sequence
 
-from spakky.core.common.mutability import mutable
+from spakky.core.common.mutability import field
+
 
 from spakky.domain.models.entity import AbstractEntity
 from spakky.domain.models.event import AbstractDomainEvent
 
 
-@mutable
 class AbstractAggregateRoot[EquatableT](AbstractEntity[EquatableT], ABC):
     """Base class for DDD aggregate roots.
 

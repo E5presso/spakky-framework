@@ -97,12 +97,10 @@ domain aggregate용 repository interface를 정의합니다.
 ```python
 from uuid import UUID, uuid4
 
-from spakky.core.common.mutability import mutable
 from spakky.data.persistency.repository import IAsyncGenericRepository
 from spakky.domain.models.aggregate_root import AbstractAggregateRoot
 
 
-@mutable
 class User(AbstractAggregateRoot[UUID]):
     name: str
     email: str
@@ -243,12 +241,10 @@ Proxy 인터페이스로 데이터베이스가 아닌 **외부 서비스**에 �
 REST API, gRPC 서비스, legacy 시스템 등에 사용합니다.
 
 ```python
-from spakky.core.common.mutability import immutable
 from spakky.data.external.proxy import ProxyModel, IAsyncGenericProxy
 
 
 # 외부 payment service의 data model
-@immutable
 class PaymentInfo(ProxyModel[str]):
     transaction_id: str
     amount: int

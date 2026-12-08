@@ -5,7 +5,6 @@ import spakky.saga
 import spakky.tracing
 from spakky.core.application.application import SpakkyApplication
 from spakky.core.application.application_context import ApplicationContext
-from spakky.core.common.mutability import immutable
 from spakky.domain.models.event import AbstractDomainEvent
 from spakky.event.event_dispatcher import IAsyncEventDispatcher, IEventDispatcher
 from spakky.event.stereotype.event_handler import EventHandler, on_event
@@ -16,7 +15,6 @@ import spakky.plugins.mediator
 from tests.integration.conftest import InMemoryAsyncTransaction, InMemoryTransaction
 
 
-@immutable
 class DocumentSubmitted(AbstractDomainEvent):
     """A user submitted a document for registration."""
 
