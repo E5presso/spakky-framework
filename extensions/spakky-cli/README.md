@@ -120,8 +120,8 @@ spakky remove rabbitmq
 - 이름은 `spakky catalog`에 나오는 이름입니다(`sqlalchemy`, `spakky-sqlalchemy` 둘 다 됩니다). 모르는 이름이면 가까운 이름을 알려 주며 종료 코드 2로 끝납니다(`unknown plugin 'fastapy' (did you mean 'fastapi'?)`).
 - `add`는 플러그인이 기대는 코어 패키지도 함께 넣습니다. `sqlalchemy`를 넣으면 `spakky-sqlalchemy`, `spakky-domain`, `spakky-data`가 들어갑니다. 코어 패키지 이름(`domain`, `event`)을 직접 줄 수도 있습니다.
 - `remove`는 준 이름의 패키지만 뺍니다. 함께 들어간 코어 패키지는 다른 코드가 쓸 수 있어서 남기고, 남긴 이름을 `kept_core`로 알립니다.
-- `.env.example`에는 패키지마다 `# >>> spakky-sqlalchemy`와 `# <<< spakky-sqlalchemy` 사이에 환경 변수를 적습니다. `remove`는 그 사이를 지웁니다. 그 밖의 줄은 건드리지 않습니다.
-- `--no-sync`가 없으면 `uv add`, `uv remove`를 실행합니다. `--no-sync`면 `pyproject.toml`의 `dependencies`만 고칩니다. 주석과 줄바꿈은 그대로 둡니다.
+- `.env.example`에는 패키지마다 `# >>> spakky-sqlalchemy`와 `# <<< spakky-sqlalchemy` 사이에 환경 변수를 적습니다. `remove`는 시작 표시와 끝 표시를 둘 다 찾았을 때만 그 사이를 지웁니다. 표시가 없거나 끝 표시가 없으면 파일을 쓰지 않고, 출력의 `env`도 비어 있습니다. 그 밖의 줄과 줄바꿈 문자(`\r\n`)는 건드리지 않습니다. `add`는 시작 표시가 이미 있으면 그 구간을 다시 적지 않으므로, 주석을 풀고 값을 넣은 줄이 그대로 남습니다.
+- `--no-sync`가 없으면 `uv add`, `uv remove`를 실행합니다. `--no-sync`면 `pyproject.toml`의 `dependencies`만 고칩니다. 주석과 줄바꿈은 그대로 둡니다. `remove --no-sync`는 뺀 줄과 함께 그 줄 끝의 주석, 그 줄 바로 위에 붙은 주석 줄을 지웁니다. 빈 줄로 떨어져 있는 주석과 다른 줄의 주석은 남깁니다.
 - `remove`는 소스를 고치지 않습니다. 뺀 플러그인을 import하는 코드는 직접 지웁니다.
 - `--project <폴더>`로 다른 폴더의 프로젝트를 고칩니다. 기본은 현재 폴더입니다.
 

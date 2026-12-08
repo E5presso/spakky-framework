@@ -12,6 +12,8 @@ const ASSIGNMENT: char = '=';
 const QUOTES: [char; 2] = ['"', '\''];
 /// What starts a comment after a value that is not quoted.
 const INLINE_COMMENT: &str = " #";
+const LINE_FEED: &str = "\n";
+const CARRIAGE_RETURN_LINE_FEED: &str = "\r\n";
 
 /// The text of an `.env.example`.
 pub struct EnvFile;
@@ -54,43 +56,62 @@ impl EnvFile {
     }
 
     /// `text` with the block of `package` at its end; unchanged when the block is there.
+    ///
+    /// The block is written with the line ending the file uses, so a file
+    /// with `\r\n` keeps one kind of line ending.
     pub fn with(text: &str, package: &Package) -> String {
         let block = Self::block(package);
         if block.is_empty() || Self::has(text, &package.package) {
             return text.to_owned();
         }
+        let ending = Self::line_ending(text);
         let mut result = text.to_owned();
         if !result.is_empty() && !result.ends_with('\n') {
-            result.push('\n');
+            result.push_str(ending);
         }
-        if !result.is_empty() && !result.ends_with("\n\n") {
-            result.push('\n');
+        if !result.is_empty() && !result.ends_with(&ending.repeat(2)) {
+            result.push_str(ending);
         }
-        result + &block
+        result + &block.replace(LINE_FEED, ending)
     }
 
     /// `text` without the block of the distribution `package`, and the blank line before it.
+    ///
+    /// The block is cut out only when both of its markers are there, the end
+    /// after the start; everything else stays byte for byte. A text without
+    /// the block, or with a start marker that is never closed, is returned as it is.
     pub fn without(text: &str, package: &str) -> String {
         let start = format!("{BLOCK_START}{package}");
         let end = format!("{BLOCK_END}{package}");
-        let mut kept: Vec<&str> = Vec::new();
-        let mut inside = false;
-        for line in text.lines() {
-            if !inside && line.trim_end() == start {
-                inside = true;
-                if kept.last().is_some_and(|previous| previous.is_empty()) {
-                    kept.pop();
-                }
-            } else if inside && line.trim_end() == end {
-                inside = false;
-            } else if !inside {
-                kept.push(line);
-            }
+        // Each line with the byte offset it starts at, line ending included.
+        let mut lines: Vec<(usize, &str)> = Vec::new();
+        let mut offset = 0;
+        for line in text.split_inclusive(LINE_FEED) {
+            lines.push((offset, line));
+            offset += line.len();
         }
-        if kept.is_empty() {
-            return String::new();
+        let Some(first) = lines.iter().position(|(_, line)| line.trim_end() == start) else {
+            return text.to_owned();
+        };
+        let Some(last) = lines[first..]
+            .iter()
+            .position(|(_, line)| line.trim_end() == end)
+            .map(|at| first + at)
+        else {
+            return text.to_owned();
+        };
+        let blank_before = first > 0 && lines[first - 1].1.trim_end().is_empty();
+        let from = lines[if blank_before { first - 1 } else { first }].0;
+        let until = lines[last].0 + lines[last].1.len();
+        format!("{}{}", &text[..from], &text[until..])
+    }
+
+    /// The line ending `text` uses: `\r\n` when its first line ends with it.
+    fn line_ending(text: &str) -> &'static str {
+        match text.split_once(LINE_FEED) {
+            Some((first, _)) if first.ends_with('\r') => CARRIAGE_RETURN_LINE_FEED,
+            _ => LINE_FEED,
         }
-        kept.join("\n") + "\n"
     }
 
     /// The variables a dotenv text sets, in the order they are written.
