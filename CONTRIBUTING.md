@@ -559,7 +559,7 @@ gh workflow run release-tools.yml --ref main -f dry_run=false      # main에서�
 
 `OVSX_PAT`이 없으면 Open VSX 게시 단계만 건너뜁니다. Marketplace에 Trusted Publishing 정책이 없으면 Marketplace 게시 단계가 실패합니다.
 
-`extensions/`를 고친 PR에서는 CI가 `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`, `cargo test --locked`와 확장의 `npm run compile`, `npm run test:unit`을 실행합니다. 에디터를 띄우는 `npm test`는 CI에서 실행하지 않으므로 확장을 고쳤으면 로컬에서 실행합니다.
+`extensions/`를 고친 PR과, `spakky-cli`의 카탈로그 테스트(`extensions/spakky-cli/tests/catalog.rs`)가 읽는 파일을 고친 PR에서는 CI가 `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`, `cargo test --locked`와 확장의 `npm run compile`, `npm run test:unit`을 실행합니다. 카탈로그 테스트가 읽는 파일은 루트 `pyproject.toml`과 `plugins/*/src/`, `core/*/src/`(`core/spakky` 제외) 아래의 `*.py`입니다. 그래서 플러그인을 더하거나 `@Configuration` 클래스의 필드를 바꾸면서 `extensions/spakky-cli/catalog.toml`을 고치지 않은 PR은 `extensions-cli` job에서 실패합니다. 판정은 `scripts/detect_ci_changes.py --extensions`가 합니다. 에디터를 띄우는 `npm test`는 CI에서 실행하지 않으므로 확장을 고쳤으면 로컬에서 실행합니다.
 
 ## 🚀 Pull Request 절차
 

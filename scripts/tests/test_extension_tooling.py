@@ -22,8 +22,41 @@ def test_extensions_changed_ci_workflow_expect_true() -> None:
     assert detect_ci_changes.extensions_changed({".github/workflows/ci.yml"})
 
 
-def test_extensions_changed_python_packages_only_expect_false() -> None:
-    """A change that touches only Python packages and docs skips the extension jobs."""
+def test_extensions_changed_files_the_catalog_test_does_not_read_expect_false() -> None:
+    """Docs, tests, package manifests and the framework package skip the extension jobs."""
     assert not detect_ci_changes.extensions_changed(
-        {"plugins/spakky-fastapi/README.md", "docs/guides/extensions.md", "uv.lock"}
+        {
+            "plugins/spakky-fastapi/README.md",
+            "plugins/spakky-fastapi/pyproject.toml",
+            "plugins/spakky-fastapi/tests/unit/test_main.py",
+            "core/spakky/src/spakky/core/pod.py",
+            "docs/guides/extensions.md",
+            "uv.lock",
+        }
+    )
+
+
+def test_extensions_changed_workspace_manifest_expect_true() -> None:
+    """The catalog test reads the workspace members from the root pyproject.toml."""
+    assert detect_ci_changes.extensions_changed({"pyproject.toml"})
+
+
+def test_extensions_changed_plugin_source_expect_true() -> None:
+    """The catalog test reads the settings classes in a plugin's source."""
+    assert detect_ci_changes.extensions_changed(
+        {"plugins/spakky-fastapi/src/spakky/plugins/fastapi/settings.py"}
+    )
+
+
+def test_extensions_changed_core_package_source_expect_true() -> None:
+    """The catalog test reads the settings classes of the core packages it lists."""
+    assert detect_ci_changes.extensions_changed(
+        {"core/spakky-data/src/spakky/data/settings.py"}
+    )
+
+
+def test_extensions_changed_non_python_file_in_package_source_expect_false() -> None:
+    """The catalog test reads only the Python files of a package's source."""
+    assert not detect_ci_changes.extensions_changed(
+        {"plugins/spakky-fastapi/src/spakky/plugins/fastapi/py.typed"}
     )

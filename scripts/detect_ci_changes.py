@@ -5,9 +5,14 @@ This script analyzes git changes and outputs a JSON list of package names
 that need to be tested. It handles workspace member detection and
 cascading changes (e.g., core changes trigger all package tests).
 
-With ``--extensions`` it answers a different question: whether anything under
-``extensions/`` (the Rust analyzer and the VS Code extension) changed. Those are
-not workspace packages, so they never appear in the package list.
+With ``--extensions`` it answers a different question: whether the jobs of
+``extensions/`` (the ``spakky`` command line and the VS Code extension) have to
+run. Those are not workspace packages, so they never appear in the package
+list. The jobs run when a file under ``extensions/`` changed, and also when an
+input of the command line's catalog test changed: that test compares
+``extensions/spakky-cli/catalog.toml`` with the workspace members in the root
+``pyproject.toml`` and with the settings classes in the sources of the packages
+under ``plugins/`` and ``core/``.
 
 Usage:
     uv run python scripts/detect_ci_changes.py
@@ -22,6 +27,7 @@ Output:
 from __future__ import annotations
 
 import json
+import re
 from typing import Annotated
 
 import typer
@@ -51,6 +57,12 @@ EXTENSIONS_DIRECTORY = "extensions/"
 EXTENSIONS_WORKFLOW = ".github/workflows/ci.yml"
 """Workflow that defines the extension jobs; changing it reruns them."""
 
+WORKSPACE_MANIFEST = "pyproject.toml"
+"""Root manifest; the catalog test reads the workspace members from it."""
+
+CATALOG_SOURCE_PATTERN = re.compile(r"^(plugins|core)/(?P<package>[^/]+)/src/.+\.py$")
+"""Python sources the catalog test searches for environment variable names."""
+
 
 def extensions_changed(changed_files: set[str]) -> bool:
     """Tell whether the extension jobs have to run for these changed files.
@@ -59,12 +71,34 @@ def extensions_changed(changed_files: set[str]) -> bool:
         changed_files: Paths relative to the repository root.
 
     Returns:
-        True if a file under ``extensions/`` or the CI workflow itself changed.
+        True if a file under ``extensions/``, the CI workflow itself or an
+        input of the catalog test changed.
     """
     return any(
-        path.startswith(EXTENSIONS_DIRECTORY) or path == EXTENSIONS_WORKFLOW
+        path.startswith(EXTENSIONS_DIRECTORY)
+        or path == EXTENSIONS_WORKFLOW
+        or catalog_input_changed(path)
         for path in changed_files
     )
+
+
+def catalog_input_changed(path: str) -> bool:
+    """Tell whether ``extensions/spakky-cli/tests/catalog.rs`` reads this file.
+
+    The test reads the root ``pyproject.toml`` and every Python source of the
+    packages that ``catalog.toml`` lists: all of ``plugins/`` and all of
+    ``core/`` but the framework package itself.
+
+    Args:
+        path: Path relative to the repository root.
+
+    Returns:
+        True if the catalog test reads the file.
+    """
+    if path == WORKSPACE_MANIFEST:
+        return True
+    matched = CATALOG_SOURCE_PATTERN.match(path)
+    return matched is not None and matched.group("package") != CORE_PACKAGE_NAME
 
 
 @app.command()
@@ -85,7 +119,7 @@ def main(
         bool,
         typer.Option(
             "--extensions",
-            help="Print true or false: whether anything under extensions/ changed.",
+            help="Print true or false: whether the jobs of extensions/ have to run.",
         ),
     ] = False,
 ) -> None:
