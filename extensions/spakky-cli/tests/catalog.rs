@@ -414,3 +414,26 @@ fn kinds_and_templates_expect_a_layer_and_an_icon_for_an_editor() {
         assert!(!template.icon.is_empty(), "{}", template.name);
     }
 }
+
+#[test]
+fn templates_and_run_kinds_expect_the_words_an_editor_shows() {
+    let catalog = Catalog::load().expect("load the catalog");
+
+    for template in &catalog.templates {
+        assert!(!template.title.is_empty(), "{}", template.name);
+        assert!(template.example.ends_with('.'), "{}", template.name);
+    }
+    let summaries: Vec<&str> = catalog
+        .run
+        .iter()
+        .map(|kind| kind.summary.as_str())
+        .collect();
+    assert_eq!(
+        summaries,
+        [
+            "Served by uvicorn",
+            "Runs as a Celery worker",
+            "Runs with python -m"
+        ]
+    );
+}

@@ -42,6 +42,8 @@ pub struct RunKind {
     /// `asgi`, `celery` or `module`.
     pub kind: String,
     pub description: String,
+    /// How a project of this kind runs, in a few words an editor shows (`Served by uvicorn`).
+    pub summary: String,
     /// The form of `[tool.spakky.run] target` (`<module>:<attribute>`).
     pub target: String,
     /// What `uv run` starts, with `{target}` for the target.
@@ -87,6 +89,10 @@ impl RunKind {
 pub struct Template {
     pub name: String,
     pub description: String,
+    /// What the template makes, in a few words an editor shows as a heading (`HTTP API with FastAPI`).
+    pub title: String,
+    /// The code the project starts with, as one sentence an editor shows below the title.
+    pub example: String,
     /// Name of the codicon an editor draws next to the template (`globe`).
     pub icon: String,
     /// Plugins the example code of the template needs.

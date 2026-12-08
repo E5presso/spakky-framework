@@ -19,12 +19,16 @@
 # Project templates
 #
 # `icon` is the name of the codicon an editor draws next to the template.
+# `title` says in a few words what the template makes, and `example` what code
+# it starts with; an editor shows the two on separate lines.
 # ---------------------------------------------------------------------------
 
 [[template]]
 name = "web"
 icon = "globe"
 description = "HTTP API served by FastAPI: one @ApiController and one @UseCase"
+title = "HTTP API with FastAPI"
+example = "One @ApiController and one @UseCase."
 plugins = ["fastapi"]
 run = { kind = "asgi", target = "{package}.main:api" }
 
@@ -32,6 +36,8 @@ run = { kind = "asgi", target = "{package}.main:api" }
 name = "cli"
 icon = "terminal"
 description = "Command line application built on Typer: one @CliController and one @UseCase"
+title = "Command line with Typer"
+example = "One @CliController and one @UseCase."
 plugins = ["typer"]
 run = { kind = "module", target = "{package}.main" }
 
@@ -39,6 +45,8 @@ run = { kind = "module", target = "{package}.main" }
 name = "worker"
 icon = "checklist"
 description = "Celery worker: one @TaskHandler and one @UseCase"
+title = "Task worker with Celery"
+example = "One @TaskHandler and one @UseCase."
 plugins = ["celery"]
 dev = ["celery-types"]
 run = { kind = "celery", target = "{package}.main:celery" }
@@ -47,6 +55,8 @@ run = { kind = "celery", target = "{package}.main:celery" }
 name = "minimal"
 icon = "symbol-class"
 description = "Core container only: one @UseCase resolved from the container"
+title = "Core container only"
+example = "One @UseCase resolved from the container."
 plugins = []
 run = { kind = "module", target = "{package}.main" }
 
@@ -57,11 +67,13 @@ run = { kind = "module", target = "{package}.main" }
 # standing for `[tool.spakky.run] target`. `module` is the Python module a
 # debugger starts instead, with `arguments`. In a container image the command
 # gets the `container` arguments, and `port` is the port the image exposes.
+# `summary` says in a few words how the project runs, for an editor to show.
 # ---------------------------------------------------------------------------
 
 [[run]]
 kind = "asgi"
 description = "ASGI application served by uvicorn"
+summary = "Served by uvicorn"
 target = "<module>:<attribute>"
 command = ["uvicorn", "{target}"]
 module = "uvicorn"
@@ -72,6 +84,7 @@ port = 8000
 [[run]]
 kind = "celery"
 description = "Celery worker"
+summary = "Runs as a Celery worker"
 target = "<module>:<attribute>"
 command = ["celery", "-A", "{target}", "worker"]
 module = "celery"
@@ -80,6 +93,7 @@ arguments = ["-A", "{target}", "worker"]
 [[run]]
 kind = "module"
 description = "Python module run as `python -m <module>`"
+summary = "Runs with python -m"
 target = "<module>"
 command = ["python", "-m", "{target}"]
 module = "{target}"
