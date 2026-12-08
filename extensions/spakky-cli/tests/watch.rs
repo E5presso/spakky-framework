@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use spakky_cli::watch::{restarts, watches};
+use spakky_cli::watch::{adopts, restarts, watches};
 
 #[test]
 fn restarts_expect_sources_and_project_files_restart() {
@@ -76,5 +76,25 @@ fn watches_expect_source_directories_only() {
         "dist",
     ] {
         assert!(!watches(name), "{name}");
+    }
+}
+
+#[test]
+fn adopts_expect_only_new_watched_directories_directly_in_the_project() {
+    for adopted in ["workers", "src", "tests"] {
+        assert!(adopts(Path::new(adopted)), "{adopted}");
+    }
+    for ignored in [
+        ".venv",
+        ".git",
+        "__pycache__",
+        "node_modules",
+        "dist",
+        "src/shop",
+        "workers/jobs",
+        "",
+        "../elsewhere",
+    ] {
+        assert!(!adopts(Path::new(ignored)), "{ignored}");
     }
 }

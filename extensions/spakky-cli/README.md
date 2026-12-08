@@ -234,7 +234,7 @@ spakky run --print --json           # 실행하지 않고 명령만 냅니다
 
 - `spakky`의 종료 코드는 애플리케이션의 종료 코드입니다. 애플리케이션이 시그널로 끝나면 128에 시그널 번호를 더한 값입니다(`SIGKILL`이면 137).
 - Ctrl+C: 터미널은 Ctrl+C를 `spakky`와 애플리케이션에 함께 보냅니다. `spakky`는 끝나지 않고 애플리케이션이 끝나기를 기다립니다. 표준 입력이 터미널이 아니면(에디터가 띄운 프로세스) `spakky`가 받은 `SIGINT`를 애플리케이션에 다시 보냅니다. `SIGTERM`과 `SIGHUP`은 언제나 다시 보냅니다. `uv run`이 쓰는 규칙과 같습니다. Windows에서는 콘솔이 Ctrl+C를 애플리케이션에 직접 보내므로 `spakky`는 기다리기만 합니다.
-- `--watch`(`celery`, `module`)가 다시 띄우는 변화는 `*.py`, `pyproject.toml`, `uv.lock`, `.env`로 시작하는 파일입니다. 숨김 폴더(`.venv`, `.git`, `.pytest_cache`)와 `venv`, `node_modules`, `__pycache__`, `build`, `dist` 아래는 보지 않습니다. 감시하는 곳은 프로젝트 폴더 바로 아래의 파일과, 시작할 때 있던 하위 폴더 전체입니다. 애플리케이션이 스스로 끝나면 `spakky`는 남아서 다음 변화에 다시 띄우고, Ctrl+C로 끝냅니다. 다시 띄울 때는 `SIGTERM`을 보내고 5초 안에 끝나지 않으면 강제로 끝냅니다(Windows는 `taskkill /T /F`로 `uv`와 그 아래 Python을 함께 끝냅니다).
+- `--watch`(`celery`, `module`)가 다시 띄우는 변화는 `*.py`, `pyproject.toml`, `uv.lock`, `.env`로 시작하는 파일입니다. 숨김 폴더(`.venv`, `.git`, `.pytest_cache`)와 `venv`, `node_modules`, `__pycache__`, `build`, `dist` 아래는 보지 않습니다. 감시하는 곳은 프로젝트 폴더 바로 아래의 파일과 그 아래 폴더 전체입니다. 실행 중에 프로젝트 폴더 바로 아래에 새로 만든 폴더도 그때부터 감시합니다. 애플리케이션이 스스로 끝나면 `spakky`는 남아서 다음 변화에 다시 띄우고, Ctrl+C로 끝냅니다. 다시 띄울 때는 `SIGTERM`을 보내고 5초 안에 끝나지 않으면 강제로 끝냅니다(Windows는 `taskkill /T /F`로 `uv`와 그 아래 Python을 함께 끝냅니다).
 - `[tool.spakky.run]`이 없고 `--kind`, `--target`도 없으면 `pyproject.toml`에 적을 표를 보여 주며 종료 코드 1로 끝납니다.
 
 `--print --json`의 출력입니다. `program`과 `args`는 터미널에서 실행할 명령이고, `module`과 `module_args`는 디버거(debugpy의 `module`, `args`)에 줄 값입니다.
