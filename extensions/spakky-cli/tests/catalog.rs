@@ -1,9 +1,11 @@
 //! The built-in catalog against the workspace it describes.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use ruff_python_ast::{Expr, ModModule, Stmt, StmtClassDef};
+use ruff_python_parser::parse_module;
 use spakky_cli::catalog::{Catalog, FRAMEWORK, Package};
 use spakky_cli::templates::Templates;
 
@@ -25,15 +27,130 @@ fn members(directory: &str) -> BTreeSet<String> {
         .collect()
 }
 
-fn python_sources(directory: &Path, text: &mut String) {
+/// The parsed `*.py` files below `directory`.
+fn python_modules(directory: &Path, modules: &mut Vec<ModModule>) {
     for entry in fs::read_dir(directory).into_iter().flatten().flatten() {
         let path = entry.path();
         if path.is_dir() {
-            python_sources(&path, text);
+            python_modules(&path, modules);
         } else if path.extension().is_some_and(|extension| extension == "py") {
-            text.push_str(&fs::read_to_string(&path).expect("read a source file"));
+            let text = fs::read_to_string(&path).expect("read a source file");
+            let parsed =
+                parse_module(&text).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+            modules.push(parsed.into_syntax());
         }
     }
+}
+
+fn name_of(expression: &Expr) -> Option<&str> {
+    match expression {
+        Expr::Name(name) => Some(name.id.as_str()),
+        Expr::Attribute(attribute) => Some(attribute.attr.as_str()),
+        _ => None,
+    }
+}
+
+/// The module-level `NAME = "text"` constants of `modules`.
+fn string_constants(modules: &[ModModule]) -> BTreeMap<String, String> {
+    let mut constants = BTreeMap::new();
+    for statement in modules.iter().flat_map(|module| &module.body) {
+        let (target, value) = match statement {
+            Stmt::Assign(assign) => (assign.targets.first(), Some(assign.value.as_ref())),
+            Stmt::AnnAssign(assign) => (Some(assign.target.as_ref()), assign.value.as_deref()),
+            _ => continue,
+        };
+        if let (Some(Expr::Name(name)), Some(Expr::StringLiteral(literal))) = (target, value) {
+            constants.insert(name.id.to_string(), literal.value.to_str().to_owned());
+        }
+    }
+    constants
+}
+
+/// The `env_prefix` a settings class gives `SettingsConfigDict` in its body; None for other classes.
+fn env_prefix(class: &StmtClassDef, constants: &BTreeMap<String, String>) -> Option<String> {
+    class.body.iter().find_map(|statement| {
+        let value = match statement {
+            Stmt::Assign(assign) => Some(assign.value.as_ref()),
+            Stmt::AnnAssign(assign) => assign.value.as_deref(),
+            _ => None,
+        };
+        let Some(Expr::Call(call)) = value else {
+            return None;
+        };
+        if name_of(&call.func) != Some("SettingsConfigDict") {
+            return None;
+        }
+        let prefix = call.arguments.find_keyword("env_prefix")?;
+        Some(match &prefix.value {
+            Expr::StringLiteral(literal) => literal.value.to_str().to_owned(),
+            other => {
+                let constant = name_of(other).expect("env_prefix is a literal or a constant");
+                constants
+                    .get(constant)
+                    .unwrap_or_else(|| panic!("{}: no constant {constant}", class.name))
+                    .clone()
+            }
+        })
+    })
+}
+
+/// Whether a field declared with this value has to be given: there is no
+/// value, or the value is `Field(...)` without a default.
+fn is_required(value: Option<&Expr>) -> bool {
+    match value {
+        None => true,
+        Some(Expr::Call(call)) if name_of(&call.func) == Some("Field") => {
+            let positional = call.arguments.args.first();
+            let default = ["default", "default_factory"]
+                .iter()
+                .any(|keyword| call.arguments.find_keyword(keyword).is_some());
+            !default && positional.is_none_or(|first| matches!(first, Expr::EllipsisLiteral(_)))
+        }
+        Some(_) => false,
+    }
+}
+
+/// The environment variables the settings classes of a package read, each
+/// with whether it is required: `<env_prefix><FIELD>` for every annotated
+/// field that is not a `ClassVar`.
+fn settings_variables(source: &Path) -> BTreeMap<String, bool> {
+    let mut modules = Vec::new();
+    python_modules(source, &mut modules);
+    let constants = string_constants(&modules);
+    let mut variables = BTreeMap::new();
+    for statement in modules.iter().flat_map(|module| &module.body) {
+        let Stmt::ClassDef(class) = statement else {
+            continue;
+        };
+        let settings = class
+            .bases()
+            .iter()
+            .any(|base| name_of(base) == Some("BaseSettings"));
+        let Some(prefix) = env_prefix(class, &constants) else {
+            assert!(
+                !settings,
+                "{}: a BaseSettings class without an env_prefix this test can read",
+                class.name
+            );
+            continue;
+        };
+        for statement in &class.body {
+            let Stmt::AnnAssign(field) = statement else {
+                continue;
+            };
+            let class_variable = match field.annotation.as_ref() {
+                Expr::Subscript(subscript) => name_of(&subscript.value) == Some("ClassVar"),
+                other => name_of(other) == Some("ClassVar"),
+            };
+            if let (false, Expr::Name(name)) = (class_variable, field.target.as_ref()) {
+                variables.insert(
+                    format!("{prefix}{}", name.id.to_ascii_uppercase()),
+                    is_required(field.value.as_deref()),
+                );
+            }
+        }
+    }
+    variables
 }
 
 #[test]
@@ -89,48 +206,67 @@ fn core_of_plugins_expect_listed_core_packages() {
     }
 }
 
-/// Every variable is `<prefix><FIELD>` of a settings class in the package's
-/// source: the prefix is a string literal there and the field is declared.
+/// The variables of a package are the fields of its settings classes, no
+/// more and no fewer: a field that is added, renamed or removed in the source,
+/// or that loses its default, fails here until `catalog.toml` follows.
 #[test]
-fn environment_variables_expect_prefix_and_field_in_the_package_source() {
+fn environment_variables_expect_exactly_the_settings_fields_with_the_same_required_ones() {
     let catalog = Catalog::load().expect("load the catalog");
     let check = |directory: &str, package: &Package| {
-        if package.env.is_empty() {
-            return;
-        }
-        let mut source = String::new();
-        python_sources(
+        let source = settings_variables(
             &repository()
                 .join(directory)
                 .join(&package.package)
                 .join("src"),
-            &mut source,
         );
-        let prefix = package
-            .env_prefix
-            .as_deref()
-            .expect("a package with variables has a prefix");
-        assert!(
-            source.contains(&format!("\"{prefix}\"")),
-            "{}: no \"{prefix}\" in its source",
+        let listed: BTreeMap<String, bool> = package
+            .env
+            .iter()
+            .map(|variable| (variable.name.clone(), variable.required))
+            .chain(package.env_omitted.iter().map(|name| (name.clone(), false)))
+            .collect();
+        assert_eq!(
+            listed.len(),
+            package.env.len() + package.env_omitted.len(),
+            "{}: a variable is listed twice",
             package.package
         );
-        for variable in &package.env {
-            let rest = variable
-                .name
-                .strip_prefix(prefix)
-                .unwrap_or_else(|| panic!("{} does not start with {prefix}", variable.name));
-            // `SPAKKY_FASTAPI_ACTUATOR_ENABLED` belongs to a second class with a longer prefix.
-            let found = (0..rest.len())
-                .filter(|at| *at == 0 || rest.as_bytes()[*at - 1] == b'_')
-                .any(|at| {
-                    let field = rest[at..].to_ascii_lowercase();
-                    let longer = format!("\"{prefix}{}\"", &rest[..at]);
-                    (at == 0 || source.contains(&longer))
-                        && source.contains(&format!("\n    {field}: "))
-                });
-            assert!(found, "{}: no field for {}", package.package, variable.name);
+        let names = |variables: &BTreeMap<String, bool>| -> BTreeSet<String> {
+            variables.keys().cloned().collect()
+        };
+        assert_eq!(
+            names(&listed),
+            names(&source),
+            "{}: `env` and `env_omitted` (left) are not the fields of its settings classes (right)",
+            package.package
+        );
+        let required = |variables: &BTreeMap<String, bool>| -> BTreeSet<String> {
+            variables
+                .iter()
+                .filter(|(_, required)| **required)
+                .map(|(name, _)| name.clone())
+                .collect()
+        };
+        assert_eq!(
+            required(&listed),
+            required(&source),
+            "{}: `required` (left) is not the fields without a default (right)",
+            package.package
+        );
+        if let Some(prefix) = &package.env_prefix {
+            for name in listed.keys() {
+                assert!(
+                    name.starts_with(prefix),
+                    "{name} does not start with {prefix}"
+                );
+            }
         }
+        assert_eq!(
+            package.env_prefix.is_some(),
+            !listed.is_empty(),
+            "{}: env_prefix is given exactly when there are variables",
+            package.package
+        );
     };
     for plugin in &catalog.plugins {
         check("plugins", plugin);
@@ -138,6 +274,41 @@ fn environment_variables_expect_prefix_and_field_in_the_package_source() {
     for core in &catalog.core {
         check("core", core);
     }
+}
+
+#[test]
+fn settings_fields_expect_required_only_without_a_default() {
+    let scratch = std::env::temp_dir().join(format!("spakky-cli-settings-{}", std::process::id()));
+    fs::create_dir_all(&scratch).expect("create the scratch directory");
+    fs::write(scratch.join("constants.py"), "PREFIX = \"APP__\"\n").expect("write constants");
+    fs::write(
+        scratch.join("config.py"),
+        "class Plain:\n    ignored: int\n\n\
+         class AppConfig(BaseSettings):\n\
+         \x20   model_config: ClassVar[SettingsConfigDict] = SettingsConfigDict(env_prefix=PREFIX)\n\
+         \x20   LIMIT: ClassVar[int] = 5\n\
+         \x20   url: str\n\
+         \x20   size: int = LIMIT\n\
+         \x20   token: str = Field(min_length=1)\n\
+         \x20   name: str = Field(default=\"app\")\n\
+         \x20   tags: list[str] = Field(default_factory=list)\n",
+    )
+    .expect("write the settings class");
+
+    let variables = settings_variables(&scratch);
+    fs::remove_dir_all(&scratch).expect("remove the scratch directory");
+
+    let expected: BTreeMap<String, bool> = [
+        ("APP__URL", true),
+        ("APP__SIZE", false),
+        ("APP__TOKEN", true),
+        ("APP__NAME", false),
+        ("APP__TAGS", false),
+    ]
+    .into_iter()
+    .map(|(name, required)| (name.to_owned(), required))
+    .collect();
+    assert_eq!(variables, expected);
 }
 
 #[test]

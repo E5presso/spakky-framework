@@ -203,7 +203,7 @@ spakky g controller Order --dry-run
 
 `run`은 `[tool.spakky.run] kind`에 쓸 수 있는 값의 목록입니다. 항목마다 `kind`, `description`, `target`(target의 모양, `<module>:<attribute>`), `command`(`uv run` 뒤에 오는 명령, `{target}` 자리에 target이 들어갑니다), `module`과 `arguments`(디버거가 실행할 Python 모듈과 인자), `container`(이미지 안에서 명령 뒤에 붙는 인자), `port`(이미지가 여는 포트, `asgi`만)가 있습니다.
 
-목록의 원본은 `catalog.toml` 하나이고 실행 파일에 들어 있습니다. 플러그인을 더하거나 `@Configuration` 클래스의 필드를 바꾸면 이 파일을 함께 고칩니다. 저장소의 `plugins/*`, `core/*`와 다르면 `tests/catalog.rs`가 실패합니다.
+목록의 원본은 `catalog.toml` 하나이고 실행 파일에 들어 있습니다. 플러그인을 더하거나 설정 클래스의 필드를 바꾸면 이 파일을 함께 고칩니다. 패키지의 `env`는 `.env.example`에 적는 변수이고, `env_omitted`는 설정 클래스에 있지만 `.env.example`에 적지 않는 변수입니다(`--json`에는 나오지 않습니다). `tests/catalog.rs`는 저장소의 `plugins/*`, `core/*`가 목록과 같은지, 패키지마다 `env`와 `env_omitted`를 합친 것이 설정 클래스의 필드 전체와 같은지, `required = true`인 변수가 기본값 없는 필드와 같은지 봅니다.
 
 ## 실행하기: `spakky run`
 

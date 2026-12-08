@@ -132,6 +132,9 @@ pub struct Package {
     pub env_prefix: Option<String>,
     #[serde(default)]
     pub env: Vec<EnvironmentVariable>,
+    /// Variables the package reads that `.env.example` leaves out.
+    #[serde(default, skip_serializing)]
+    pub env_omitted: Vec<String>,
 }
 
 impl Package {

@@ -2,8 +2,13 @@
 #
 # `tests/catalog.rs` fails when this file and the workspace disagree: every
 # `plugins/*` and `core/*` member of the root `pyproject.toml` must be listed
-# here, and every environment variable must be a field of a settings class
-# under the package's `src/`.
+# here, and the variables of a package must be exactly the fields of the
+# settings classes under its `src/`.
+#
+# `env` lists the variables written to `.env.example`; `required` marks a
+# field without a default. `env_omitted` lists the remaining fields, which are
+# left out of `.env.example`: a field added to a settings class has to be put
+# in one of the two lists.
 
 # ---------------------------------------------------------------------------
 # Project templates
@@ -82,6 +87,8 @@ description = "DDD building blocks: Entity, AggregateRoot, ValueObject, events, 
 name = "auth"
 package = "spakky-auth"
 description = "Provider-neutral authentication and authorization model with AOP enforcement"
+env_prefix = "SPAKKY_AUTH_SNAPSHOT_PROPAGATION_"
+env = [{ name = "SPAKKY_AUTH_SNAPSHOT_PROPAGATION_ENABLED", example = "false" }]
 
 [[core]]
 name = "data"
@@ -96,6 +103,9 @@ package = "spakky-event"
 description = "Event contracts, publishers and @EventHandler"
 env_prefix = "SPAKKY_EVENT_MEMORY__"
 env = [{ name = "SPAKKY_EVENT_MEMORY__POLL_INTERVAL", example = "0.05" }]
+env_omitted = [
+  "SPAKKY_EVENT_MEMORY__RETRY",
+]
 
 [[core]]
 name = "task"
@@ -160,6 +170,12 @@ env = [
   { name = "SPAKKY_FASTAPI_ACTUATOR_ENABLED", example = "true" },
   { name = "SPAKKY_FASTAPI_ACTUATOR_BASE_PATH", example = "/actuator" },
 ]
+env_omitted = [
+  "SPAKKY_FASTAPI_ACTUATOR_HEALTH_ENABLED",
+  "SPAKKY_FASTAPI_ACTUATOR_READINESS_ENABLED",
+  "SPAKKY_FASTAPI_ACTUATOR_LIVENESS_ENABLED",
+  "SPAKKY_FASTAPI_ACTUATOR_INFO_ENABLED",
+]
 
 [[plugin]]
 name = "grpc"
@@ -172,6 +188,13 @@ env = [
   { name = "SPAKKY_GRPC_BIND_ADDRESSES", example = '["127.0.0.1:50051"]' },
   { name = "SPAKKY_GRPC_HEALTH_SERVICE_ENABLED", example = "true" },
   { name = "SPAKKY_GRPC_REFLECTION_SERVICE_ENABLED", example = "true" },
+]
+env_omitted = [
+  "SPAKKY_GRPC_SERVER_OPTIONS",
+  "SPAKKY_GRPC_TLS_CERTIFICATE_CHAIN_FILE",
+  "SPAKKY_GRPC_TLS_PRIVATE_KEY_FILE",
+  "SPAKKY_GRPC_TLS_CLIENT_CA_FILE",
+  "SPAKKY_GRPC_REQUIRE_CLIENT_AUTH",
 ]
 
 [[plugin]]
@@ -198,6 +221,18 @@ env = [
   { name = "SPAKKY_SQLALCHEMY__ECHO", example = "false" },
   { name = "SPAKKY_SQLALCHEMY__POOL_SIZE", example = "5" },
 ]
+env_omitted = [
+  "SPAKKY_SQLALCHEMY__SYNC_CONNECTION_STRING",
+  "SPAKKY_SQLALCHEMY__ECHO_POOL",
+  "SPAKKY_SQLALCHEMY__POOL_MAX_OVERFLOW",
+  "SPAKKY_SQLALCHEMY__POOL_TIMEOUT",
+  "SPAKKY_SQLALCHEMY__POOL_RECYCLE",
+  "SPAKKY_SQLALCHEMY__POOL_PRE_PING",
+  "SPAKKY_SQLALCHEMY__ASYNC_POOL_MODE",
+  "SPAKKY_SQLALCHEMY__SESSION_AUTOFLUSH",
+  "SPAKKY_SQLALCHEMY__SESSION_EXPIRE_ON_COMMIT",
+  "SPAKKY_SQLALCHEMY__AUTOCOMMIT",
+]
 
 [[plugin]]
 name = "redis"
@@ -212,6 +247,11 @@ env = [
   { name = "SPAKKY_REDIS__DB", example = "0" },
   { name = "SPAKKY_REDIS__PASSWORD", example = "" },
   { name = "SPAKKY_REDIS__KEY_PREFIX", example = "spakky:cache:" },
+]
+env_omitted = [
+  "SPAKKY_REDIS__USERNAME",
+  "SPAKKY_REDIS__USE_SSL",
+  "SPAKKY_REDIS__SOCKET_TIMEOUT",
 ]
 
 [[plugin]]
@@ -236,6 +276,13 @@ env = [
   { name = "SPAKKY_RABBITMQ__PASSWORD", example = "guest", required = true },
   { name = "SPAKKY_RABBITMQ__EXCHANGE_NAME", example = "" },
 ]
+env_omitted = [
+  "SPAKKY_RABBITMQ__DECLARE_DEFAULT_QUEUE",
+  "SPAKKY_RABBITMQ__RETRY",
+  "SPAKKY_RABBITMQ__AUTH_CHALLENGE_ACTION",
+  "SPAKKY_RABBITMQ__AUTH_DENY_ACTION",
+  "SPAKKY_RABBITMQ__AUTH_ERROR_ACTION",
+]
 
 [[plugin]]
 name = "kafka"
@@ -249,6 +296,26 @@ env = [
   { name = "SPAKKY_KAFKA__CLIENT_ID", example = "app", required = true },
   { name = "SPAKKY_KAFKA__BOOTSTRAP_SERVERS", example = "localhost:9092", required = true },
   { name = "SPAKKY_KAFKA__AUTO_OFFSET_RESET", example = "earliest" },
+]
+env_omitted = [
+  "SPAKKY_KAFKA__SECURITY_PROTOCOL",
+  "SPAKKY_KAFKA__SASL_MECHANISM",
+  "SPAKKY_KAFKA__SASL_USERNAME",
+  "SPAKKY_KAFKA__SASL_PASSWORD",
+  "SPAKKY_KAFKA__SSL_CA_LOCATION",
+  "SPAKKY_KAFKA__SSL_CERTIFICATE_LOCATION",
+  "SPAKKY_KAFKA__SSL_KEY_LOCATION",
+  "SPAKKY_KAFKA__NUMBER_OF_PARTITIONS",
+  "SPAKKY_KAFKA__REPLICATION_FACTOR",
+  "SPAKKY_KAFKA__POLL_TIMEOUT",
+  "SPAKKY_KAFKA__CONSUMER_OVERRIDES",
+  "SPAKKY_KAFKA__SUBSCRIBER_CONSUMER_OVERRIDES",
+  "SPAKKY_KAFKA__DEAD_LETTER_TOPIC_SUFFIX",
+  "SPAKKY_KAFKA__RETRY_TOPIC_SUFFIX",
+  "SPAKKY_KAFKA__RETRY",
+  "SPAKKY_KAFKA__SUBSCRIBER_RETRY",
+  "SPAKKY_KAFKA__DEAD_LETTER_DELIVERY_TIMEOUT",
+  "SPAKKY_KAFKA__REDRIVE_TIMEOUT",
 ]
 
 [[plugin]]
@@ -264,6 +331,12 @@ env = [
   { name = "SPAKKY_CELERY__RESULT_BACKEND", example = "" },
   { name = "SPAKKY_CELERY__TIMEZONE", example = "UTC" },
 ]
+env_omitted = [
+  "SPAKKY_CELERY__TASK_SERIALIZER",
+  "SPAKKY_CELERY__RESULT_SERIALIZER",
+  "SPAKKY_CELERY__ACCEPT_CONTENT",
+  "SPAKKY_CELERY__ENABLE_UTC",
+]
 
 [[plugin]]
 name = "cryptography"
@@ -273,6 +346,13 @@ category = "security"
 core = ["spakky-auth"]
 env_prefix = "SPAKKY_CRYPTOGRAPHY_"
 env = [{ name = "SPAKKY_CRYPTOGRAPHY_SNAPSHOT_KEY_ID", example = "spakky-cryptography:default" }]
+env_omitted = [
+  "SPAKKY_CRYPTOGRAPHY_SNAPSHOT_KEY",
+  "SPAKKY_CRYPTOGRAPHY_SNAPSHOT_TTL",
+  "SPAKKY_CRYPTOGRAPHY_CLOCK",
+  "SPAKKY_CRYPTOGRAPHY_VERIFICATION_AVAILABLE",
+  "SPAKKY_CRYPTOGRAPHY_PASSWORD_AVAILABLE",
+]
 
 [[plugin]]
 name = "oidc"
@@ -286,6 +366,18 @@ env = [
   { name = "SPAKKY_OIDC_AUDIENCE", example = "spakky" },
   { name = "SPAKKY_OIDC_ALGORITHM", example = "RS256" },
 ]
+env_omitted = [
+  "SPAKKY_OIDC_CLIENT_ID",
+  "SPAKKY_OIDC_DISCOVERY_URL",
+  "SPAKKY_OIDC_CLOCK_SKEW",
+  "SPAKKY_OIDC_RETAINED_CLAIM_NAMES",
+  "SPAKKY_OIDC_ROLES_CLAIM",
+  "SPAKKY_OIDC_SCOPES_CLAIM",
+  "SPAKKY_OIDC_TENANT_CLAIM",
+  "SPAKKY_OIDC_DISPLAY_NAME_CLAIM",
+  "SPAKKY_OIDC_JSON_FETCHER",
+  "SPAKKY_OIDC_PROVIDER_AVAILABLE",
+]
 
 [[plugin]]
 name = "oauth"
@@ -295,6 +387,11 @@ category = "security"
 core = []
 env_prefix = "SPAKKY_OAUTH__"
 env = [{ name = "SPAKKY_OAUTH__CLIENTS", example = "{}" }]
+env_omitted = [
+  "SPAKKY_OAUTH__HTTP_TIMEOUT_SECONDS",
+  "SPAKKY_OAUTH__REFRESH_LEEWAY_SECONDS",
+  "SPAKKY_OAUTH__AUTHORIZATION_TTL_SECONDS",
+]
 
 [[plugin]]
 name = "policy"
@@ -316,6 +413,13 @@ env = [
   { name = "SPAKKY_OPENFGA_API_URL", example = "http://localhost:8080" },
   { name = "SPAKKY_OPENFGA_STORE_ID", example = "" },
 ]
+env_omitted = [
+  "SPAKKY_OPENFGA_AUTHORIZATION_MODEL_ID",
+  "SPAKKY_OPENFGA_PRINCIPAL_TYPE",
+  "SPAKKY_OPENFGA_TENANT_SEPARATOR",
+  "SPAKKY_OPENFGA_INCLUDE_TENANT_IN_OBJECT",
+  "SPAKKY_OPENFGA_RELATION_CHECK_AVAILABLE",
+]
 
 [[plugin]]
 name = "logging"
@@ -327,6 +431,14 @@ env_prefix = "SPAKKY_LOGGING__"
 env = [
   { name = "SPAKKY_LOGGING__LEVEL", example = "20" },
   { name = "SPAKKY_LOGGING__FORMAT", example = "text" },
+]
+env_omitted = [
+  "SPAKKY_LOGGING__DATE_FORMAT",
+  "SPAKKY_LOGGING__PACKAGE_LEVELS",
+  "SPAKKY_LOGGING__MASK_KEYS",
+  "SPAKKY_LOGGING__MASK_REPLACEMENT",
+  "SPAKKY_LOGGING__SLOW_THRESHOLD_MS",
+  "SPAKKY_LOGGING__MAX_RESULT_LENGTH",
 ]
 
 [[plugin]]
@@ -351,6 +463,10 @@ category = "agent"
 core = ["spakky-agent"]
 env_prefix = "SPAKKY_LLM__"
 env = [{ name = "SPAKKY_LLM__DEFAULT_MODEL", example = "assistant/default" }]
+env_omitted = [
+  "SPAKKY_LLM__PROFILES",
+  "SPAKKY_LLM__MODELS",
+]
 
 [[plugin]]
 name = "mcp"
@@ -375,6 +491,11 @@ env = [
   { name = "SPAKKY_AGUI_SSE_PATH", example = "/agui" },
   { name = "SPAKKY_AGUI_EMIT_STATE_SNAPSHOT", example = "true" },
 ]
+env_omitted = [
+  "SPAKKY_AGUI_WEBSOCKET_PATH",
+  "SPAKKY_AGUI_HTTP_STREAM_PATH",
+  "SPAKKY_AGUI_MESSAGES_SNAPSHOT_ENABLED",
+]
 
 [[plugin]]
 name = "a2a"
@@ -384,6 +505,10 @@ category = "agent"
 core = ["spakky-agent"]
 env_prefix = "SPAKKY_A2A_"
 env = [{ name = "SPAKKY_A2A_DEFAULT_BASE_URL", example = "http://localhost:8000" }]
+env_omitted = [
+  "SPAKKY_A2A_DEFAULT_VERSION",
+  "SPAKKY_A2A_DEFAULT_MOUNT_PATH_PREFIX",
+]
 
 # ---------------------------------------------------------------------------
 # `spakky generate` kinds
