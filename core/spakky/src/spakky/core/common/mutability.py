@@ -14,7 +14,9 @@ without a decorator on each one.
 
 The field model is small on purpose: every field is keyword-only, equality is
 left to the class, and a field is configured with `field()` from this module.
-The standard `dataclasses` module is not involved.
+The standard `dataclasses` module is not involved, and no constructor source is
+generated: both base classes define one ordinary `__init__` that reads the
+class's field table.
 """
 
 import sys
@@ -22,6 +24,7 @@ from abc import ABC
 from collections.abc import Callable, Mapping
 from contextvars import ContextVar
 from enum import Enum, auto
+from inspect import Parameter, Signature
 from reprlib import recursive_repr
 from types import get_original_bases
 from typing import (
@@ -42,6 +45,7 @@ from spakky.core.common.error import AbstractSpakkyFrameworkError
 
 _FIELDS: Final = "__spakky_fields__"
 _REPR_NAMES: Final = "__spakky_repr_names__"
+_SIGNATURE: Final = "__signature__"
 _SCHEMAS_IN_PROGRESS: Final[ContextVar[frozenset[str]]] = ContextVar(
     "spakky_model_schemas_in_progress", default=frozenset()
 )
@@ -102,6 +106,18 @@ class UnknownFieldError(AbstractFieldError):
     """Raised when `replace()` is given a name that is not an init field."""
 
     message = "The name is not a field that the constructor accepts."
+
+
+class MissingArgumentError(AbstractFieldError, TypeError):
+    """Raised when the constructor is called without a required field."""
+
+    message = "The constructor requires this field as a keyword argument."
+
+
+class UnexpectedArgumentError(AbstractFieldError, TypeError):
+    """Raised when the constructor gets a keyword that is not one of its fields."""
+
+    message = "The constructor does not accept this keyword argument."
 
 
 class ConflictingFieldDefaultError(AbstractSpakkyFrameworkError):
@@ -297,59 +313,56 @@ class _ModelBuilder:
         return collected
 
     @staticmethod
-    def compile_init(
-        cls: type, fields: dict[str, Field], frozen: bool
-    ) -> Callable[..., None]:
-        scope: dict[str, object] = {"_spakky_missing_": MISSING}
-        parameters: list[str] = []
-        body: list[str] = []
-        if frozen:
-            # Immutable.__setattr__ always raises, so the constructor writes past it.
-            scope["_spakky_set_"] = object.__setattr__
-        for index, item in enumerate(fields.values()):
+    def initialize(
+        instance: "Mutable | Immutable",
+        values: dict[str, Any],  # Any: 필드마다 타입이 다르다
+        assign: Callable[[object, str, Any], None],  # Any: 필드마다 타입이 다르다
+    ) -> None:
+        """Set every field of a new instance from the keyword arguments.
+
+        Both base classes' `__init__` call this; `assign` is how that class
+        writes an attribute.
+        """
+        unused = len(values)
+        for item in type(instance).__spakky_fields__.values():
             name = item.name
-            if item.default_factory is not MISSING:
-                scope[f"_spakky_factory_{index}_"] = item.default_factory
-                if item.init:
-                    parameters.append(f"{name}=_spakky_missing_")
-                    value = (
-                        f"_spakky_factory_{index}_() "
-                        f"if {name} is _spakky_missing_ else {name}"
-                    )
-                else:
-                    value = f"_spakky_factory_{index}_()"
+            if item.init and name in values:
+                unused -= 1
+                assign(instance, name, values[name])
+            elif item.default_factory is not MISSING:
+                assign(instance, name, item.default_factory())
             elif item.default is not MISSING:
-                scope[f"_spakky_default_{index}_"] = item.default
-                if item.init:
-                    parameters.append(f"{name}=_spakky_default_{index}_")
-                    value = name
-                else:
-                    value = f"_spakky_default_{index}_"
+                assign(instance, name, item.default)
             elif item.init:
-                parameters.append(name)
-                value = name
-            else:
-                # No default and not accepted by the constructor: the class sets it.
+                raise MissingArgumentError(name)
+            # 기본값이 없고 생성자가 받지도 않는 필드는 클래스가 직접 채운다.
+        if unused:
+            accepted = type(instance).__spakky_fields__
+            raise UnexpectedArgumentError(
+                next(
+                    name
+                    for name in values
+                    if name not in accepted or not accepted[name].init
+                )
+            )
+        instance.__post_init__()
+
+    @staticmethod
+    def signature_of(fields: dict[str, Field]) -> Signature:
+        """Describe the constructor's keyword arguments for `inspect.signature`."""
+        parameters: list[Parameter] = []
+        for item in fields.values():
+            if not item.init:
                 continue
-            if frozen:
-                body.append(f"    _spakky_set_(self, {name!r}, {value})")
-            else:
-                body.append(f"    self.{name} = {value}")
-        post_init = getattr(cls, "__post_init__")  # 기반 클래스에 항상 있다
-        if (
-            post_init is not Mutable.__post_init__
-            and post_init is not Immutable.__post_init__
-        ):
-            body.append("    self.__post_init__()")
-        if not body:
-            body.append("    pass")
-        signature = "self, *, " + ", ".join(parameters) if parameters else "self"
-        source = f"def __init__({signature}):\n" + "\n".join(body)
-        exec(source, scope)  # noqa: S102 - 필드 이름과 고정 문구로만 만든 생성자 소스
-        init: Callable[..., None] = scope["__init__"]  # type: ignore[assignment] - exec이 방금 정의한 함수
-        init.__qualname__ = f"{cls.__qualname__}.__init__"
-        init.__module__ = cls.__module__
-        return init
+            default: object = Parameter.empty
+            if item.default_factory is not MISSING:
+                default = MISSING
+            elif item.default is not MISSING:
+                default = item.default
+            parameters.append(
+                Parameter(item.name, Parameter.KEYWORD_ONLY, default=default)
+            )
+        return Signature(parameters)
 
     @staticmethod
     def build(cls: type, frozen: bool) -> None:
@@ -359,11 +372,19 @@ class _ModelBuilder:
         repr_names = tuple(item.name for item in fields.values() if item.repr)
         setattr(cls, _FIELDS, fields)  # 클래스마다 필드 표를 따로 둔다
         setattr(cls, _REPR_NAMES, repr_names)  # __repr__이 매번 거르지 않게 한다
-        if "__init__" not in cls.__dict__:
-            # A subclass gets its own constructor even when a parent wrote one
-            # by hand: that is also what type checkers assume for it.
-            init = _ModelBuilder.compile_init(cls, fields, frozen)
-            setattr(cls, "__init__", init)  # 필드로 만든 생성자를 단다
+        base = Immutable if frozen else Mutable
+        if "__init__" in vars(cls):
+            return
+        setattr(cls, _SIGNATURE, _ModelBuilder.signature_of(fields))  # inspect용
+        inherited = next(
+            vars(parent)["__init__"]
+            for parent in cls.__mro__
+            if "__init__" in vars(parent)
+        )
+        if inherited is not vars(base)["__init__"]:
+            # A parent wrote its own constructor. This class still takes its
+            # fields as keyword arguments, which is what type checkers assume.
+            setattr(cls, "__init__", vars(base)["__init__"])  # 필드 생성자로 되돌린다
 
     @staticmethod
     @recursive_repr()
@@ -543,6 +564,10 @@ class Mutable:
         super().__init_subclass__()
         _ModelBuilder.build(cls, frozen=False)
 
+    def __init__(self, /, **values: Any) -> None:  # Any: 필드마다 타입이 다르다
+        # 일반 대입과 같은 경로로 쓴다. 클래스가 재정의한 __setattr__도 거친다.
+        _ModelBuilder.initialize(self, values, setattr)
+
     def __post_init__(self) -> None:
         """Run after the constructor has set every field."""
 
@@ -583,6 +608,10 @@ class Immutable:
     def __init_subclass__(cls) -> None:
         super().__init_subclass__()
         _ModelBuilder.build(cls, frozen=True)
+
+    def __init__(self, /, **values: Any) -> None:  # Any: 필드마다 타입이 다르다
+        # Immutable.__setattr__은 항상 실패하므로 생성자는 그것을 거치지 않고 쓴다.
+        _ModelBuilder.initialize(self, values, object.__setattr__)
 
     def __post_init__(self) -> None:
         """Run after the constructor has set every field."""

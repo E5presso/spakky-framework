@@ -1,6 +1,7 @@
 import copy
 import dataclasses
 import datetime
+import inspect
 import pickle
 import sys
 import typing
@@ -16,10 +17,12 @@ from spakky.core.common.mutability import (
     ForeignFieldError,
     FrozenInstanceError,
     Immutable,
+    MissingArgumentError,
     MixedMutabilityError,
     Mutable,
     MutableFieldDefaultError,
     UnannotatedFieldError,
+    UnexpectedArgumentError,
     UnknownFieldError,
     field,
     fields,
@@ -389,6 +392,72 @@ def test_generic_instantiation_expect_fields_set() -> None:
     envelope = Envelope[int](item=1)
 
     assert envelope.item == 1
+
+
+def test_constructor_missing_field_expect_missing_argument_error() -> None:
+    """필수 필드를 빼고 만들면 그 필드 이름을 담은 MissingArgumentError가 난다."""
+
+    class Money(Immutable):
+        amount: int
+        currency: str
+
+    with pytest.raises(MissingArgumentError) as raised:
+        Money(amount=1)  # type: ignore[call-arg] - 필수 인자를 빼는 것을 시험한다
+
+    assert raised.value.field_name == "currency"
+
+
+def test_constructor_unknown_keyword_expect_unexpected_argument_error() -> None:
+    """필드가 아닌 키워드를 주면 그 이름을 담은 UnexpectedArgumentError가 난다."""
+
+    class Money(Mutable):
+        amount: int
+
+    with pytest.raises(UnexpectedArgumentError) as raised:
+        Money(amount=1, curency="KRW")  # type: ignore[call-arg] - 없는 인자를 시험한다
+
+    assert raised.value.field_name == "curency"
+
+
+def test_constructor_init_false_keyword_expect_unexpected_argument_error() -> None:
+    """init=False 필드를 키워드로 주면 UnexpectedArgumentError가 난다."""
+
+    class Counter(Mutable):
+        name: str
+        hits: int = field(init=False, default=0)
+
+    with pytest.raises(UnexpectedArgumentError):
+        Counter(name="a", hits=3)  # type: ignore[call-arg] - 받지 않는 인자를 시험한다
+
+
+def test_inspect_signature_expect_keyword_only_fields_with_defaults() -> None:
+    """inspect.signature가 생성자가 받는 필드를 키워드 전용 인자로 보여 준다."""
+
+    class Price(Immutable):
+        amount: int
+        currency: str = "KRW"
+        tags: list[str] = field(default_factory=list)
+        hits: int = field(init=False, default=0)
+
+    parameters = inspect.signature(Price).parameters
+
+    assert list(parameters) == ["amount", "currency", "tags"]
+    assert all(
+        parameter.kind is inspect.Parameter.KEYWORD_ONLY
+        for parameter in parameters.values()
+    )
+    assert parameters["amount"].default is inspect.Parameter.empty
+    assert parameters["currency"].default == "KRW"
+    assert parameters["tags"].default is MISSING
+
+
+def test_field_named_values_expect_accepted() -> None:
+    """생성자가 키워드를 모으는 인자 이름과 같은 values라는 필드도 쓸 수 있다."""
+
+    class Frame(Mutable):
+        values: int
+
+    assert Frame(values=2).values == 2
 
 
 def test_pydantic_round_trip_expect_same_fields() -> None:
