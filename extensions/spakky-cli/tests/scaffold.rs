@@ -1609,3 +1609,33 @@ fn init_with_dry_run_into_directory_with_files_expect_the_failure_of_a_real_run(
     assert_eq!(json(&dry)["error"]["kind"], "failure");
     assert!(stderr(&dry).contains("exists and is not empty"));
 }
+
+#[test]
+fn init_with_python_version_that_is_not_written_as_uv_reads_it_expect_usage_failure() {
+    let scratch = Scratch::new("init-python");
+
+    for version in ["3.012", "3.+12", "3.12.1", "3.11", "4.0", "3"] {
+        let output = scratch.spakky(&[
+            "init",
+            "app",
+            "--template",
+            "minimal",
+            "--python",
+            version,
+            "--no-sync",
+        ]);
+
+        assert_eq!(output.status.code(), Some(USAGE_EXIT_CODE), "{version}");
+        assert!(!scratch.path("app").exists(), "{version}");
+    }
+    let accepted = scratch.spakky(&[
+        "init",
+        "app",
+        "--template",
+        "minimal",
+        "--python",
+        "3.13",
+        "--no-sync",
+    ]);
+    assert!(accepted.status.success(), "{}", stderr(&accepted));
+}

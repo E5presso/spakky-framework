@@ -66,11 +66,11 @@ spakky init shop --template web --plugin logging
 
 | 옵션 | 뜻 |
 |------|----|
-| `<이름>` | 프로젝트 이름이자 만들 폴더 이름입니다. |
+| `<이름>` | 프로젝트 이름입니다. kebab-case로 바꾼 것이 `[project] name`이자 만들 폴더 이름입니다(`My_Shop`을 주면 `my-shop/`을 만듭니다). |
 | `-t`, `--template <이름>` | `web`, `cli`, `worker`, `minimal` |
 | `-p`, `--plugin <이름>` | 넣을 플러그인. 여러 번 줄 수 있습니다. 템플릿의 플러그인(`web`의 `fastapi`)은 적지 않아도 들어갑니다. |
 | `--package <이름>` | `src/` 아래의 Python 패키지 이름. 기본은 프로젝트 이름의 snake_case입니다. |
-| `--python <버전>` | 기본 `3.12` |
+| `--python <버전>` | 기본 `3.12`. `3.<숫자>` 모양이고 3.12 이상이어야 합니다. `3.012`, `3.12.1`, `3.11`은 종료 코드 2로 끝납니다. |
 | `--dir <폴더>` | 프로젝트 폴더를 만들 곳. 기본은 현재 폴더입니다. |
 | `--no-sync` | 파일만 씁니다. `uv`를 실행하지 않고, 의존성을 버전 없이 적습니다(`spakky-cli`만 하한을 적습니다). |
 | `--docker` | `Dockerfile`과 `.dockerignore`도 씁니다. |
@@ -637,7 +637,7 @@ spakky image --tag registry.example.com/shop:1.0 --push
 | 옵션 | 뜻 |
 |------|----|
 | `--project <폴더>` | 프로젝트 폴더. 기본은 현재 폴더입니다. |
-| `-t`, `--tag <태그>` | 기본은 `<[project] name>:<version>`입니다. version이 없으면 `latest`입니다. |
+| `-t`, `--tag <태그>` | 기본은 `<[project] name>:<version>`입니다. version이 없으면 `latest`입니다. 빈 태그(`--tag ''`)는 종료 코드 2로 끝납니다. |
 | `--no-build` | 없는 파일만 만들고 빌드하지 않습니다. |
 | `--engine docker\|podman` | 기본 `docker` |
 | `--push` | 빌드 뒤에 `<엔진> push <태그>`를 실행합니다. `--no-build`와 함께 쓸 수 없습니다. |
@@ -775,13 +775,13 @@ cargo test --locked
 | `tests/projects.rs` | 4 | `pyproject.toml`에서 읽는 프로젝트와 애플리케이션 |
 | `tests/cli.rs` | 10 | `--help`, `--version`, 종료 코드, `pods`·`events`의 출력이 라이브러리의 결과와 같은지, 명령 앞뒤의 `--timings` |
 | `tests/catalog.rs` | 10 | `catalog.toml`이 저장소의 `plugins/*`, `core/*`와 맞는지, 패키지의 `env`와 `env_omitted`가 설정 클래스의 필드 전체와 같고 `required`가 기본값 없는 필드와 같은지, 템플릿의 실행 종류가 목록에 있는지, `needs_service`가 붙은 패키지, `generate` 종류의 `category`와 템플릿·종류의 `icon` |
-| `tests/scaffold.rs` | 40 | `init`, `add`, `remove`, `generate`를 임시 폴더에서 `--no-sync`로 실행한 결과, `init`의 질문, 짧은 패키지 이름과 46자 패키지 이름에서 import가 접히는 자리, 만든 README의 실행 안내, `--path`가 패키지 밖일 때의 거부, 가상 환경이 없을 때 `uv`를 실행하지 않는지, `sqlalchemy`와 함께 들어가고 빠지는 `aiosqlite`, 출력의 `project`(이름)와 `directory`(절대 경로), `--path`에 `\`를 줘도 `files`가 `/`로 나오는지, `init --dry-run`이 파일을 쓰지 않고 만들 파일과 의존성을 내는지, 이미 있던 폴더에서 `uv`가 실패했을 때 `uv`가 만든 `.venv`·`uv.lock`만 지우는지 |
+| `tests/scaffold.rs` | 41 | `init`, `add`, `remove`, `generate`를 임시 폴더에서 `--no-sync`로 실행한 결과, `init`의 질문, 짧은 패키지 이름과 46자 패키지 이름에서 import가 접히는 자리, 만든 README의 실행 안내, `--path`가 패키지 밖일 때의 거부, 가상 환경이 없을 때 `uv`를 실행하지 않는지, `sqlalchemy`와 함께 들어가고 빠지는 `aiosqlite`, 출력의 `project`(이름)와 `directory`(절대 경로), `--path`에 `\`를 줘도 `files`가 `/`로 나오는지, `init --dry-run`이 파일을 쓰지 않고 만들 파일과 의존성을 내는지, 이미 있던 폴더에서 `uv`가 실패했을 때 `uv`가 만든 `.venv`·`uv.lock`만 지우는지, `--python 3.012` 같은 버전의 거부 |
 | `tests/run.rs` | 20 | `run --print`가 실행 종류와 옵션마다 내는 명령, `[tool.spakky.run]`이 없을 때의 오류, 가짜 `uv`로 본 `run`·`test`의 인자와 종료 코드, `SIGTERM`·`SIGINT` 전달, `--watch`의 종료 |
 | `tests/watch.rs` | 5 | 다시 띄우는 파일과 무시하는 경로(`.venv`, `__pycache__`, `.git`, 에디터 임시 파일), 실행 중에 생기면 감시를 더하는 폴더 |
 | `tests/check.rs` | 8 | `check`의 줄 형식, 요약, 종료 코드, `--strict`, `--json`, 진단이 `pods`의 `findings`와 이벤트 흐름의 진단과 같은지 |
 | `tests/routes.rs` | 16 | `tests/routes/`의 Python 파일에서 읽은 HTTP·WebSocket·gRPC·CLI·이벤트·태스크 엔드포인트, 이름만 같은 데코레이터, `<dynamic>`, actuator 경로 |
 | `tests/info.rs` | 8 | `uv.lock`이 있을 때와 없을 때의 패키지와 버전, 프로젝트 밖에서의 출력, `uv` 버전 |
-| `tests/image.rs` | 16 | `image --no-build`와 `init --docker`가 쓰는 파일, `.dockerignore`가 `.env.*`를 빼고 `.env.example`을 남기는지, 이미 있는 `Dockerfile`, 가짜 엔진으로 본 `build`·`push`의 인자와 실패 |
+| `tests/image.rs` | 17 | `image --no-build`와 `init --docker`가 쓰는 파일, `.dockerignore`가 `.env.*`를 빼고 `.env.example`을 남기는지, 이미 있는 `Dockerfile`, 가짜 엔진으로 본 `build`·`push`의 인자와 실패, 빈 `--tag`의 거부 |
 | `tests/manifest.rs` | 7 | `remove --no-sync`가 뺀 줄과 그 줄의 주석만 지우는지(가운데·첫·마지막 원소, 한 줄 배열, 빈 줄로 떨어진 주석, 위아래가 빈 줄인 주석) |
 | `tests/envfile.rs` | 6 | `.env.example`에 구간이 없거나 끝 표시가 없을 때 그대로 두는지, `\r\n` 보존, 사용자가 고친 구간 |
 | `tests/naming.rs` | 6 | Python 키워드 이름(`None`, `True`, `import`)을 거부하거나, 만든 파일이 모두 파싱되는지 |

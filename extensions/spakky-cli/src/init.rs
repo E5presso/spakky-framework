@@ -347,6 +347,11 @@ fn check_python(version: &str) -> Result<(), Failure> {
     let supported = version
         .split_once('.')
         .filter(|(major, _)| *major == PYTHON_MAJOR)
+        // Digits only and no leading zero: `3.012` and `3.+12` parse as numbers,
+        // and `uv` and `.python-version` read neither as 3.12.
+        .filter(|(_, minor)| {
+            !minor.starts_with('0') && minor.bytes().all(|byte| byte.is_ascii_digit())
+        })
         .and_then(|(_, minor)| minor.parse::<u32>().ok())
         .is_some_and(|minor| minor >= OLDEST_PYTHON_MINOR);
     if supported {

@@ -377,3 +377,16 @@ mod with_a_fake_engine {
         assert!(!scratch.path("docker.log").exists());
     }
 }
+
+#[test]
+fn image_with_an_empty_tag_expect_usage_failure_and_nothing_written() {
+    let scratch = Scratch::new("image-empty-tag");
+    project(&scratch, "asgi", "shop.main:api");
+
+    for tag in ["", "  "] {
+        let output = scratch.spakky(&["image", "--no-build", "--tag", tag]);
+
+        assert_eq!(output.status.code(), Some(2), "'{tag}'");
+        assert!(!scratch.path("Dockerfile").exists(), "'{tag}'");
+    }
+}

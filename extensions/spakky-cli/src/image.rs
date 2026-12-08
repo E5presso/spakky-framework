@@ -101,6 +101,11 @@ pub fn image(
     let manifest = Manifest::read(&project)?;
     let name = manifest.name();
     let tag = match (&options.tag, &name) {
+        (Some(tag), _) if tag.trim().is_empty() => {
+            return Err(Failure::usage(
+                "the image tag is empty: pass --tag <name>:<version>, or leave --tag out",
+            ));
+        }
         (Some(tag), _) => tag.clone(),
         (None, Some(name)) => format!(
             "{name}:{}",
