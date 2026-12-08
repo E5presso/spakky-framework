@@ -5,12 +5,13 @@ import inspect
 import pickle
 import sys
 import typing
-from typing import Annotated, ClassVar, Literal
+from typing import Annotated, ClassVar, Literal, override
 
 import pytest
 from pydantic import BaseModel, TypeAdapter, ValidationError
 from pydantic import Field as PydanticField
 
+from spakky.core.pod.annotations.pod import Pod
 from spakky.core.common.mutability import (
     MISSING,
     ConflictingFieldDefaultError,
@@ -458,6 +459,130 @@ def test_field_named_values_expect_accepted() -> None:
         values: int
 
     assert Frame(values=2).values == 2
+
+
+def test_own_init_calling_super_without_arguments_expect_fields_untouched() -> None:
+    """직접 쓴 __init__이 super().__init__()을 인자 없이 불러도 실패하지 않는다."""
+
+    class Label(Mutable):
+        text: str
+
+        def __init__(self, text: str) -> None:
+            super().__init__()
+            self.text = text
+
+    assert Label("a").text == "a"
+
+
+def test_own_init_calling_parent_constructor_expect_only_parent_fields_set() -> None:
+    """직접 쓴 __init__이 부모 생성자를 부르면 부모의 필드만 채워진다."""
+
+    class Parent(Mutable):
+        a: int
+        b: int = 0
+
+    class Child(Parent):
+        c: int = 10
+
+        def __init__(self, c: int) -> None:
+            self.c = c
+            super().__init__(a=1)
+
+    child = Child(5)
+
+    assert (child.a, child.b, child.c) == (1, 0, 5)
+
+
+def test_inspect_signature_of_callable_instance_expect_call_signature() -> None:
+    """__call__이 있는 인스턴스의 시그니처는 생성자가 아니라 __call__의 것이다."""
+
+    class Handler(Immutable):
+        name: str
+
+        def __call__(self, request: int) -> str:
+            return f"{self.name}:{request}"
+
+    assert list(inspect.signature(Handler(name="x")).parameters) == ["request"]
+
+
+def test_inspect_signature_of_own_init_subclass_expect_own_parameters() -> None:
+    """__init__을 직접 쓴 하위 클래스의 시그니처는 부모의 필드가 아니라 그 __init__의 것이다."""
+
+    class Parent(Mutable):
+        a: int
+
+    class Child(Parent):
+        def __init__(self, raw: str) -> None:
+            self.a = int(raw)
+
+    assert list(inspect.signature(Child).parameters) == ["raw"]
+
+
+def test_constructor_called_with_signature_defaults_expect_factory_called() -> None:
+    """inspect.signature의 기본값을 그대로 넘기면 팩토리 필드는 팩토리로 채워진다."""
+
+    class Basket(Mutable):
+        owner: str
+        items: list[str] = field(default_factory=list)
+
+    bound = inspect.signature(Basket).bind(owner="a")
+    bound.apply_defaults()
+
+    assert Basket(**bound.arguments).items == []
+
+
+def test_constructor_rejected_keywords_expect_nothing_assigned() -> None:
+    """모르는 키워드나 빠진 필드가 있으면 어떤 필드도 대입하지 않고 실패한다."""
+    assigned: list[str] = []
+
+    class Tracked(Mutable):
+        a: int
+        b: int
+
+        @override
+        def __setattr__(self, name: str, value: object) -> None:
+            assigned.append(name)
+            super().__setattr__(name, value)
+
+    with pytest.raises(UnexpectedArgumentError):
+        Tracked(a=1, b=2, c=3)  # type: ignore[call-arg] - 없는 인자를 시험한다
+    with pytest.raises(MissingArgumentError):
+        Tracked(a=1)  # type: ignore[call-arg] - 필수 인자를 빼는 것을 시험한다
+
+    assert assigned == []
+
+
+def test_constructor_qualname_expect_class_name() -> None:
+    """생성자의 __qualname__이 그 클래스의 이름을 담아 traceback에서 구분된다."""
+
+    class Money(Immutable):
+        amount: int
+
+    assert Money.__init__.__qualname__.endswith("Money.__init__")
+
+
+def test_pod_on_model_without_fields_expect_registered() -> None:
+    """필드가 없는 Mutable 하위 클래스는 인자 없는 생성자를 가져 Pod로 등록된다."""
+
+    @Pod()
+    class Registry(Mutable):
+        pass
+
+    assert Pod.exists(Registry)
+    assert list(inspect.signature(Registry).parameters) == []
+
+
+def test_post_init_on_all_required_fields_expect_called_after_fields_set() -> None:
+    """모든 필드가 필수인 클래스도 필드를 채운 뒤 __post_init__을 부른다."""
+
+    class Range(Immutable):
+        low: int
+        high: int
+
+        def __post_init__(self) -> None:
+            object.__setattr__(self, "low", min(self.low, self.high))
+
+    assert Range(low=5, high=3).low == 3
 
 
 def test_pydantic_round_trip_expect_same_fields() -> None:
