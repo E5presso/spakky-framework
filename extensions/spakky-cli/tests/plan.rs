@@ -72,6 +72,23 @@ fn rollback_of_a_created_root_expect_root_removed_with_later_additions() {
 }
 
 #[test]
+fn rollback_of_a_root_below_new_directories_expect_only_the_created_ones_removed() {
+    let scratch = Scratch::new("plan-parents");
+    scratch.write("mine/kept.txt", "mine\n");
+    let mut inside_new = Plan::new(&scratch.path("d1/d2/project"));
+    inside_new.add("pyproject.toml", String::new());
+    let mut inside_mine = Plan::new(&scratch.path("mine/d2/project"));
+    inside_mine.add("pyproject.toml", String::new());
+
+    inside_new.write().expect("write the plan").rollback();
+    inside_mine.write().expect("write the plan").rollback();
+
+    assert!(!scratch.path("d1").exists());
+    assert!(!scratch.path("mine/d2").exists());
+    assert_eq!(scratch.read("mine/kept.txt"), "mine\n");
+}
+
+#[test]
 fn parse_name_in_three_spellings_expect_same_name() {
     let expected = Name::parse("PlaceOrder").expect("a valid name");
 

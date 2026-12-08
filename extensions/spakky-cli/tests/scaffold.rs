@@ -455,6 +455,50 @@ fn init_with_failing_or_missing_uv_expect_failure_and_project_removed() {
 }
 
 #[test]
+fn init_into_existing_directory_with_failing_uv_expect_only_what_this_run_made_removed() {
+    let scratch = Scratch::new("init-uv-fails-in-place");
+    // A `uv` that leaves an environment and a lock file behind before it fails.
+    let failing = scratch.script(
+        "uv-leaves",
+        "mkdir -p .venv/bin\ntouch .venv/bin/python uv.lock\nexit 3\n",
+    );
+    scratch.write("empty/.keep", "");
+    std::fs::remove_file(scratch.path("empty/.keep")).expect("empty the directory");
+    scratch.write("taken/notes.txt", "mine\n");
+    scratch.write("taken/uv.lock", "mine\n");
+
+    let empty = scratch.spakky_with(
+        &["init", "empty", "--template", "minimal"],
+        &[("SPAKKY_UV", &failing)],
+    );
+    let taken = scratch.spakky_with(
+        &["init", "taken", "--template", "minimal", "--force"],
+        &[("SPAKKY_UV", &failing)],
+    );
+    let nested = scratch.spakky_with(
+        &["init", "app", "--template", "minimal", "--dir", "d1/d2"],
+        &[("SPAKKY_UV", &failing)],
+    );
+
+    assert_eq!(empty.status.code(), Some(FAILURE_EXIT_CODE));
+    assert_eq!(taken.status.code(), Some(FAILURE_EXIT_CODE));
+    assert_eq!(nested.status.code(), Some(FAILURE_EXIT_CODE));
+    let left = |directory: &str| {
+        let mut names: Vec<String> = std::fs::read_dir(scratch.path(directory))
+            .expect("the directory was there before and stays")
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    };
+    assert_eq!(left("empty"), Vec::<String>::new());
+    assert_eq!(left("taken"), ["notes.txt", "uv.lock"]);
+    assert_eq!(scratch.read("taken/uv.lock"), "mine\n");
+    assert!(!scratch.path("d1").exists());
+}
+
+#[test]
 fn add_without_uv_expect_dependencies_appended_in_place_and_environment_block() {
     let scratch = Scratch::new("add");
     scratch.write(

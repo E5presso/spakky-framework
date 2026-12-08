@@ -90,9 +90,16 @@ impl Plan {
                 conflicts.join(", ")
             )));
         }
+        if dangling(&self.root) {
+            return Err(Failure::failed(format!(
+                "{} is a symbolic link to a directory that does not exist; nothing is written through it",
+                self.root.display()
+            )));
+        }
         let mut written = Written {
             root: self.root.clone(),
-            root_created: !self.root.exists(),
+            // A link at the root, even one that leads nowhere, was there before this run.
+            root_created: !occupied(&self.root),
             files: Vec::new(),
             directories: Vec::new(),
         };
@@ -154,12 +161,13 @@ impl Written {
     /// Remove what the plan created. Directories that hold something else stay.
     ///
     /// When the plan created its root, the whole root goes, with whatever a
-    /// later step (`uv`) put inside it.
+    /// later step (`uv`) put inside it, and so do the directories above the
+    /// root that the plan had to create (`--dir d1/d2`). What was there before
+    /// the plan was written is never removed.
     pub fn rollback(&self) {
         if self.root_created {
             // A root that is already gone needs no removal.
             let _ = fs::remove_dir_all(&self.root);
-            return;
         }
         for file in &self.files {
             // A file that is already gone needs no removal.

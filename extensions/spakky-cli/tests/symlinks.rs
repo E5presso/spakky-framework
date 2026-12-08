@@ -121,3 +121,19 @@ fn image_with_dangling_dockerfile_or_dockerignore_expect_nothing_outside() {
     assert!(String::from_utf8_lossy(&refused.stderr).contains("symbolic link"));
     assert!(outside(&scratch).is_empty());
 }
+
+#[test]
+fn init_onto_dangling_link_for_the_project_directory_expect_failure_and_the_link_kept() {
+    let scratch = Scratch::new("symlinks");
+    dangle(&scratch, "dang", "target");
+
+    let output = scratch.spakky(&["init", "dang", "--template", "minimal", "--no-sync"]);
+
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("symbolic link"));
+    assert!(
+        std::fs::symlink_metadata(scratch.path("dang")).is_ok(),
+        "the link is not this command's to remove"
+    );
+    assert!(outside(&scratch).is_empty());
+}

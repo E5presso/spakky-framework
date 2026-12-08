@@ -12,7 +12,7 @@ use crate::failure::Failure;
 use crate::image;
 use crate::layout::DEFAULT_WIDTH;
 use crate::naming::Name;
-use crate::plan::Plan;
+use crate::plan::{Plan, occupied};
 use crate::prompt::Prompt;
 use crate::run::absolute;
 use crate::templates::Templates;
@@ -37,6 +37,8 @@ const DEVELOPMENT_TOOLS: [&str; 5] = [
     concat!("spakky-cli>=", env!("CARGO_PKG_VERSION")),
 ];
 const PYTHON_EXTENSION: &str = ".py";
+/// What `uv add` creates in a project directory: its environment and its lock file.
+const UV_LEAVES: [&str; 2] = [".venv", "uv.lock"];
 
 const NAME_QUESTION: &str = "Project name";
 const TEMPLATE_QUESTION: &str = "Template";
@@ -235,6 +237,11 @@ pub fn init(
             )));
         }
     } else {
+        // What `uv` creates in a directory that was there before is taken back too.
+        let present: Vec<bool> = UV_LEAVES
+            .iter()
+            .map(|name| occupied(&root.join(name)))
+            .collect();
         let written = plan.write()?;
         if options.sync {
             let python: Vec<String> = plan
@@ -247,6 +254,11 @@ pub fn init(
                 .and_then(|()| uv.add(&root, &development, true))
                 .and_then(|()| uv.tidy(&root, &python));
             if let Err(failure) = installed {
+                for (name, was_present) in UV_LEAVES.iter().zip(present) {
+                    if !was_present {
+                        remove(&root.join(name));
+                    }
+                }
                 written.rollback();
                 return Err(failure);
             }
@@ -348,4 +360,17 @@ fn check_python(version: &str) -> Result<(), Failure> {
 
 fn holds_files(directory: &std::path::Path) -> bool {
     fs::read_dir(directory).is_ok_and(|mut entries| entries.next().is_some())
+}
+
+/// Remove a file or a directory with what it holds; a link is removed, not what it leads to.
+fn remove(path: &std::path::Path) {
+    let Ok(metadata) = fs::symlink_metadata(path) else {
+        return;
+    };
+    // Something that cannot be removed stays; the failure of `uv` is what gets reported.
+    let _ = if metadata.is_dir() {
+        fs::remove_dir_all(path)
+    } else {
+        fs::remove_file(path)
+    };
 }
