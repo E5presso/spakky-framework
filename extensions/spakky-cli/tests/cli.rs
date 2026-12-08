@@ -102,6 +102,49 @@ fn pods_expect_pod_tree_and_findings_as_indented_json() {
     assert!(stderr(&timed).starts_with("files "));
 }
 
+/// 0.3.0 took `--timings` anywhere on the command line, any number of times.
+#[test]
+fn timings_before_and_after_the_command_expect_same_output_and_times_on_stderr() {
+    let project = Project::write();
+    let scratch = Scratch::new("timings");
+    let root = project.root.to_string_lossy();
+    let root: &str = &root;
+
+    for command in ["pods", "events"] {
+        let plain = scratch.spakky(&[command, root]);
+        assert!(plain.status.success());
+        assert!(stderr(&plain).is_empty());
+        let placements: [&[&str]; 4] = [
+            &["--timings", command, root],
+            &[command, "--timings", root],
+            &[command, root, "--timings"],
+            &["--timings", command, root, "--timings"],
+        ];
+        for arguments in placements {
+            let timed = scratch.spakky(arguments);
+
+            assert!(timed.status.success(), "{arguments:?}: {}", stderr(&timed));
+            assert_eq!(stdout(&timed), stdout(&plain), "{arguments:?}");
+            assert!(stderr(&timed).starts_with("files "), "{arguments:?}");
+        }
+    }
+}
+
+#[test]
+fn timings_with_a_command_that_measures_nothing_expect_accepted_and_ignored() {
+    let scratch = Scratch::new("timings-ignored");
+
+    let before = scratch.spakky(&["--timings", "catalog"]);
+    let after = scratch.spakky(&["catalog", "--timings"]);
+    let plain = scratch.spakky(&["catalog"]);
+
+    assert!(before.status.success(), "{}", stderr(&before));
+    assert!(after.status.success(), "{}", stderr(&after));
+    assert_eq!(stdout(&before), stdout(&plain));
+    assert_eq!(stdout(&after), stdout(&plain));
+    assert!(stderr(&before).is_empty());
+}
+
 #[test]
 fn events_expect_event_flow_as_indented_json() {
     let project = Project::write();

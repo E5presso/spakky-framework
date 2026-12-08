@@ -9,7 +9,7 @@ Spakky VS Code 확장과 `spakky` CLI(0.2.2까지는 `spakky-analyzer`)의 변�
 - `spakky generate <종류> <이름>`(줄여서 `spakky g`)이 클래스 하나와 그 테스트를 만듭니다. 종류는 `entity`, `aggregate`, `value-object`, `domain-event`, `integration-event`, `usecase`, `command`, `query`, `repository`, `controller`, `grpc-controller`, `cli-controller`, `event-handler`, `task-handler`, `aspect`, `pod`, `configuration`, `plugin`입니다.
 - `spakky catalog`가 템플릿, 플러그인, `generate`의 종류를 나열합니다.
 - `spakky --help`, `spakky <명령> --help`, `spakky --version`이 됩니다.
-- `--timings`는 `spakky pods . --timings`처럼 명령 뒤에만 씁니다. 0.3.0까지 되던 `spakky --timings pods .`는 사용법 오류(종료 코드 2)가 됩니다. `pods`, `events`의 JSON 출력과 `serve`의 동작은 전과 같습니다.
+- `pods`, `events`의 JSON 출력과 `serve`의 동작은 전과 같습니다. `--timings`도 0.3.0처럼 명령 앞(`spakky --timings pods .`)과 뒤(`spakky pods . --timings`) 어디에나 쓸 수 있습니다. 인자가 틀렸을 때 stderr에 쓰는 사용법 문구는 바뀌었습니다.
 - VS Code 확장은 버전만 올립니다.
 
 ## 0.3.0

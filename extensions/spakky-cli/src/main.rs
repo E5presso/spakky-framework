@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
 
-use clap::{Args, Parser, Subcommand};
+use clap::{ArgAction, Args, Parser, Subcommand};
 use serde::Serialize;
 use serde_json::json;
 use spakky_cli::catalog::{Catalog, Package};
@@ -32,6 +32,12 @@ use spakky_cli::uv::Uv;
 #[derive(Parser)]
 #[command(name = "spakky", version, arg_required_else_help = true)]
 struct Cli {
+    /// Write how long each step of `pods` and `events` took to stderr.
+    ///
+    /// Accepted before and after the command and more than once, as the
+    /// command line of 0.3.0 did; the other commands ignore it.
+    #[arg(long, global = true, hide = true, action = ArgAction::Count)]
+    timings: u8,
     #[command(subcommand)]
     command: Command,
 }
@@ -41,8 +47,10 @@ enum Command {
     /// Run the language server on standard input and output
     Serve,
     /// Print the pods of a project and what is injected where, as JSON
+    #[command(after_help = TIMINGS_HELP)]
     Pods(Analysis),
     /// Print the event flow of a project, as JSON
+    #[command(after_help = TIMINGS_HELP)]
     Events(Analysis),
     /// List the plugins, project templates and generate kinds
     Catalog(CatalogArguments),
@@ -61,10 +69,10 @@ enum Command {
 struct Analysis {
     /// Directory to analyze
     root: PathBuf,
-    /// Write how long each step took to stderr
-    #[arg(long)]
-    timings: bool,
 }
+
+/// The global `--timings` is hidden from the commands it does nothing for.
+const TIMINGS_HELP: &str = "Also:\n      --timings  Write how long each step took to stderr";
 
 #[derive(Args)]
 struct CatalogArguments {
@@ -146,7 +154,9 @@ struct GenerateArguments {
 }
 
 fn main() -> ExitCode {
-    match Cli::parse().command {
+    let cli = Cli::parse();
+    let timings = cli.timings > 0;
+    match cli.command {
         Command::Serve => match server::run() {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
@@ -154,8 +164,8 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
-        Command::Pods(arguments) => analyze(&arguments, true),
-        Command::Events(arguments) => analyze(&arguments, false),
+        Command::Pods(arguments) => analyze(&arguments, true, timings),
+        Command::Events(arguments) => analyze(&arguments, false, timings),
         Command::Catalog(arguments) => finish(Catalog::load(), arguments.json, describe_catalog),
         Command::Init(arguments) => finish(run_init(&arguments), arguments.json, describe_init),
         Command::Add(arguments) => finish(
@@ -176,7 +186,7 @@ fn main() -> ExitCode {
     }
 }
 
-fn analyze(arguments: &Analysis, pods: bool) -> ExitCode {
+fn analyze(arguments: &Analysis, pods: bool, timings: bool) -> ExitCode {
     let root: &Path = &arguments.root;
     let started = Instant::now();
     let modules = match load(root, None) {
@@ -210,7 +220,7 @@ fn analyze(arguments: &Analysis, pods: bool) -> ExitCode {
     };
     let analyzed = started.elapsed();
     println!("{output:#}");
-    if arguments.timings {
+    if timings {
         eprintln!(
             "files {}  parse {:.3}s  symbols {:.3}s  analysis {:.3}s  total {:.3}s",
             modules.len(),
