@@ -128,6 +128,9 @@ struct InitArguments {
     /// Also write a Dockerfile and a .dockerignore (see `spakky image`)
     #[arg(long)]
     docker: bool,
+    /// Only list the files and dependencies of the project: write nothing, do not run uv
+    #[arg(long)]
+    dry_run: bool,
     /// Print the result as JSON
     #[arg(long)]
     json: bool,
@@ -465,6 +468,7 @@ fn run_init(arguments: &InitArguments) -> Result<InitReport, Failure> {
         sync: !arguments.no_sync,
         force: arguments.force,
         docker: arguments.docker,
+        dry_run: arguments.dry_run,
     };
     // Questions go to stderr, so only stdin and stderr have to be a terminal.
     let interactive = std::io::stdin().is_terminal() && std::io::stderr().is_terminal();
@@ -575,6 +579,16 @@ fn describe_packages(packages: &[Package]) -> String {
 }
 
 fn describe_init(report: &InitReport) -> String {
+    if report.dry_run {
+        let mut text = format!(
+            "Would create {} ({} template) in {}\n",
+            report.project, report.template, report.directory
+        );
+        text += &describe_files(&report.files);
+        text += &describe_names("Dependencies", &report.dependencies);
+        text += &describe_names("Development dependencies", &report.dev_dependencies);
+        return text;
+    }
     let mut text = format!(
         "Created {} ({} template) in {}\n",
         report.project, report.template, report.directory

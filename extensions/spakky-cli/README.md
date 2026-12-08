@@ -75,6 +75,7 @@ spakky init shop --template web --plugin logging
 | `--no-sync` | 파일만 씁니다. `uv`를 실행하지 않고, 의존성을 버전 없이 적습니다(`spakky-cli`만 하한을 적습니다). |
 | `--docker` | `Dockerfile`과 `.dockerignore`도 씁니다. |
 | `--force` | 프로젝트 폴더가 비어 있지 않아도 진행합니다. 쓰려는 파일이 이미 있으면 덮어쓰지 않고 오류로 끝납니다. |
+| `--dry-run` | 만들 파일과 의존성만 냅니다. 파일을 쓰지 않고 `uv`를 실행하지 않습니다. 이름, 템플릿, 플러그인, Python 버전이 틀렸거나 프로젝트 폴더가 비어 있지 않으면 실제 실행과 같은 오류로 끝납니다. |
 | `--json` | 결과를 JSON으로 냅니다. |
 
 - 이름과 템플릿이 없으면 터미널에서는 물어봅니다. 이때 `--plugin`도 없으면 플러그인도 고르게 합니다. 터미널이 아니면(CI, 파이프) 묻지 않고, 빠진 값을 알려 주며 종료 코드 2로 끝납니다.
@@ -122,9 +123,24 @@ spakky init shop --template web --plugin logging
     "src/shop/main.py",
     "tests/conftest.py",
     "tests/interfaces/http/test_greeting_controller.py"
+  ],
+  "dry_run": false,
+  "dependencies": [
+    "spakky",
+    "spakky-fastapi",
+    "spakky-logging"
+  ],
+  "dev_dependencies": [
+    "pytest",
+    "pytest-asyncio",
+    "ruff",
+    "pyrefly",
+    "spakky-cli>=0.4.0"
   ]
 }
 ```
+
+`dependencies`와 `dev_dependencies`는 `pyproject.toml`에 들어가는 배포 패키지 이름입니다. `--dry-run`이면 `dry_run`이 `true`, `synced`가 `false`이고, `files`는 만들 파일입니다. VS Code 확장의 새 프로젝트 화면이 이 출력으로 미리보기를 그립니다.
 
 `--json` 출력에서 같은 뜻의 값은 모든 명령이 같은 키로 냅니다.
 
@@ -259,7 +275,7 @@ spakky g controller Order --dry-run
 
 ## 목록 보기: `spakky catalog`
 
-템플릿, 플러그인, 코어 패키지, `generate`의 종류, 실행 종류를 냅니다. `--json`이면 `{"templates": [...], "core": [...], "plugins": [...], "generate": [...], "run": [...]}`이고, 플러그인마다 `name`, `package`, `description`, `category`, `core`(함께 넣는 코어 패키지), `dependencies`(함께 넣고 함께 빼는 그 밖의 패키지), `needs_service`(시작할 때 연결하는 서버, 있을 때만), `env_prefix`, `env_note`(`.env.example`의 그 구간 위에 적는 주석, 있을 때만), `env`(`name`, `example`, `required`, `set`)가 있습니다. `required`는 값이 없으면 시작하지 못하는 변수이고, `set`은 기본값이 있지만 `.env.example`에 주석 없이 적는 변수입니다.
+템플릿, 플러그인, 코어 패키지, `generate`의 종류, 실행 종류를 냅니다. `--json`이면 `{"templates": [...], "core": [...], "plugins": [...], "generate": [...], "run": [...]}`입니다. 템플릿마다 `name`, `description`, `icon`(에디터가 그리는 codicon 이름, `globe`), `plugins`, `dev`, `run`이 있고, `generate`의 종류마다 `name`, `aliases`, `description`, `category`(에디터가 종류를 묶는 레이어: `domain`, `application`, `interfaces`, `infrastructure`, `plugin`), `icon`, `directory`, `suffix`, `requires`가 있습니다. 플러그인마다 `name`, `package`, `description`, `category`, `core`(함께 넣는 코어 패키지), `dependencies`(함께 넣고 함께 빼는 그 밖의 패키지), `needs_service`(시작할 때 연결하는 서버, 있을 때만), `env_prefix`, `env_note`(`.env.example`의 그 구간 위에 적는 주석, 있을 때만), `env`(`name`, `example`, `required`, `set`)가 있습니다. `required`는 값이 없으면 시작하지 못하는 변수이고, `set`은 기본값이 있지만 `.env.example`에 주석 없이 적는 변수입니다.
 
 `run`은 `[tool.spakky.run] kind`에 쓸 수 있는 값의 목록입니다. 항목마다 `kind`, `description`, `target`(target의 모양, `<module>:<attribute>`), `command`(`uv run` 뒤에 오는 명령, `{target}` 자리에 target이 들어갑니다), `module`과 `arguments`(디버거가 실행할 Python 모듈과 인자), `container`(이미지 안에서 명령 뒤에 붙는 인자), `port`(이미지가 여는 포트, `asgi`만)가 있습니다.
 
@@ -758,8 +774,8 @@ cargo test --locked
 | `tests/shop.rs` | 2 | 주문 예제의 Pod 트리와 이벤트 흐름 JSON |
 | `tests/projects.rs` | 4 | `pyproject.toml`에서 읽는 프로젝트와 애플리케이션 |
 | `tests/cli.rs` | 10 | `--help`, `--version`, 종료 코드, `pods`·`events`의 출력이 라이브러리의 결과와 같은지, 명령 앞뒤의 `--timings` |
-| `tests/catalog.rs` | 9 | `catalog.toml`이 저장소의 `plugins/*`, `core/*`와 맞는지, 패키지의 `env`와 `env_omitted`가 설정 클래스의 필드 전체와 같고 `required`가 기본값 없는 필드와 같은지, 템플릿의 실행 종류가 목록에 있는지, `needs_service`가 붙은 패키지 |
-| `tests/scaffold.rs` | 37 | `init`, `add`, `remove`, `generate`를 임시 폴더에서 `--no-sync`로 실행한 결과, `init`의 질문, 짧은 패키지 이름과 46자 패키지 이름에서 import가 접히는 자리, 만든 README의 실행 안내, `--path`가 패키지 밖일 때의 거부, 가상 환경이 없을 때 `uv`를 실행하지 않는지, `sqlalchemy`와 함께 들어가고 빠지는 `aiosqlite`, 출력의 `project`(이름)와 `directory`(절대 경로), `--path`에 `\`를 줘도 `files`가 `/`로 나오는지 |
+| `tests/catalog.rs` | 10 | `catalog.toml`이 저장소의 `plugins/*`, `core/*`와 맞는지, 패키지의 `env`와 `env_omitted`가 설정 클래스의 필드 전체와 같고 `required`가 기본값 없는 필드와 같은지, 템플릿의 실행 종류가 목록에 있는지, `needs_service`가 붙은 패키지, `generate` 종류의 `category`와 템플릿·종류의 `icon` |
+| `tests/scaffold.rs` | 39 | `init`, `add`, `remove`, `generate`를 임시 폴더에서 `--no-sync`로 실행한 결과, `init`의 질문, 짧은 패키지 이름과 46자 패키지 이름에서 import가 접히는 자리, 만든 README의 실행 안내, `--path`가 패키지 밖일 때의 거부, 가상 환경이 없을 때 `uv`를 실행하지 않는지, `sqlalchemy`와 함께 들어가고 빠지는 `aiosqlite`, 출력의 `project`(이름)와 `directory`(절대 경로), `--path`에 `\`를 줘도 `files`가 `/`로 나오는지, `init --dry-run`이 파일을 쓰지 않고 만들 파일과 의존성을 내는지 |
 | `tests/run.rs` | 20 | `run --print`가 실행 종류와 옵션마다 내는 명령, `[tool.spakky.run]`이 없을 때의 오류, 가짜 `uv`로 본 `run`·`test`의 인자와 종료 코드, `SIGTERM`·`SIGINT` 전달, `--watch`의 종료 |
 | `tests/watch.rs` | 5 | 다시 띄우는 파일과 무시하는 경로(`.venv`, `__pycache__`, `.git`, 에디터 임시 파일), 실행 중에 생기면 감시를 더하는 폴더 |
 | `tests/check.rs` | 8 | `check`의 줄 형식, 요약, 종료 코드, `--strict`, `--json`, 진단이 `pods`의 `findings`와 이벤트 흐름의 진단과 같은지 |

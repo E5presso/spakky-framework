@@ -58,6 +58,8 @@ pub struct InitOptions {
     pub force: bool,
     /// Whether the project gets a `Dockerfile` and a `.dockerignore`.
     pub docker: bool,
+    /// Whether to only say what would be created: no file is written and `uv` is not run.
+    pub dry_run: bool,
 }
 
 /// What `spakky init` asks when someone is there to answer.
@@ -104,6 +106,12 @@ pub struct InitReport {
     pub synced: bool,
     /// The files created, relative to `directory`.
     pub files: Vec<String>,
+    /// Whether nothing was written: the report is what the command would do.
+    pub dry_run: bool,
+    /// The distributions the project depends on, the framework first.
+    pub dependencies: Vec<String>,
+    /// The distributions of the development group.
+    pub dev_dependencies: Vec<String>,
 }
 
 /// Create the project. `prompt` is someone to ask for what `options` leaves out, if anyone is there.
@@ -218,20 +226,30 @@ pub fn init(
             plan.add(&path, content);
         }
     }
-    let written = plan.write()?;
-    if options.sync {
-        let python: Vec<String> = plan
-            .paths()
-            .into_iter()
-            .filter(|path| path.ends_with(PYTHON_EXTENSION))
-            .collect();
-        let installed = uv
-            .add(&root, &distributions, false)
-            .and_then(|()| uv.add(&root, &development, true))
-            .and_then(|()| uv.tidy(&root, &python));
-        if let Err(failure) = installed {
-            written.rollback();
-            return Err(failure);
+    if options.dry_run {
+        let conflicts = plan.conflicts();
+        if !conflicts.is_empty() {
+            return Err(Failure::failed(format!(
+                "refusing to overwrite existing files: {}",
+                conflicts.join(", ")
+            )));
+        }
+    } else {
+        let written = plan.write()?;
+        if options.sync {
+            let python: Vec<String> = plan
+                .paths()
+                .into_iter()
+                .filter(|path| path.ends_with(PYTHON_EXTENSION))
+                .collect();
+            let installed = uv
+                .add(&root, &distributions, false)
+                .and_then(|()| uv.add(&root, &development, true))
+                .and_then(|()| uv.tidy(&root, &python));
+            if let Err(failure) = installed {
+                written.rollback();
+                return Err(failure);
+            }
         }
     }
     Ok(InitReport {
@@ -243,8 +261,11 @@ pub fn init(
         python: options.python.clone(),
         directory: absolute(&root)?.display().to_string(),
         run,
-        synced: options.sync,
+        synced: options.sync && !options.dry_run,
         files: plan.paths(),
+        dry_run: options.dry_run,
+        dependencies: distributions,
+        dev_dependencies: development,
     })
 }
 

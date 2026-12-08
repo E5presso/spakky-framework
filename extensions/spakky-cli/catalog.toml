@@ -17,22 +17,27 @@
 
 # ---------------------------------------------------------------------------
 # Project templates
+#
+# `icon` is the name of the codicon an editor draws next to the template.
 # ---------------------------------------------------------------------------
 
 [[template]]
 name = "web"
+icon = "globe"
 description = "HTTP API served by FastAPI: one @ApiController and one @UseCase"
 plugins = ["fastapi"]
 run = { kind = "asgi", target = "{package}.main:api" }
 
 [[template]]
 name = "cli"
+icon = "terminal"
 description = "Command line application built on Typer: one @CliController and one @UseCase"
 plugins = ["typer"]
 run = { kind = "module", target = "{package}.main" }
 
 [[template]]
 name = "worker"
+icon = "checklist"
 description = "Celery worker: one @TaskHandler and one @UseCase"
 plugins = ["celery"]
 dev = ["celery-types"]
@@ -40,6 +45,7 @@ run = { kind = "celery", target = "{package}.main:celery" }
 
 [[template]]
 name = "minimal"
+icon = "symbol-class"
 description = "Core container only: one @UseCase resolved from the container"
 plugins = []
 run = { kind = "module", target = "{package}.main" }
@@ -534,10 +540,15 @@ env_omitted = [
 # `directory` is relative to the package (`src/<package>/`). `suffix` is
 # appended to the class name unless the name already ends with it.
 # `requires` lists the distributions the generated code imports.
+# `category` is the layer an editor lists the kind under (`domain`,
+# `application`, `interfaces`, `infrastructure`, or `plugin` for the kind
+# that writes a package of its own) and `icon` the codicon it draws.
 # ---------------------------------------------------------------------------
 
 [[generate]]
 name = "entity"
+category = "domain"
+icon = "symbol-class"
 description = "Entity identified by its uid (AbstractEntity)"
 directory = "domain/models"
 suffix = ""
@@ -545,6 +556,8 @@ requires = ["spakky-domain"]
 
 [[generate]]
 name = "aggregate"
+category = "domain"
+icon = "symbol-namespace"
 aliases = ["aggregate-root"]
 description = "Aggregate root that records domain events (AbstractAggregateRoot)"
 directory = "domain/models"
@@ -553,6 +566,8 @@ requires = ["spakky-domain"]
 
 [[generate]]
 name = "value-object"
+category = "domain"
+icon = "symbol-struct"
 aliases = ["vo"]
 description = "Immutable value compared by its fields (AbstractValueObject)"
 directory = "domain/models"
@@ -561,6 +576,8 @@ requires = ["spakky-domain"]
 
 [[generate]]
 name = "domain-event"
+category = "domain"
+icon = "symbol-event"
 description = "Event handled inside the bounded context (AbstractDomainEvent)"
 directory = "domain/events"
 suffix = ""
@@ -568,6 +585,8 @@ requires = ["spakky-domain"]
 
 [[generate]]
 name = "integration-event"
+category = "domain"
+icon = "broadcast"
 description = "Event sent to other services (AbstractIntegrationEvent)"
 directory = "domain/events"
 suffix = "IntegrationEvent"
@@ -575,6 +594,8 @@ requires = ["spakky-domain"]
 
 [[generate]]
 name = "usecase"
+category = "application"
+icon = "play"
 aliases = ["use-case"]
 description = "@UseCase with an async execute method"
 directory = "application/usecases"
@@ -583,6 +604,8 @@ requires = []
 
 [[generate]]
 name = "command"
+category = "application"
+icon = "symbol-method"
 description = "Command and its @UseCase (AbstractCommand, IAsyncCommandUseCase)"
 directory = "application/commands"
 suffix = "Command"
@@ -590,6 +613,8 @@ requires = ["spakky-domain"]
 
 [[generate]]
 name = "query"
+category = "application"
+icon = "search"
 description = "Query and its @UseCase (AbstractQuery, IAsyncQueryUseCase)"
 directory = "application/queries"
 suffix = "Query"
@@ -597,6 +622,8 @@ requires = ["spakky-domain"]
 
 [[generate]]
 name = "repository"
+category = "infrastructure"
+icon = "database"
 description = "In-memory @Repository of an aggregate that exists in the project (IAsyncGenericRepository)"
 directory = "infrastructure/repositories"
 suffix = "Repository"
@@ -604,6 +631,8 @@ requires = ["spakky-domain", "spakky-data"]
 
 [[generate]]
 name = "controller"
+category = "interfaces"
+icon = "globe"
 aliases = ["api-controller"]
 description = "FastAPI @ApiController with one route"
 directory = "interfaces/http"
@@ -612,6 +641,8 @@ requires = ["spakky-fastapi"]
 
 [[generate]]
 name = "grpc-controller"
+category = "interfaces"
+icon = "plug"
 description = "@GrpcController with one unary @rpc"
 directory = "interfaces/grpc"
 suffix = "GrpcController"
@@ -619,6 +650,8 @@ requires = ["spakky-grpc"]
 
 [[generate]]
 name = "cli-controller"
+category = "interfaces"
+icon = "terminal"
 description = "Typer @CliController with one @command"
 directory = "interfaces/cli"
 suffix = "CliController"
@@ -626,6 +659,8 @@ requires = ["spakky-typer"]
 
 [[generate]]
 name = "event-handler"
+category = "application"
+icon = "zap"
 description = "@EventHandler with one @on_event method for an event that exists in the project"
 directory = "application/handlers"
 suffix = "EventHandler"
@@ -633,6 +668,8 @@ requires = ["spakky-domain", "spakky-event"]
 
 [[generate]]
 name = "task-handler"
+category = "application"
+icon = "checklist"
 description = "@TaskHandler with one @task method"
 directory = "application/handlers"
 suffix = "TaskHandler"
@@ -640,6 +677,8 @@ requires = ["spakky-task"]
 
 [[generate]]
 name = "aspect"
+category = "infrastructure"
+icon = "layers"
 description = "Function annotation with its sync and async @Around aspects"
 directory = "aspects"
 suffix = "Aspect"
@@ -647,6 +686,8 @@ requires = []
 
 [[generate]]
 name = "pod"
+category = "application"
+icon = "symbol-misc"
 description = "Plain @Pod"
 directory = "application/services"
 suffix = ""
@@ -654,6 +695,8 @@ requires = []
 
 [[generate]]
 name = "configuration"
+category = "infrastructure"
+icon = "gear"
 aliases = ["config"]
 description = "@Configuration settings class read from environment variables"
 directory = "infrastructure/config"
@@ -662,6 +705,8 @@ requires = ["pydantic-settings"]
 
 [[generate]]
 name = "plugin"
+category = "plugin"
+icon = "extensions"
 description = "Plugin package skeleton with a spakky.plugins entry point"
 directory = ""
 suffix = ""

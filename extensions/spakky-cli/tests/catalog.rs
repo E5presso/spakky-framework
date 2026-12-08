@@ -393,3 +393,24 @@ fn services_and_dependencies_expect_names_and_no_framework_package() {
         ])
     );
 }
+
+#[test]
+fn kinds_and_templates_expect_a_layer_and_an_icon_for_an_editor() {
+    const LAYERS: [&str; 5] = [
+        "domain",
+        "application",
+        "interfaces",
+        "infrastructure",
+        "plugin",
+    ];
+    let catalog = Catalog::load().expect("load the catalog");
+
+    for kind in &catalog.generate {
+        assert!(LAYERS.contains(&kind.category.as_str()), "{}", kind.name);
+        assert!(!kind.icon.is_empty(), "{}", kind.name);
+        assert_eq!(kind.category == "plugin", kind.name == "plugin");
+    }
+    for template in &catalog.templates {
+        assert!(!template.icon.is_empty(), "{}", template.name);
+    }
+}

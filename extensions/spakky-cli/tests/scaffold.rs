@@ -1171,6 +1171,7 @@ fn init_options(scratch: &Scratch) -> spakky_cli::init::InitOptions {
         sync: false,
         force: false,
         docker: false,
+        dry_run: false,
     }
 }
 
@@ -1508,4 +1509,59 @@ fn init_expect_readme_that_runs_the_project_with_the_spakky_commands() {
         assert!(readme.contains("uv run spakky check "), "{template}");
         assert!(!readme.contains("uv run pytest"), "{template}");
     }
+}
+
+#[test]
+fn init_with_dry_run_expect_files_and_dependencies_listed_and_nothing_written() {
+    let scratch = Scratch::new("init-dry-run");
+
+    let dry = scratch.spakky(&[
+        "init",
+        "my-shop",
+        "--template",
+        "web",
+        "--plugin",
+        "sqlalchemy",
+        "--docker",
+        "--dry-run",
+        "--json",
+    ]);
+    let report = json(&dry);
+
+    assert_eq!(dry.status.code(), Some(0), "{}", stderr(&dry));
+    assert_eq!(report["dry_run"], true);
+    assert_eq!(report["synced"], false);
+    assert_eq!(report["project"], "my-shop");
+    assert_eq!(report["package"], "my_shop");
+    assert_eq!(strings(&report["plugins"]), ["fastapi", "sqlalchemy"]);
+    assert_eq!(
+        strings(&report["dependencies"]),
+        [
+            "spakky",
+            "spakky-fastapi",
+            "spakky-sqlalchemy",
+            "spakky-domain",
+            "spakky-data",
+            "aiosqlite"
+        ]
+    );
+    assert!(strings(&report["dev_dependencies"]).contains(&"pytest"));
+    let files = strings(&report["files"]);
+    assert!(files.contains(&"pyproject.toml"));
+    assert!(files.contains(&"src/my_shop/main.py"));
+    assert!(files.contains(&"Dockerfile"));
+    assert!(!scratch.root.join("my-shop").exists());
+}
+
+#[test]
+fn init_with_dry_run_into_directory_with_files_expect_the_failure_of_a_real_run() {
+    let scratch = Scratch::new("init-dry-run-taken");
+    std::fs::create_dir_all(scratch.root.join("shop")).expect("create the directory");
+    std::fs::write(scratch.root.join("shop/notes.txt"), "kept").expect("write a file");
+
+    let dry = scratch.spakky(&["init", "shop", "--template", "web", "--dry-run", "--json"]);
+
+    assert_eq!(dry.status.code(), Some(FAILURE_EXIT_CODE));
+    assert_eq!(json(&dry)["error"]["kind"], "failure");
+    assert!(stderr(&dry).contains("exists and is not empty"));
 }

@@ -87,6 +87,8 @@ impl RunKind {
 pub struct Template {
     pub name: String,
     pub description: String,
+    /// Name of the codicon an editor draws next to the template (`globe`).
+    pub icon: String,
     /// Plugins the example code of the template needs.
     pub plugins: Vec<String>,
     /// Development dependencies the example code needs beyond the common tools.
@@ -176,6 +178,11 @@ pub struct Kind {
     #[serde(default)]
     pub aliases: Vec<String>,
     pub description: String,
+    /// The layer an editor lists the kind under: `domain`, `application`,
+    /// `interfaces`, `infrastructure`, or `plugin`.
+    pub category: String,
+    /// Name of the codicon an editor draws next to the kind (`database`).
+    pub icon: String,
     /// Where the file goes, below `src/<package>/`.
     pub directory: String,
     /// What the class name ends with (`Controller`).
