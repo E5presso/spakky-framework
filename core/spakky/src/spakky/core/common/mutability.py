@@ -25,6 +25,7 @@ from abc import ABC
 from collections.abc import Callable, Mapping
 from contextvars import ContextVar
 from enum import Enum, auto
+from keyword import iskeyword
 from operator import attrgetter
 from reprlib import recursive_repr
 from types import CodeType, FunctionType, get_original_bases
@@ -100,6 +101,16 @@ class UnannotatedFieldError(AbstractFieldError):
     """Raised when `field()` is assigned to an attribute that has no annotation."""
 
     message = "A field must have a type annotation."
+
+
+class InvalidFieldNameError(AbstractFieldError):
+    """Raised when a field name is not an identifier or is a Python keyword.
+
+    Such a name can only come from a hand-built `__annotations__`; it cannot be
+    a constructor parameter, so the class is rejected when it is defined.
+    """
+
+    message = "A field name must be an identifier that is not a keyword."
 
 
 class UnknownFieldError(AbstractFieldError):
@@ -266,6 +277,8 @@ class _ModelBuilder:
         for name, annotation in _ModelBuilder.own_annotations(cls).items():
             if _ModelBuilder.is_class_var(annotation):
                 continue
+            if not name.isidentifier() or iskeyword(name):
+                raise InvalidFieldNameError(name)
             annotated.add(name)
             value: object = namespace.get(name, MISSING)
             if isinstance(value, _FieldSpec):

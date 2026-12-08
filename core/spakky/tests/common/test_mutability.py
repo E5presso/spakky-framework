@@ -18,6 +18,7 @@ from spakky.core.common.mutability import (
     ForeignFieldError,
     FrozenInstanceError,
     Immutable,
+    InvalidFieldNameError,
     MixedMutabilityError,
     Mutable,
     MutableFieldDefaultError,
@@ -301,6 +302,28 @@ def test_field_without_annotation_expect_unannotated_field_error() -> None:
             count = field(default=0)  # type: ignore[bad-class-definition] - 어노테이션 없는 필드를 확인한다
 
     assert raised.value.field_name == "count"
+
+
+@pytest.mark.parametrize("base", [Mutable, Immutable])
+@pytest.mark.parametrize("name", ["a%s", "total amount", "1st", "", "class", "None"])
+def test_field_name_not_identifier_expect_invalid_field_name_error(
+    base: type, name: str
+) -> None:
+    """식별자가 아니거나 키워드인 필드 이름은 클래스 정의 시점에 거부한다."""
+    with pytest.raises(InvalidFieldNameError) as raised:
+        type("Broken", (base,), {"__annotations__": {name: int}})
+    assert raised.value.field_name == name
+
+
+def test_class_var_name_not_identifier_expect_class_defined() -> None:
+    """ClassVar 어노테이션은 필드가 아니므로 이름을 검사하지 않는다."""
+    model = type(
+        "Tagged",
+        (Mutable,),
+        {"__annotations__": {"a%s": "ClassVar[int]", "count": int}},
+    )
+    assert [declared.name for declared in fields(model)] == ["count"]
+    assert repr(model(count=1)) == "Tagged(count=1)"
 
 
 def test_standard_dataclass_field_expect_foreign_field_error() -> None:
