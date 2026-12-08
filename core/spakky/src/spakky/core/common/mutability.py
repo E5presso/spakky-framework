@@ -289,7 +289,7 @@ class _ModelBuilder:
                 if type(declared.default).__hash__ is None:
                     raise MutableFieldDefaultError(name)
                 if value is not declared.default:
-                    setattr(cls, name, declared.default)
+                    setattr(cls, name, declared.default)  # field()를 기본값으로 바꾼다
             collected[name] = declared
         for name, value in namespace.items():
             if isinstance(value, _FieldSpec) and name not in annotated:
@@ -356,14 +356,14 @@ class _ModelBuilder:
         if issubclass(cls, Mutable) and issubclass(cls, Immutable):
             raise MixedMutabilityError
         fields = _ModelBuilder.collect_fields(cls)
-        setattr(cls, _FIELDS, fields)
-        setattr(
-            cls, _REPR_NAMES, tuple(item.name for item in fields.values() if item.repr)
-        )
+        repr_names = tuple(item.name for item in fields.values() if item.repr)
+        setattr(cls, _FIELDS, fields)  # 클래스마다 필드 표를 따로 둔다
+        setattr(cls, _REPR_NAMES, repr_names)  # __repr__이 매번 거르지 않게 한다
         if "__init__" not in cls.__dict__:
             # A subclass gets its own constructor even when a parent wrote one
             # by hand: that is also what type checkers assume for it.
-            setattr(cls, "__init__", _ModelBuilder.compile_init(cls, fields, frozen))
+            init = _ModelBuilder.compile_init(cls, fields, frozen)
+            setattr(cls, "__init__", init)  # 필드로 만든 생성자를 단다
 
     @staticmethod
     @recursive_repr()
@@ -418,11 +418,12 @@ class _ModelBuilder:
         source: Any,  # Any: 클래스이거나 Fault[OrderPlaced] 같은 타입 별칭
         handler: Any,  # Any: pydantic.GetCoreSchemaHandler. 코어는 pydantic에 의존하지 않는다
     ) -> Any:  # Any: pydantic_core.CoreSchema
-        """Describe the class to pydantic as its constructor's keyword arguments.
+        """Describe the class to pydantic by its fields.
 
-        Validation builds the instance through its constructor, so
-        `__post_init__` runs; an instance of the class passes through as is.
-        Serialization writes the fields the constructor accepts.
+        pydantic validates each field, fills the instance and calls
+        `__post_init__`; it does not call `__init__`. An instance of the
+        class passes through as is. Serialization and the JSON schema hold
+        the fields the constructor accepts.
         """
         # pydantic이 이 훅을 부를 때만 실행되므로 그때 import한다.
         from pydantic_core import core_schema
@@ -440,10 +441,9 @@ class _ModelBuilder:
         try:
             arguments = _ModelBuilder.type_arguments(source)
             hints = get_type_hints(origin, include_extras=True)
+            arguments_fields: list[Any] = []  # Any: pydantic_core의 DataclassField
             items: dict[str, Any] = {}  # Any: pydantic_core의 TypedDictField
             for item in origin.__spakky_fields__.values():
-                if not item.init:
-                    continue
                 inner = handler.generate_schema(
                     _ModelBuilder.substitute(hints[item.name], arguments)
                 )
@@ -456,21 +456,18 @@ class _ModelBuilder:
                 elif item.default is not MISSING:
                     required = False
                     inner = core_schema.with_default_schema(inner, default=item.default)
-                items[item.name] = core_schema.typed_dict_field(
-                    inner, required=required
+                arguments_fields.append(
+                    core_schema.dataclass_field(
+                        item.name, inner, kw_only=True, init=item.init
+                    )
                 )
+                if item.init:
+                    items[item.name] = core_schema.typed_dict_field(
+                        inner, required=required
+                    )
         finally:
             _SCHEMAS_IN_PROGRESS.reset(token)
         names = tuple(items)
-        shape = core_schema.typed_dict_schema(items, cls_name=origin.__name__)
-
-        def construct(
-            value: object,
-            validate: Callable[[object], dict[str, object]],
-        ) -> object:
-            if isinstance(value, origin):
-                return value
-            return origin(**validate(value))
 
         def dump(
             instance: object,
@@ -484,15 +481,34 @@ class _ModelBuilder:
                 }
             )
 
-        # pydantic이 검증 오류의 제목에 이 함수의 이름을 쓴다.
-        construct.__name__ = origin.__name__
-        construct.__qualname__ = origin.__qualname__
-        return core_schema.no_info_wrap_validator_function(
-            construct,
-            shape,
+        hidden = tuple(
+            item.name for item in origin.__spakky_fields__.values() if not item.init
+        )
+
+        def describe(
+            schema: Any,  # Any: pydantic_core.CoreSchema
+            describe_inner: Any,  # Any: pydantic.GetJsonSchemaHandler
+        ) -> dict[str, Any]:  # Any: JSON 스키마의 값
+            # 생성자가 받지 않는 필드는 입력으로 줄 수 없으므로 JSON 스키마에서 뺀다.
+            described: dict[str, Any] = describe_inner(schema)
+            properties: dict[str, Any] = describe_inner.resolve_ref_schema(
+                described
+            ).get("properties", {})
+            for name in hidden:
+                properties.pop(name, None)
+            return described
+
+        return core_schema.dataclass_schema(
+            origin,
+            core_schema.dataclass_args_schema(origin.__name__, arguments_fields),
+            [item.name for item in origin.__spakky_fields__.values()],
+            cls_name=origin.__name__,
+            post_init=True,
             ref=reference,
+            metadata={"pydantic_js_functions": [describe]},
             serialization=core_schema.wrap_serializer_function_ser_schema(
-                dump, schema=shape
+                dump,
+                schema=core_schema.typed_dict_schema(items, cls_name=origin.__name__),
             ),
         )
 

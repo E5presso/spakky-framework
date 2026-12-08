@@ -1,5 +1,6 @@
 import copy
 import dataclasses
+import datetime
 import pickle
 import sys
 import typing
@@ -438,6 +439,60 @@ def test_pydantic_init_false_field_expect_left_out() -> None:
 
     assert adapter.dump_python(Counter(name="a")) == {"name": "a"}
     assert adapter.validate_python({"name": "a"}).hits == 0
+
+
+def test_pydantic_init_false_field_expect_left_out_of_json_schema() -> None:
+    """생성자가 받지 않는 필드는 JSON 스키마의 properties에 없다."""
+
+    class Counter(Mutable):
+        name: str
+        hits: int = field(init=False, default=0)
+
+    schema = TypeAdapter(Counter).json_schema()
+
+    assert list(schema["properties"]) == ["name"]
+    assert schema["title"] == "Counter"
+
+
+def test_pydantic_strict_json_expect_json_types_converted() -> None:
+    """strict JSON 검증에서도 문자열 datetime과 배열 tuple을 받는다."""
+
+    class Shipped(Immutable):
+        at: datetime.datetime
+        route: tuple[str, str]
+
+    shipped = TypeAdapter(Shipped).validate_json(
+        '{"at": "2026-01-02T03:04:05Z", "route": ["ICN", "NRT"]}', strict=True
+    )
+
+    assert shipped.at == datetime.datetime(2026, 1, 2, 3, 4, 5, tzinfo=datetime.UTC)
+    assert shipped.route == ("ICN", "NRT")
+
+
+def test_pydantic_strict_python_expect_instance_accepted_and_dict_rejected() -> None:
+    """strict 파이썬 검증은 인스턴스를 그대로 받고 dict는 거부한다."""
+
+    class Point(Immutable):
+        x: int
+
+    adapter = TypeAdapter(Point)
+    point = Point(x=1)
+
+    assert adapter.validate_python(point, strict=True) is point
+    with pytest.raises(ValidationError):
+        adapter.validate_python({"x": 1}, strict=True)
+
+
+def test_pydantic_validated_immutable_expect_still_frozen() -> None:
+    """pydantic이 만든 불변 인스턴스도 필드를 바꿀 수 없다."""
+
+    class Point(Immutable):
+        x: int
+
+    point = TypeAdapter(Point).validate_python({"x": 1})
+
+    with pytest.raises(FrozenInstanceError):
+        point.x = 2  # type: ignore[misc] - 불변 필드에 쓰는 것을 시험한다
 
 
 def test_pydantic_post_init_expect_called_on_validation() -> None:

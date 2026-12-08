@@ -274,4 +274,5 @@ replace(price, amount=2000)             # 새 Price. price는 그대로입니다
 - 하위 클래스가 부모의 필드를 기본값 없이 다시 선언하면(`currency: str`) 그 필드는 필수 인자가 됩니다. 타입 검사기가 보는 생성자와 같습니다.
 - 클래스에 `__init__`을 직접 쓰면 그 클래스에서는 그것을 씁니다. 그 하위 클래스는 필드로 만든 생성자를 다시 받습니다.
 - 도메인 모델이 아닌 클래스도 `Mutable`이나 `Immutable`을 직접 상속하면 같은 방식으로 동작합니다.
-- pydantic의 `TypeAdapter`와 `BaseModel` 필드로 그대로 쓸 수 있습니다. 검증은 생성자를 거치므로 `validate()`가 실행되고, 직렬화에는 생성자가 받는 필드만 들어갑니다.
+- pydantic의 `TypeAdapter`와 `BaseModel` 필드로 그대로 쓸 수 있습니다. pydantic이 필드를 검증해 인스턴스를 채운 뒤 `__post_init__`을 부르므로 `validate()`가 실행됩니다. 클래스에 직접 쓴 `__init__`은 이 경로에서 불리지 않습니다. 직렬화와 JSON 스키마에는 생성자가 받는 필드만 들어갑니다.
+- FastAPI 핸들러의 인자로 요청 본문을 받을 때는 `Annotated[PlaceOrder, Body()]`로 씁니다. FastAPI는 `BaseModel`과 표준 dataclass만 본문으로 추론하고, 그 밖의 타입은 쿼리 파라미터로 봅니다.
