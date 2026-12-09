@@ -306,7 +306,7 @@ spakky g controller Order --dry-run
 | `generate` | `generate`의 종류. `name`, `aliases`, `description`, `category`(에디터가 종류를 묶는 레이어: `domain`, `application`, `interfaces`, `infrastructure`, `plugin`), `icon`, `directory`, `suffix`, `requires` |
 | `run` | 실행 종류. 아래에 적습니다. |
 | `categories` | 플러그인 카테고리. 나열하는 순서대로 `name`(`web`, `cli`, `data`, `messaging`, `security`, `observability`, `agent`, `other`, `core`), `title`, `icon` |
-| `list` | 이번에 읽은 플러그인 목록. `source`는 `online`(방금 내려받음), `cache`(내려받아 둔 것), `builtin`(실행 파일에 든 것)이고, `url`은 내려받는 주소입니다. 내려받지 못했으면 `problem`에 이유가 있습니다(`unreachable: ...`, `offline`). |
+| `list` | 이번에 읽은 플러그인 목록. `source`는 `online`(방금 내려받음), `cache`(내려받아 둔 것), `builtin`(실행 파일에 든 것)이고, `url`은 내려받는 주소입니다. 내려받지 못했으면 `problem`에 이유가 있습니다(`unreachable: ...`). `--offline`이면 내려받으려 하지 않으므로 `problem`이 없습니다. |
 
 `description`, `title`, `example`, `summary`는 모두 `{"en": "...", "ko": "..."}`입니다. `en`은 항상 있고, `ko`는 저장소 밖의 플러그인이 적지 않았으면 없습니다.
 
@@ -891,7 +891,7 @@ cargo test --locked
 | 파일 | 테스트 수 | 확인하는 것 |
 |------|-----------|-------------|
 | `tests/pods.rs` | 41 | Pod 선택 규칙, 주입 상태, 순환, 진단, 이동 대상, lens, 인레이 힌트, hover, 심볼 검색, `@Primary` 삽입, 테스트 Pod, 서비스 판정 |
-| `tests/events.rs` | 7 | 이벤트 흐름의 이동 대상, lens, 진단, 포커스, `@on_fault` 핸들러가 없는 이벤트에서 끝나는 되돌리기 순서 |
+| `tests/events.rs` | 8 | 이벤트 흐름의 이동 대상, lens, 진단, 포커스, `@on_fault` 핸들러가 없는 이벤트에서 끝나는 되돌리기 순서, Aggregate의 `events`를 넘기는 `publish`에만 경고를 내지 않는 것 |
 | `tests/server.rs` | 23 | LSP 요청과 응답, 초기화 옵션, 한국어 문구. 서버를 같은 프로세스에서 `Connection::memory()`로 띄웁니다. |
 | `tests/shop.rs` | 2 | 주문 예제의 Pod 트리와 이벤트 흐름 JSON |
 | `tests/projects.rs` | 4 | `pyproject.toml`에서 읽는 프로젝트와 애플리케이션 |
@@ -911,7 +911,7 @@ cargo test --locked
 | `tests/naming.rs` | 6 | Python 키워드 이름(`None`, `True`, `import`)을 거부하거나, 만든 파일이 모두 파싱되는지 |
 | `tests/symlinks.rs` | 7 | 끊어진 심볼릭 링크가 있는 자리에 `init --force`, `generate`, `add`, `image`가 쓰지 않는지, 프로젝트 폴더 자리의 끊어진 링크를 `init`이 지우지 않는지, `init --dry-run`도 그 자리에서 거부하는지 (Unix) |
 | `tests/plan.rs` | 14 | 파일 쓰기 계획의 충돌 확인과 되돌리기, 새로 만든 상위 폴더까지 되돌리는지, `.env.example` 구간, 이름 변환, 한 줄에 들어가는 import·시그니처 합치기 |
-| `tests/live.rs` | 15 (`#[ignore]`), 1 | 실제 `uv`와 PyPI로 템플릿 다섯, 플러그인 조합, `generate`의 모든 종류를 만들어 ruff, pyrefly, pytest, `spakky pods`를 돌립니다. `--no-sync`와 `--no-format`으로 만든 파일이 짧은 패키지 이름과 46자 패키지 이름에서 `ruff format --check`, `ruff check`를 통과하는지도 봅니다. `web` 프로젝트에서는 `spakky run`으로 띄운 서버가 `GET /greetings/Spakky`와 `/actuator/health`에 200으로 답하는지, `spakky test`와 `spakky check --strict`가 0으로 끝나는지, `spakky routes`와 `spakky info`가 프로젝트와 `uv.lock`에 맞는지, `spakky image`로 만든 이미지의 컨테이너가 답하는지, 그 이미지에 `.env.local`과 `.env.production`이 없는지 봅니다. 시작 검사는 `.env.example`을 `.env`로 복사한 뒤 진입 모듈을 import해 애플리케이션을 시작합니다(`minimal`은 `main()`을 부릅니다). 대상은 템플릿 넷, 루트 `README.md`·`docs/guides/developer-tools.md`·이 문서의 코드 블록에 적힌 모든 `spakky init`·`add`·`remove`, 카탈로그 패키지 하나씩(`needs_service`가 있는 것만 뺍니다), `generate event-handler`가 알려 준 `spakky add event`를 따른 프로젝트, `sqlalchemy`를 넣었다 뺀 프로젝트입니다. 기본 실행에 드는 테스트 하나는 세 문서의 예제에 `needs_service` 패키지가 없는지 봅니다. |
+| `tests/live.rs` | 15 (`#[ignore]`), 1 | 실제 `uv`와 PyPI로 템플릿 다섯, 플러그인 조합, `generate`의 모든 종류를 만들어 ruff, pyrefly, pytest, `spakky pods`를 돌립니다. `--no-sync`와 `--no-format`으로 만든 파일이 짧은 패키지 이름과 46자 패키지 이름에서 `ruff format --check`, `ruff check`를 통과하는지도 봅니다. `web` 프로젝트에서는 `spakky run`으로 띄운 서버가 `GET /greetings/Spakky`와 `/actuator/health`에 200으로 답하는지, `spakky test`와 `spakky check --strict`가 0으로 끝나는지, `spakky routes`와 `spakky info`가 프로젝트와 `uv.lock`에 맞는지, `spakky image`로 만든 이미지의 컨테이너가 답하는지, 그 이미지에 `.env.local`과 `.env.production`이 없는지 봅니다. 시작 검사는 `.env.example`을 `.env`로 복사한 뒤 진입 모듈을 import해 애플리케이션을 시작합니다(`minimal`은 `main()`을 부릅니다). 대상은 템플릿 다섯, 루트 `README.md`·`docs/guides/developer-tools.md`·이 문서의 코드 블록에 적힌 모든 `spakky init`·`add`·`remove`, 카탈로그 패키지 하나씩(`needs_service`가 있는 것만 뺍니다), `generate event-handler`가 알려 준 `spakky add event`를 따른 프로젝트, `sqlalchemy`를 넣었다 뺀 프로젝트입니다. 기본 실행에 드는 테스트 하나는 세 문서의 예제에 `needs_service` 패키지가 없는지 봅니다. |
 
 테스트가 분석하는 예제 프로젝트는 `tests/library/`, `tests/routes/`, `tests/checks/`에 있습니다. 가짜 실행 파일을 쓰는 테스트(`run`, `test`, `image`)는 셸 스크립트라서 Unix에서만 돕니다.
 

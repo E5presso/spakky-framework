@@ -37,6 +37,8 @@ const PUBLISH_METHODS: [&str; 2] = ["send", "publish"];
 const AGGREGATE_EMIT_METHOD: &str = "add_event";
 /// The property of an aggregate that holds the events `add_event` recorded.
 const AGGREGATE_EVENTS: &str = "events";
+/// The base class of an aggregate, whose `events` holds what `add_event` recorded.
+const AGGREGATE_ROOT: &str = "AbstractAggregateRoot";
 const HANDLER_DECORATORS: [&str; 2] = ["EventHandler", "event_handler"];
 const USE_CASE_DECORATORS: [&str; 2] = ["UseCase", "use_case"];
 /// Methods a use case is entered through: `execute` is what `spakky generate usecase` writes.
@@ -203,20 +205,23 @@ impl<'a> Body<'a> {
         }
     }
 
-    /// Whether the call hands on an event an aggregate recorded: its argument is
-    /// the variable of a loop over `<aggregate>.events`. Those events are read
-    /// where `add_event` records them, so the call itself names no new one.
-    fn forwards_recorded_events(&self, call: &ExprCall) -> bool {
+    /// The object a call hands on events from, when its argument is the variable of a
+    /// loop over `<object>.events`: `order` in `for event in order.events: publish(event)`.
+    /// The caller checks that the object is an aggregate; its events are read where
+    /// `add_event` records them, so the call itself names no new one.
+    fn recorded_events_source(&self, call: &ExprCall) -> Option<&'a Expr> {
         let Some(Expr::Name(argument)) = call.arguments.args.first() else {
-            return false;
+            return None;
         };
         let argument = argument.id.as_str();
-        self.binds.iter().any(|bind| match bind {
-            Bind::Iterated { name, iterable } => {
-                *name == argument
-                    && matches!(iterable, Expr::Attribute(attribute) if attribute.attr.as_str() == AGGREGATE_EVENTS)
+        self.binds.iter().find_map(|bind| match bind {
+            Bind::Iterated {
+                name,
+                iterable: Expr::Attribute(attribute),
+            } if *name == argument && attribute.attr.as_str() == AGGREGATE_EVENTS => {
+                Some(attribute.value.as_ref())
             }
-            _ => false,
+            _ => None,
         })
     }
 }
@@ -1299,10 +1304,29 @@ impl<'t, 'a> Analysis<'t, 'a> {
                 .infer(&target.value, scope)
                 .iter()
                 .any(|value| PUBLISHER_TYPES.contains(&value.name.as_str()));
-        if hands_to_publisher && !body.forwards_recorded_events(call) {
+        let forwards_recorded = body
+            .recorded_events_source(call)
+            .is_some_and(|source| self.is_aggregate(source, scope));
+        if hands_to_publisher && !forwards_recorded {
             reached.unresolved.insert(source);
         }
         hands_to_publisher
+    }
+
+    /// Whether every type the expression can have is an aggregate root.
+    fn is_aggregate(&self, expression: &Expr, scope: &Scope) -> bool {
+        let types = self.inference.infer(expression, scope);
+        !types.is_empty()
+            && types.iter().all(|value| {
+                !value.is_class
+                    && self
+                        .inference
+                        .ancestry(value.clone(), &mut Vec::new())
+                        .iter()
+                        .any(|(ancestor, _, _)| {
+                            Self::last_segment(&ancestor.name) == AGGREGATE_ROOT
+                        })
+            })
     }
 
     fn callees(&self, call: &ExprCall, scope: &Scope) -> Vec<Definition<'a>> {

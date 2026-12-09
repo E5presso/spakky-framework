@@ -401,6 +401,54 @@ def test_collect_wheel_with_another_digest_expect_left_out() -> None:
     assert collect_pypi_plugins.collect(pypi, [], set())["packages"] == []
 
 
+def test_collect_wheel_that_breaks_the_parser_expect_that_project_left_out() -> None:
+    """A wheel anyone uploaded must not stop the list: a source that overflows the parser leaves its project out."""
+    broken = wheel(
+        {
+            "spakky_evil/main.py": "x = " + "-" * 200_000 + "1\n",
+            "spakky_evil/spakky-plugin.toml": METADATA,
+            "spakky_evil-1.0.0.dist-info/entry_points.txt": "[spakky.plugins]\nspakky-evil = spakky_evil.main:initialize\n",
+        }
+    )
+    plugin = wheel({"spakky_acme-1.2.0.dist-info/entry_points.txt": ENTRY_POINTS})
+    evil_json = json.loads(project_json(broken))
+    evil_json["urls"][0]["url"] = (
+        "https://files.pythonhosted.org/packages/spakky_evil-1.0.0-py3-none-any.whl"
+    )
+    evil_json["urls"][0]["filename"] = "spakky_evil-1.0.0-py3-none-any.whl"
+    pypi = FakePyPI(
+        {
+            "https://pypi.org/simple/": index(("spakky-evil", 3), ("spakky-acme", 7)),
+            "https://pypi.org/pypi/spakky-evil/json": json.dumps(evil_json).encode(),
+            "https://files.pythonhosted.org/packages/spakky_evil-1.0.0-py3-none-any.whl": broken,
+            "https://pypi.org/pypi/spakky-acme/json": project_json(plugin),
+            "https://files.pythonhosted.org/packages/spakky_acme-1.2.0-py3-none-any.whl": plugin,
+        }
+    )
+
+    packages = collect_pypi_plugins.collect(pypi, [], set())["packages"]
+
+    assert [package["package"] for package in packages] == ["spakky-acme"]  # type: ignore[index, union-attr] - packages is a list of tables
+
+
+def test_wheel_entry_many_sources_expect_reading_stops_at_the_byte_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The sources of a package are read up to a total size, so a wheel of many large files is not read whole."""
+    monkeypatch.setattr(collect_pypi_plugins, "MAX_SOURCE_BYTES", len(SETTINGS))
+    files = {
+        "spakky_acme/a_config.py": SETTINGS,
+        "spakky_acme/b_more.py": "class Other(BaseSettings):\n    extra: str\n",
+        "spakky_acme/spakky-plugin.toml": METADATA,
+        "spakky_acme-1.2.0.dist-info/entry_points.txt": ENTRY_POINTS,
+    }
+    archive = zipfile.ZipFile(io.BytesIO(wheel(files)))
+
+    sources = collect_pypi_plugins._sources(archive, sorted(files), "spakky_acme/")
+
+    assert sources == [SETTINGS]
+
+
 def test_collect_unchanged_serial_expect_previous_entry_without_requests() -> None:
     """A project PyPI has not changed since the last list is not asked about again."""
     kept = minimal_entry("spakky-acme", "Acme", COMMUNITY) | {

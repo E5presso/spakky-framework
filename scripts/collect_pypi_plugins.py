@@ -74,6 +74,7 @@ MAX_PROJECT_BYTES = 16 * 1024 * 1024
 MAX_WHEEL_BYTES = 20 * 1024 * 1024
 MAX_MEMBER_BYTES = 1024 * 1024
 MAX_SOURCE_FILES = 500
+MAX_SOURCE_BYTES = 8 * 1024 * 1024
 """Python files of one wheel that are searched for settings classes."""
 
 INACTIVE = "Development Status :: 7 - Inactive"
@@ -238,6 +239,25 @@ def _member(archive: zipfile.ZipFile, name: str) -> str | None:
         return None
 
 
+def _sources(archive: zipfile.ZipFile, names: list[str], package: str) -> list[str]:
+    """Return the Python sources of a package, up to a number of files and of bytes."""
+    sources: list[str] = []
+    total = 0
+    for name in names:
+        if len(sources) >= MAX_SOURCE_FILES:
+            break
+        if not (name.startswith(package) and name.endswith(".py")):
+            continue
+        text = _member(archive, name)
+        if text is None:
+            continue
+        total += len(text)
+        if total > MAX_SOURCE_BYTES:
+            break
+        sources.append(text)
+    return sources
+
+
 def wheel_entry(
     wheel: bytes, distribution: str, summary: str
 ) -> dict[str, object] | None:
@@ -276,13 +296,7 @@ def wheel_entry(
             if metadata is None:
                 continue
             package = path.rsplit("/", 1)[0] + "/"
-            sources = [
-                text
-                for name in sorted(names)
-                if name.startswith(package) and name.endswith(".py")
-                for text in [_member(archive, name)]
-                if text is not None
-            ][:MAX_SOURCE_FILES]
+            sources = _sources(archive, sorted(names), package)
             try:
                 return package_entry(
                     distribution,
@@ -332,6 +346,13 @@ def community_entry(fetch: Fetch, name: str, serial: int) -> dict[str, object] |
         entry = wheel_entry(data, name, str(info.get("summary") or ""))
     except CatalogError as error:
         print_warning(f"{name}: left out ({error.message})")
+        return None
+    # Anyone can upload a wheel: a broken archive, an unknown compression or a source
+    # that overflows the parser leaves that project out, not the whole list.
+    except Exception as error:  # noqa: BLE001 - the wheel is untrusted input
+        print_warning(
+            f"{name}: left out ({type(error).__name__} while reading the wheel)"
+        )
         return None
     if entry is None:
         return None

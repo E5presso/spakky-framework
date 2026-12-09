@@ -215,3 +215,73 @@ fn lens_on_fault_handler_expect_fault_event_name() {
 
     assert!(titles.contains(&"HoldNotified.fault: HoldNotified emitted at 1 place".to_owned()));
 }
+
+/// Made-up handlers: one hands on the events an aggregate recorded, one hands on the
+/// items of an inbox whose property happens to be called `events` too.
+const FORWARDING: &str = r#"
+from spakky.domain.models.aggregate_root import AbstractAggregateRoot
+from spakky.event.event_publisher import IAsyncEventPublisher
+from spakky.event.stereotype.event_handler import EventHandler, on_event
+
+from contracts import BookLent
+
+
+class Loan(AbstractAggregateRoot[int]): ...
+
+
+class Inbox:
+    events: list[object]
+
+
+@EventHandler()
+class Forwarder:
+    _publisher: IAsyncEventPublisher
+    _inbox: Inbox
+
+    def __init__(self, publisher: IAsyncEventPublisher, inbox: Inbox) -> None:
+        self._publisher = publisher
+        self._inbox = inbox
+
+    @on_event(BookLent)
+    async def recorded(self, event: BookLent) -> None:
+        loan = Loan()
+        for recorded in loan.events:
+            await self._publisher.publish(recorded)
+
+    @on_event(BookLent)
+    async def inbox(self, event: BookLent) -> None:
+        for item in self._inbox.events:
+            await self._publisher.publish(item)
+"#;
+
+#[test]
+fn issues_loop_over_events_expect_warning_only_when_the_object_is_not_an_aggregate() {
+    let root = std::env::temp_dir().join(format!("forwarding-{}", std::process::id()));
+    std::fs::create_dir_all(&root).expect("create the project directory");
+    std::fs::write(root.join("contracts.py"), CONTRACTS).expect("write the events");
+    std::fs::write(root.join("forwarding.py"), FORWARDING).expect("write the handlers");
+    let modules = spakky_cli::source::load(&root, None).expect("load the project");
+    let flow =
+        spakky_cli::events::EventFlow::analyze(&spakky_cli::symbols::SymbolTable::new(&modules));
+    std::fs::remove_dir_all(&root).expect("remove the project directory");
+
+    let unresolved: Vec<String> = flow.to_json()["issues"]
+        .as_array()
+        .expect("issues")
+        .iter()
+        .filter(|issue| issue["kind"] == "unresolved_emission")
+        .map(|issue| issue["subject"].to_string())
+        .collect();
+
+    let inbox_line = line_in("publish(item)", FORWARDING);
+    let recorded_line = line_in("publish(recorded)", FORWARDING);
+    assert_eq!(unresolved.len(), 1, "{unresolved:?}");
+    assert!(
+        unresolved[0].contains(&format!(":{inbox_line}")),
+        "{unresolved:?}"
+    );
+    assert!(
+        !unresolved[0].contains(&format!(":{recorded_line}")),
+        "{unresolved:?}"
+    );
+}
