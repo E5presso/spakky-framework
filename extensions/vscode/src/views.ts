@@ -6,7 +6,7 @@ import { findingWords } from "./findings";
 import { Project, ProjectsState } from "./projects";
 import { groupRoutes, handlerOf, hasRequest, opensInBrowser, titleOf } from "./routeGroups";
 import { AppStatus } from "./runState";
-import { t } from "./text";
+import { localized, t } from "./text";
 import { Row } from "./tree";
 
 /** What the commands of a row work on. */
@@ -410,10 +410,10 @@ function pluginRow(project: Project, row: PluginRow): ViewRow {
   // A row of what the project has says its version; a row of what it can add says what it is.
   const description = row.installed
     ? [row.version ?? "", row.transitive ? t("transitive") : ""].filter(Boolean).join(" · ")
-    : item.description;
+    : localized(item.description);
   const lines = [
     `**${item.name}**${row.version ? ` \`${row.version}\`` : ""}`,
-    item.description,
+    localized(item.description),
     `$(package) [${item.package}](${PYPI_PROJECT}${item.package}/)`,
   ];
   if (row.transitive) {

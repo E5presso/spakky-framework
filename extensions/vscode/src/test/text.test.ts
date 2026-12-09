@@ -9,7 +9,7 @@ import { NAME_PROBLEMS } from "../names";
 import { CATEGORY_NAMES } from "../pluginGroups";
 import { POD_KINDS } from "../podGroups";
 import { ROUTE_KINDS } from "../routeGroups";
-import { chooseLanguage, setLanguage, t } from "../text";
+import { chooseLanguage, localized, setLanguage, t } from "../text";
 
 const SOURCE = path.resolve(__dirname, "..", "..", "src");
 const MEDIA = path.resolve(__dirname, "..", "..", "media");
@@ -94,6 +94,16 @@ test("text is English until Korean is chosen, with its values filled in", () => 
   assert.strictEqual(t("Dependencies: {0} · Injected into: {1}", 2, 5), "받는 Pod 2개 · 주입되는 곳 5곳");
   assert.strictEqual(t("not in the bundle"), "not in the bundle");
   assert.strictEqual(t("{0} step before"), "{0}단계 앞");
+});
+
+test("a text of the command line is shown in the chosen language, or in English when it lacks that one", () => {
+  const both = { en: "Served by uvicorn", ko: "uvicorn으로 실행" };
+  const english = { en: "Acme storage" };
+
+  assert.strictEqual(localized(both), "Served by uvicorn");
+  setLanguage("ko");
+  assert.strictEqual(localized(both), "uvicorn으로 실행");
+  assert.strictEqual(localized(english), "Acme storage");
 });
 
 test("every text the extension and the panel translate is in the Korean bundle", () => {

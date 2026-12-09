@@ -9,7 +9,7 @@ import { Project, ProjectStore } from "./projects";
 import { curlOf, urlOf } from "./routeGroups";
 import { Runner } from "./runner";
 import { INSTALL_COMMAND } from "./server";
-import { t } from "./text";
+import { localized, t } from "./text";
 import { checkSummary, ViewRow } from "./views";
 
 const SHOW_OUTPUT = "Show Output";
@@ -177,7 +177,7 @@ async function chooseAndAddPlugins(tools: Tools, row?: ViewRow): Promise<void> {
     items.push({
       label: item.name,
       description: item.needs_service ? `$(server) ${t("needs a running {0}", item.needs_service)}` : undefined,
-      detail: item.description,
+      detail: localized(item.description),
       name: item.name,
     });
   }
@@ -252,7 +252,7 @@ async function pickKind(kinds: readonly CatalogKind[]): Promise<CatalogKind | un
       items.push({
         label: `$(${kind.icon}) ${kind.name}`,
         description: kind.directory ? `${kind.directory}/` : undefined,
-        detail: kind.description,
+        detail: localized(kind.description),
         kind_: kind,
       });
     }
@@ -271,7 +271,7 @@ function askName(tools: Tools, kind: CatalogKind, project: Project, target: stri
   return new Promise((resolve) => {
     const input = vscode.window.createInputBox();
     input.title = t("Spakky: New {0}", kind.name);
-    input.prompt = kind.description;
+    input.prompt = localized(kind.description);
     input.placeholder = t("Name, such as Order or order_line");
     let plan: GenerateReport | undefined;
     let timer: NodeJS.Timeout | undefined;

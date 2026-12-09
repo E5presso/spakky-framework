@@ -5,7 +5,7 @@ export function plugin(name: string, category: string, extra: Partial<CatalogPac
   return {
     name,
     package: `spakky-${name}`,
-    description: `${name} support`,
+    description: { en: `${name} support`, ko: `${name} 지원` },
     category,
     core: [],
     dependencies: [],
@@ -15,14 +15,14 @@ export function plugin(name: string, category: string, extra: Partial<CatalogPac
 }
 
 export function kind(name: string, category: string, requires: string[] = []): CatalogKind {
-  return { name, aliases: [], description: `A ${name}`, category, icon: "symbol-class", directory: category, suffix: "", requires };
+  return { name, aliases: [], description: { en: `A ${name}` }, category, icon: "symbol-class", directory: category, suffix: "", requires };
 }
 
 export const CATALOG: Catalog = {
   templates: [
-    { name: "web", description: "HTTP API", title: "HTTP API with FastAPI", example: "Starts with one controller.", icon: "globe", plugins: ["fastapi"], run: { kind: "asgi", target: "{package}.main:api" } },
-    { name: "minimal", description: "Container only", icon: "symbol-class", plugins: [], run: { kind: "module", target: "{package}.main" } },
-    { name: "odd", description: "Unknown kind", icon: "question", plugins: [], run: { kind: "wsgi", target: "{package}.main" } },
+    { name: "web", description: { en: "HTTP API" }, title: { en: "HTTP API with FastAPI", ko: "FastAPI로 만드는 HTTP API" }, example: { en: "Starts with one controller." }, icon: "globe", plugins: ["fastapi"], run: { kind: "asgi", target: "{package}.main:api" } },
+    { name: "minimal", description: { en: "Container only" }, icon: "symbol-class", plugins: [], run: { kind: "module", target: "{package}.main" } },
+    { name: "odd", description: { en: "Unknown kind" }, icon: "question", plugins: [], run: { kind: "wsgi", target: "{package}.main" } },
   ],
   core: [plugin("domain", "core"), plugin("data", "core")],
   plugins: [
@@ -40,8 +40,8 @@ export const CATALOG: Catalog = {
     kind("saga", "orchestration"),
   ],
   run: [
-    { kind: "asgi", description: "ASGI", summary: "Served by uvicorn", command: ["uvicorn", "{target}"], port: 8000 },
-    { kind: "module", description: "Module", command: ["python", "-m", "{target}"] },
+    { kind: "asgi", description: { en: "ASGI" }, summary: { en: "Served by uvicorn", ko: "uvicorn으로 실행" }, command: ["uvicorn", "{target}"], port: 8000 },
+    { kind: "module", description: { en: "Module" }, command: ["python", "-m", "{target}"] },
   ],
 };
 

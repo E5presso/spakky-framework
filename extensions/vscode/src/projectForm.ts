@@ -1,5 +1,6 @@
 import { Catalog, CatalogPackage, InitReport } from "./cliModel";
 import { NameProblem, nameProblem } from "./names";
+import { localized } from "./text";
 
 /** One plugin of the new-project form. */
 export interface PluginChoice {
@@ -65,12 +66,12 @@ export function formModel(catalog: Catalog): FormModel {
       steps: stereotypesOf(template.example ?? template.description),
       tone: groups.find((group) => group.category === first?.category)?.tone,
       name: template.name,
-      title: template.title ?? template.description,
-      example: template.example ?? "",
+      title: localized(template.title ?? template.description),
+      example: template.example ? localized(template.example) : "",
       icon: template.icon,
       plugins: template.plugins,
       runKind: template.run.kind,
-      runSummary: kind?.summary ?? kind?.description ?? template.run.kind,
+      runSummary: kind ? localized(kind.summary ?? kind.description) : template.run.kind,
     };
   });
   return { templates, groups };
@@ -84,7 +85,7 @@ export function stereotypesOf(sentence: string): string[] {
 function choice(plugin: CatalogPackage): PluginChoice {
   return {
     name: plugin.name,
-    description: plugin.description,
+    description: localized(plugin.description),
     package: plugin.package,
     core: plugin.core,
     needsService: plugin.needs_service,

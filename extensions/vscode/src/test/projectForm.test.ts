@@ -1,7 +1,10 @@
 import * as assert from "node:assert";
-import { test } from "node:test";
+import { afterEach, test } from "node:test";
 import { fileRows, formModel, formProblem, preview, readFormValues, stereotypesOf } from "../projectForm";
 import { CATALOG } from "./fixtures";
+import { setLanguage } from "../text";
+
+afterEach(() => setLanguage("en"));
 
 const VALUES = { name: "shop", package: "", template: "web", plugins: ["redis"], python: "", docker: false };
 
@@ -31,6 +34,22 @@ test("a category has the tone of its place, and a template the tone of its first
 
   assert.deepStrictEqual(model.groups.map((group) => [group.category, group.tone]), [["web", 0], ["data", 1]]);
   assert.deepStrictEqual(model.templates.map((template) => template.tone), [0, undefined, undefined]);
+});
+
+test("the words of the catalog are shown in Korean when the editor is, and in English where there is no Korean", () => {
+  setLanguage("ko");
+
+  const model = formModel(CATALOG);
+
+  assert.deepStrictEqual(
+    model.templates.map((template) => [template.title, template.runSummary]),
+    [
+      ["FastAPI로 만드는 HTTP API", "uvicorn으로 실행"],
+      ["Container only", "Module"],
+      ["Unknown kind", "wsgi"],
+    ],
+  );
+  assert.strictEqual(model.groups[0].plugins[0].description, "fastapi 지원");
 });
 
 test("plugins are grouped by category in the order of the catalog, without the core packages", () => {

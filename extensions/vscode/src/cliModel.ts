@@ -1,5 +1,7 @@
 /** Shapes of what the `spakky` commands print with `--json`; `extensions/spakky-cli/README.md` documents them. */
 
+import { LocalizedText } from "./text";
+
 export interface RunTarget {
   /** `asgi`, `celery` or `module`. */
   kind: string;
@@ -8,11 +10,11 @@ export interface RunTarget {
 
 export interface CatalogTemplate {
   name: string;
-  description: string;
+  description: LocalizedText;
   /** What the template makes, in a few words. Absent before spakky-cli 0.4.0's catalog had it. */
-  title?: string;
+  title?: LocalizedText;
   /** The code the project starts with, as one sentence. */
-  example?: string;
+  example?: LocalizedText;
   /** Codicon name. */
   icon: string;
   plugins: string[];
@@ -24,7 +26,13 @@ export interface CatalogPackage {
   name: string;
   /** Distribution name (`spakky-fastapi`). */
   package: string;
-  description: string;
+  /** `official` for a package of the Spakky repository; `community` plugins are not verified by the project. */
+  publisher?: "official" | "community";
+  /** Where the command line learned about it: its built-in list, the online list, or the project's environment. */
+  source?: "builtin" | "online" | "installed";
+  /** The latest version on PyPI, when the list says. */
+  version?: string;
+  description: LocalizedText;
   category: string;
   core: string[];
   dependencies: string[];
@@ -36,7 +44,7 @@ export interface CatalogPackage {
 export interface CatalogKind {
   name: string;
   aliases: string[];
-  description: string;
+  description: LocalizedText;
   /** `domain`, `application`, `interfaces`, `infrastructure` or `plugin`. */
   category: string;
   /** Codicon name. */
@@ -49,12 +57,20 @@ export interface CatalogKind {
 
 export interface CatalogRunKind {
   kind: string;
-  description: string;
+  description: LocalizedText;
   /** How a project of this kind runs, in a few words (`Served by uvicorn`). */
-  summary?: string;
+  summary?: LocalizedText;
   command: string[];
   /** The port an `asgi` application listens on unless told otherwise. */
   port?: number;
+}
+
+/** A category plugins are listed under. */
+export interface CatalogCategory {
+  name: string;
+  title: LocalizedText;
+  /** Codicon name. */
+  icon: string;
 }
 
 /** `spakky catalog --json`. */
@@ -64,6 +80,10 @@ export interface Catalog {
   plugins: CatalogPackage[];
   generate: CatalogKind[];
   run: CatalogRunKind[];
+  /** The plugin categories in the order they are listed. */
+  categories?: CatalogCategory[];
+  /** Which plugin list was read: downloaded, its cached copy, or the one built into the command line. */
+  list?: { source: "online" | "cache" | "builtin"; url?: string; problem?: string };
 }
 
 /** `spakky init --json`, with or without `--dry-run`. */
@@ -92,6 +112,8 @@ export interface AddReport {
   added: string[];
   unchanged: string[];
   env: string[];
+  /** Added distributions that are community plugins. */
+  community?: string[];
   synced: boolean;
 }
 
@@ -128,6 +150,8 @@ export interface InfoPackage {
   role: string;
   short_name: string | null;
   category: string | null;
+  /** `official` or `community`; null for a distribution the catalog does not know. */
+  publisher?: "official" | "community" | null;
 }
 
 export interface InfoProject {
