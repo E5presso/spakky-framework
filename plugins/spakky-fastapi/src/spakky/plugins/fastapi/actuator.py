@@ -25,6 +25,18 @@ class FastAPIActuatorConfig(BaseSettings):
     readiness_enabled: bool = True
     liveness_enabled: bool = True
     info_enabled: bool = True
+    pods_enabled: bool = False
+    """Serve `{base_path}/pods`: every Pod, its creation time and its injections.
+
+    Off by default because it shows the inside of the application; an editor
+    turns it on for the application it starts locally.
+    """
+    mappings_enabled: bool = False
+    """Serve `{base_path}/mappings`: every route with its handler and request metrics.
+
+    Off by default, like `pods_enabled`. The request metrics are only
+    collected while it is on.
+    """
 
     @field_validator("base_path")
     @classmethod
