@@ -45,7 +45,7 @@ uv add --dev spakky-cli
 uvx --from spakky-cli spakky init shop --template web
 ```
 
-wheel은 Linux x86_64·aarch64, macOS x86_64·arm64, Windows x64용으로 올립니다. 그 밖의 플랫폼은 sdist에서 빌드하므로 Rust가 필요합니다. 이 패키지는 uv workspace 멤버가 아니어서 저장소 루트의 `uv sync`는 Rust 없이 동작합니다. 버전은 프레임워크 패키지의 버전과 따로이고 VS Code 확장과 같습니다. 올릴 때 고칠 파일은 `CONTRIBUTING.md`의 "개발 도구의 릴리스"에 있습니다.
+wheel은 Linux x86_64·aarch64, macOS x86_64·arm64, Windows x64용으로 올립니다. Linux aarch64 wheel은 glibc 2.28 이상(manylinux_2_28)에서 설치됩니다. 그 밖의 플랫폼은 sdist에서 빌드하므로 Rust가 필요합니다. 이 패키지는 uv workspace 멤버가 아니어서 저장소 루트의 `uv sync`는 Rust 없이 동작합니다. 버전은 프레임워크 패키지의 버전과 따로이고 VS Code 확장과 같습니다. 올릴 때 고칠 파일은 `CONTRIBUTING.md`의 "개발 도구의 릴리스"에 있습니다.
 
 ## 프로젝트 만들기: `spakky init`
 

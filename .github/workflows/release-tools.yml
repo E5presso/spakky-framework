@@ -76,9 +76,13 @@ jobs:
           - runner: ubuntu-latest
             target: x86_64-unknown-linux-gnu
             vsce_target: linux-x64
+            manylinux: auto
+          # The manylinux2014 cross compiler `auto` picks for aarch64 does not define
+          # __ARM_ARCH, which the assembly of `ring` (TLS for the plugin list) needs.
           - runner: ubuntu-latest
             target: aarch64-unknown-linux-gnu
             vsce_target: linux-arm64
+            manylinux: 2_28
           - runner: macos-latest
             target: x86_64-apple-darwin
             vsce_target: darwin-x64
@@ -96,7 +100,7 @@ jobs:
         with:
           command: build
           target: ${{ matrix.target }}
-          manylinux: auto
+          manylinux: ${{ matrix.manylinux || 'auto' }}
           args: --release --locked --out dist
           working-directory: extensions/spakky-cli
 
