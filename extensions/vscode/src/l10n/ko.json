@@ -305,5 +305,7 @@
   "The plugin list was downloaded from {0}.": "플러그인 목록을 {0}에서 내려받았습니다.",
   "The plugin list is the copy downloaded earlier from {0}.": "전에 {0}에서 내려받아 둔 플러그인 목록입니다.",
   "The plugin list is the one built into spakky.": "spakky에 들어 있는 플러그인 목록입니다.",
-  "It could not be downloaded: {0}": "내려받지 못한 이유: {0}"
+  "It could not be downloaded: {0}": "내려받지 못한 이유: {0}",
+  "Spakky: the spakky this editor runs is older than this extension. Run \"{0}\" in the project.": "Spakky: 이 에디터가 실행하는 spakky가 확장보다 오래되었습니다. 프로젝트에서 \"{0}\"을(를) 실행하세요.",
+  "Copy Update Command": "업데이트 명령 복사"
 }

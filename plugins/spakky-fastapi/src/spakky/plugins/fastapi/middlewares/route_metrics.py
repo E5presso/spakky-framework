@@ -8,7 +8,7 @@ from collections.abc import Callable
 from http import HTTPStatus
 from time import perf_counter
 
-from starlette.routing import BaseRoute
+from starlette.routing import BaseRoute, Route
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from spakky.core.common.mutability import Immutable
@@ -100,8 +100,8 @@ class RouteMetricsMiddleware:
     """ASGI middleware that counts the requests of each matched route.
 
     The route is read after the inner application returns, from the scope
-    FastAPI's router filled in. A request that matched no route is not
-    counted. A request whose handling raised counts as a server error and the
+    FastAPI's router filled in. A request that matched no route, or used a
+    method its route does not serve, is not counted. A request whose handling raised counts as a server error and the
     exception goes on to the outer middleware.
     """
 
@@ -153,9 +153,18 @@ class RouteMetricsMiddleware:
         route = scope.get(ROUTE_SCOPE_KEY)
         if not isinstance(route, BaseRoute):
             return
+        method = str(scope["method"])
+        # A method the route does not serve is answered 405 with the route still in the
+        # scope; counting it would add a key for whatever method a client sends.
+        if (
+            isinstance(route, Route)
+            and route.methods is not None
+            and method not in route.methods
+        ):
+            return
         self.__registry.record(
             route,
-            str(scope["method"]),
+            method,
             self.__clock() - started_at,
             status >= HTTPStatus.INTERNAL_SERVER_ERROR.value,
         )

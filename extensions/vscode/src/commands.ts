@@ -14,6 +14,9 @@ import { checkSummary, COMMUNITY_ICON, ViewRow } from "./views";
 
 const SHOW_OUTPUT = "Show Output";
 const COPY_INSTALL_COMMAND = "Copy Install Command";
+const COPY_UPDATE_COMMAND = "Copy Update Command";
+/** Updates the spakky-cli a project pins, when it is older than the extension. */
+const UPDATE_COMMAND = "uv add --dev spakky-cli --upgrade-package spakky-cli";
 const ADD_PLUGIN = "Add Plugin";
 const NEW_PROJECT = "New Project";
 const REMOVE = "Remove";
@@ -79,6 +82,20 @@ async function pickProject(tools: Tools, row?: ViewRow, title?: string): Promise
     await tools.store.refresh();
   }
   const projects = tools.store.projects;
+  if (projects.length === 0 && tools.store.state === "outdated") {
+    const choice = await vscode.window.showWarningMessage(
+      t('Spakky: the spakky this editor runs is older than this extension. Run "{0}" in the project.', UPDATE_COMMAND),
+      t(COPY_UPDATE_COMMAND),
+      t(SHOW_OUTPUT),
+    );
+    if (choice === t(COPY_UPDATE_COMMAND)) {
+      await vscode.env.clipboard.writeText(UPDATE_COMMAND);
+    }
+    if (choice === t(SHOW_OUTPUT)) {
+      tools.output.show();
+    }
+    return undefined;
+  }
   if (projects.length === 0) {
     const choice = await vscode.window.showInformationMessage(
       t("Spakky: no project in this workspace. A project has [tool.spakky] in its pyproject.toml."),

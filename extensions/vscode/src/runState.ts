@@ -99,6 +99,22 @@ export function listenAddress(launch: Launch, defaultPort: number | undefined): 
   return { host: ANY_HOSTS.includes(host) ? DEFAULT_HOST : host, port };
 }
 
+/** Hosts that only this computer reaches. */
+const LOOPBACK_HOSTS = ["127.0.0.1", "localhost", "::1", "[::1]"];
+
+/**
+ * The variables that turn on what the hovers read, when the application listens on this
+ * computer only. An application that listens on every interface (`--host 0.0.0.0`) or on
+ * another address would show its pods and routes to the whole network, so it gets none.
+ */
+export function liveHoverEnv(
+  launch: Launch,
+  env: Readonly<Record<string, string>>,
+): Readonly<Record<string, string>> | undefined {
+  const host = valueOf(launch.module_args, HOST_FLAG) ?? DEFAULT_HOST;
+  return LOOPBACK_HOSTS.includes(host) ? env : undefined;
+}
+
 export function baseUrl(address: { host: string; port: number }): string {
   const host = address.host.includes(":") && !address.host.startsWith("[") ? `[${address.host}]` : address.host;
   return `http://${host}:${address.port}`;

@@ -2,7 +2,7 @@ import * as assert from "node:assert";
 import { test } from "node:test";
 import { configuredRun, Launch } from "../cliModel";
 import { project } from "./fixtures";
-import { baseUrl, debugConfiguration, isSpakkyProject, listenAddress, next, runningApps, STOPPED } from "../runState";
+import { baseUrl, debugConfiguration, isSpakkyProject, listenAddress, liveHoverEnv, next, runningApps, STOPPED } from "../runState";
 
 function launch(extra: Partial<Launch> = {}): Launch {
   return {
@@ -122,6 +122,22 @@ test("the debug configuration adds the variables the Dashboard turns on for the 
   const configuration = debugConfiguration(launch({}), undefined, { SPAKKY_FASTAPI_ACTUATOR_PODS_ENABLED: "true" });
 
   assert.deepStrictEqual(configuration.env, { SPAKKY_FASTAPI_ACTUATOR_PODS_ENABLED: "true" });
+});
+
+test("the hover variables are added only when the application listens on this computer", () => {
+  const env = { SPAKKY_FASTAPI_ACTUATOR_PODS_ENABLED: "true" };
+
+  assert.deepStrictEqual(liveHoverEnv(launch(), env), env);
+  assert.deepStrictEqual(liveHoverEnv(launch({ module_args: ["shop.main:api", "--host", "localhost"] }), env), env);
+  assert.deepStrictEqual(liveHoverEnv(launch({ module_args: ["shop.main:api", "--host=::1"] }), env), env);
+});
+
+test("an application that listens on the network gets no hover variables, so its pods and routes stay closed", () => {
+  const env = { SPAKKY_FASTAPI_ACTUATOR_PODS_ENABLED: "true" };
+
+  assert.strictEqual(liveHoverEnv(launch({ module_args: ["shop.main:api", "--host", "0.0.0.0"] }), env), undefined);
+  assert.strictEqual(liveHoverEnv(launch({ module_args: ["shop.main:api", "--host=::"] }), env), undefined);
+  assert.strictEqual(liveHoverEnv(launch({ module_args: ["shop.main:api", "--host", "192.168.0.10"] }), env), undefined);
 });
 
 test("a manifest is a Spakky project when it has a tool.spakky table", () => {
