@@ -2,7 +2,7 @@ import * as os from "os";
 import * as path from "path";
 import * as fs from "fs";
 import { runTests } from "@vscode/test-electron";
-import { createFixture } from "./fixture";
+import { createFixture, OFFLINE } from "./fixture";
 
 /**
  * Runs the checks in `suite.ts` inside a real editor, then those in `projectSuite.ts` in
@@ -28,6 +28,7 @@ async function main(): Promise<void> {
     vscodeExecutablePath: process.env.SPAKKY_TEST_EDITOR,
     extensionDevelopmentPath: extension,
     extensionTestsPath: path.resolve(__dirname, "suite"),
+    extensionTestsEnv: OFFLINE,
     launchArgs: launch(workspace, "user"),
   });
   const fixture = createFixture(extension);

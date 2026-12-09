@@ -2,7 +2,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { runTests } from "@vscode/test-electron";
-import { createFixture } from "./fixture";
+import { createFixture, OFFLINE } from "./fixture";
 
 /**
  * Captures the pictures of `images/` that show the editor.
@@ -169,7 +169,7 @@ async function main(): Promise<void> {
   const only = process.env.SPAKKY_SCENES_ONLY;
   const fixture = createFixture(extension);
   const editors = [
-    { set: "pods", folder: path.join(extension, "src", "test", "workspace"), environment: {} },
+    { set: "pods", folder: path.join(extension, "src", "test", "workspace"), environment: OFFLINE },
     { set: "project", folder: fixture.project, environment: fixture.environment },
   ].filter((editor) => !only || editor.set === only);
   try {

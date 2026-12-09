@@ -130,6 +130,13 @@ async function projectScenes(): Promise<void> {
   await until(() => said("plan"), "the preview");
   await pause(SETTLE_MS);
   await shoot("new-project-plugin");
+  // A plugin of another publisher: its chip is marked, and what is written below says nobody verified it.
+  page.fill({ ...FORM, plugins: [...FORM.plugins, "mongodb"] }, undefined, undefined, "mongodb", "files");
+  await until(() => said("plan"), "the preview");
+  await pause(SETTLE_MS);
+  await shoot("new-project-community");
+  page.fill(FORM, undefined, undefined, undefined, "files");
+  await until(() => said("plan"), "the preview");
 
   // The preview goes below the form when the editor group is narrow.
   await vscode.commands.executeCommand("workbench.view.explorer");
@@ -207,7 +214,7 @@ async function projectScenes(): Promise<void> {
   await vscode.commands.executeCommand("spakky.plugins.focus");
   await hide("spakky.dashboard", "spakky.endpoints");
   for (const row of spakky.plugins.getChildren()) {
-    for (const category of row.children.slice(0, 2)) {
+    for (const category of row.children.slice(0, 3)) {
       await spakky.pluginView.reveal(category, { expand: true, select: false, focus: false });
     }
   }

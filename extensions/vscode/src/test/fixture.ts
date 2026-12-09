@@ -16,6 +16,50 @@ export interface Fixture {
 }
 
 const PROJECT_NAME = "shop";
+/** Where a virtualenv keeps the installed distributions; `spakky` looks for plugins there. */
+const SITE_PACKAGES = path.join(".venv", "lib", "python3.12", "site-packages");
+
+/** An invented plugin of another publisher, as the online plugin list would hold it. */
+const COMMUNITY_PLUGIN = {
+  name: "mongodb",
+  package: "spakky-mongodb",
+  publisher: "community",
+  category: "data",
+  description: { en: "MongoDB repositories with Motor", ko: "Motor로 만드는 MongoDB repository" },
+  core: ["spakky-data"],
+  dependencies: [],
+  version: "0.2.0",
+  serial: 1,
+  env: [{ name: "SPAKKY_MONGODB_URL", example: "mongodb://localhost:27017", required: true, set: false }],
+};
+
+/** The editor of a test never asks the network for the plugin list. */
+export const OFFLINE = { SPAKKY_OFFLINE: "1" };
+
+/**
+ * Writes a plugin list beside the fixture: the one built into `spakky` and one invented
+ * community plugin. `spakky` reads it through a `file://` address instead of the network.
+ */
+function writePluginList(extension: string, root: string): string {
+  const builtin = JSON.parse(fs.readFileSync(path.join(extension, "..", "spakky-cli", "plugins.json"), "utf8"));
+  const file = path.join(root, "plugins.json");
+  fs.writeFileSync(file, JSON.stringify({ ...builtin, packages: [...builtin.packages, COMMUNITY_PLUGIN] }));
+  return file;
+}
+
+/** Installs an invented plugin no list has into the project's environment, as files. */
+function installUnlistedPlugin(project: string): void {
+  const site = path.join(project, SITE_PACKAGES);
+  const information = path.join(site, "acme_notes-0.3.0.dist-info");
+  fs.mkdirSync(information, { recursive: true });
+  fs.writeFileSync(path.join(information, "METADATA"), "Metadata-Version: 2.4\nName: acme-notes\nVersion: 0.3.0\nSummary: Notes on orders\n");
+  fs.writeFileSync(path.join(information, "entry_points.txt"), "[spakky.plugins]\nacme-notes = acme_notes.main:initialize\n");
+  fs.mkdirSync(path.join(site, "acme_notes"));
+  fs.writeFileSync(
+    path.join(site, "acme_notes", "spakky-plugin.toml"),
+    'schema = 1\ncategory = "data"\n\n[description]\nen = "Notes on orders"\nko = "주문에 붙이는 메모"\n',
+  );
+}
 
 /**
  * Writes the fixture with the `spakky` executable itself, so the project is always what the
@@ -28,10 +72,13 @@ export function createFixture(extension: string): Fixture {
   execFileSync(
     spakky,
     ["init", PROJECT_NAME, "--template", "web", "--plugin", "sqlalchemy", "--no-sync", "--dir", root, "--json"],
-    { stdio: "pipe" },
+    { stdio: "pipe", env: { ...process.env, ...OFFLINE } },
   );
   const project = path.join(root, PROJECT_NAME);
   fs.cpSync(path.join(extension, "src", "test", "project"), project, { recursive: true });
+  installUnlistedPlugin(project);
+  const cache = path.join(root, "cache");
+  fs.mkdirSync(cache);
   const scratch = path.join(root, "new");
   fs.mkdirSync(scratch);
   const uv = path.join(root, "uv");
@@ -48,6 +95,8 @@ export function createFixture(extension: string): Fixture {
       SPAKKY_FAKE_UV_CONTROL: control,
       SPAKKY_TEST_SCRATCH: scratch,
       SPAKKY_LANGUAGE_SERVER: spakky,
+      SPAKKY_CATALOG_URL: `file://${writePluginList(extension, root)}`,
+      SPAKKY_CACHE_DIR: cache,
     },
   };
 }

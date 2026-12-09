@@ -1,7 +1,11 @@
 import * as assert from "node:assert";
 import { test } from "node:test";
-import { categoryIcon, categoryTitle, frameworkVersion, pluginSections, versionWarnings } from "../pluginGroups";
-import { CATALOG, installed, project } from "./fixtures";
+import { afterEach } from "node:test";
+import { categoryOf, frameworkVersion, isCommunity, listSource, pluginSections, versionWarnings } from "../pluginGroups";
+import { setLanguage } from "../text";
+import { CATALOG, installed, plugin, project } from "./fixtures";
+
+afterEach(() => setLanguage("en"));
 
 test("installed packages are one list with the plugins first, available ones are by category", () => {
   const sections = pluginSections(
@@ -77,8 +81,44 @@ test("the framework version is the locked one, else what the manifest asks for",
   assert.strictEqual(frameworkVersion(project([])), null);
 });
 
-test("a category the editor does not know keeps its own name", () => {
-  assert.strictEqual(categoryTitle("data"), "Data");
-  assert.strictEqual(categoryTitle("payments"), "payments");
-  assert.strictEqual(categoryIcon("payments"), "extensions");
+test("a category has the title and icon of the catalog in the display language, and an unlisted one its own name", () => {
+  assert.deepStrictEqual(categoryOf(CATALOG, "data"), { title: "Data", icon: "database" });
+  assert.deepStrictEqual(categoryOf(CATALOG, "payments"), { title: "payments", icon: "extensions" });
+  // A catalog older than its list of categories shows every category by its name.
+  assert.deepStrictEqual(categoryOf({ ...CATALOG, categories: undefined }, "data"), { title: "data", icon: "extensions" });
+  setLanguage("ko");
+  assert.strictEqual(categoryOf(CATALOG, "data").title, "데이터");
+});
+
+test("a plugin found only in the project's environment is among what the project has", () => {
+  const notes = plugin("notes", "payments", { publisher: "community", source: "installed", version: "0.3.0" });
+  const mongodb = plugin("mongodb", "data", { publisher: "community", source: "online" });
+  const catalog = { ...CATALOG, plugins: [...CATALOG.plugins, mongodb] };
+
+  const sections = pluginSections(catalog, project([installed("spakky-fastapi", "plugin", "16.0.0")]), [notes, mongodb]);
+
+  assert.deepStrictEqual(
+    sections.installed.map((row) => [row.package.name, row.version, isCommunity(row.package)]),
+    [
+      ["fastapi", "16.0.0", false],
+      ["notes", "0.3.0", true],
+    ],
+  );
+  // One the list has too is not there twice, and stays among what can be added.
+  const data = sections.available.find((category) => category.category === "data");
+  assert.deepStrictEqual(data?.rows.map((row) => row.package.name), ["sqlalchemy", "redis", "mongodb"]);
+});
+
+test("the source of the plugin list is said, with the reason when it was not downloaded", () => {
+  const url = "https://example.test/plugins.json";
+
+  assert.deepStrictEqual(listSource(CATALOG), [{ text: "The plugin list was downloaded from {0}.", values: [url] }]);
+  assert.deepStrictEqual(listSource({ ...CATALOG, list: { source: "cache", url } }), [
+    { text: "The plugin list is the copy downloaded earlier from {0}.", values: [url] },
+  ]);
+  assert.deepStrictEqual(listSource({ ...CATALOG, list: { source: "builtin", url, problem: "offline" } }), [
+    { text: "The plugin list is the one built into spakky.", values: [] },
+    { text: "It could not be downloaded: {0}", values: ["offline"] },
+  ]);
+  assert.deepStrictEqual(listSource({ ...CATALOG, list: undefined }), []);
 });

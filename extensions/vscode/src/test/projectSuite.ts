@@ -177,7 +177,15 @@ export async function run(): Promise<void> {
       .rows()
       .filter((row) => row.contextValue === context)
       .map(labelOf);
-  assert.deepStrictEqual(pluginNames("spakky.plugin.installed"), ["fastapi", "sqlalchemy", "domain", "data"]);
+  // `acme-notes` is in no plugin list: it was found in the project's environment.
+  assert.deepStrictEqual(pluginNames("spakky.plugin.installed"), ["fastapi", "sqlalchemy", "acme-notes", "data", "domain"]);
+  const notes = spakky.plugins.rows().find((row) => labelOf(row) === "acme-notes");
+  assert.strictEqual(notes?.description, "0.3.0 · community");
+  assert.ok((notes.tooltip as vscode.MarkdownString).value.includes("the Spakky project has not verified it"));
+  // The list was read from the file the fixture wrote, which the row of what can be added says.
+  const available = spakky.plugins.rows().find((row) => row.contextValue === "spakky.plugins.available");
+  const source = (available?.tooltip as vscode.MarkdownString).value;
+  assert.ok(source.includes(`The plugin list was downloaded from ${process.env.SPAKKY_CATALOG_URL}.`), source);
   assert.ok(pluginNames("spakky.plugin.transitive").includes("event"));
   const redis = spakky.plugins.rows().find((row) => row.contextValue === "spakky.plugin.available" && labelOf(row) === "redis");
   assert.ok(redis, "redis is not offered");
@@ -186,6 +194,21 @@ export async function run(): Promise<void> {
     await until(() => pluginNames("spakky.plugin.installed").includes("redis"), "redis among the installed plugins");
     assert.ok(fs.readFileSync(path.join(root, "pyproject.toml"), "utf8").includes('"spakky-redis"'));
     assert.ok(said.some((message) => message.includes("Added spakky-redis, spakky-cache.")), said.join(" | "));
+
+    // A community plugin is marked in the list, and adding it says once that nobody verified it.
+    const mongodb = spakky.plugins.rows().find((row) => row.contextValue === "spakky.plugin.available" && labelOf(row) === "mongodb");
+    assert.ok(mongodb && `${mongodb.description}`.startsWith("community · "), `${mongodb?.description}`);
+    const warned: string[] = [];
+    const warn = (async (message: string) => {
+      warned.push(message);
+      return undefined;
+    }) as typeof vscode.window.showWarningMessage;
+    await during(vscode.window, "showWarningMessage", warn, async () => {
+      await vscode.commands.executeCommand("spakky.addPlugin", mongodb);
+      await until(() => pluginNames("spakky.plugin.installed").includes("mongodb"), "mongodb among the installed plugins");
+      await until(() => warned.length > 0, "the notice about the community plugin");
+    });
+    assert.deepStrictEqual(warned, ["Spakky: spakky-mongodb is a community plugin. The Spakky project has not verified it."]);
 
     const installed = spakky.plugins.rows().find((row) => row.contextValue === "spakky.plugin.installed" && labelOf(row) === "sqlalchemy");
     const confirm = (async () => "Remove") as unknown as typeof vscode.window.showWarningMessage;

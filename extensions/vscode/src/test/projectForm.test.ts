@@ -1,7 +1,7 @@
 import * as assert from "node:assert";
 import { afterEach, test } from "node:test";
 import { fileRows, formModel, formProblem, preview, readFormValues, stereotypesOf } from "../projectForm";
-import { CATALOG } from "./fixtures";
+import { CATALOG, plugin } from "./fixtures";
 import { setLanguage } from "../text";
 
 afterEach(() => setLanguage("en"));
@@ -32,7 +32,7 @@ test("the picture of a template is drawn from the decorators its example names",
 test("a category has the tone of its place, and a template the tone of its first plugin", () => {
   const model = formModel(CATALOG);
 
-  assert.deepStrictEqual(model.groups.map((group) => [group.category, group.tone]), [["web", 0], ["data", 1]]);
+  assert.deepStrictEqual(model.groups.map((group) => [group.category, group.title, group.tone]), [["web", "Web", 0], ["data", "Data", 1]]);
   assert.deepStrictEqual(model.templates.map((template) => template.tone), [0, undefined, undefined]);
 });
 
@@ -50,6 +50,26 @@ test("the words of the catalog are shown in Korean when the editor is, and in En
     ],
   );
   assert.strictEqual(model.groups[0].plugins[0].description, "fastapi 지원");
+  assert.deepStrictEqual(model.groups.map((group) => group.title), ["웹", "데이터"]);
+});
+
+test("the picture of a template is the same in every language: the English sentence is read", () => {
+  const korean = { ...CATALOG.templates[0], example: { en: "One @ApiController and one @UseCase.", ko: "@ApiController 하나와 @UseCase 하나." } };
+  setLanguage("ko");
+
+  const model = formModel({ ...CATALOG, templates: [korean] });
+
+  assert.deepStrictEqual(model.templates[0].steps, ["ApiController", "UseCase"]);
+  assert.strictEqual(model.templates[0].example, "@ApiController 하나와 @UseCase 하나.");
+});
+
+test("a community plugin is marked as one", () => {
+  const model = formModel({ ...CATALOG, plugins: [...CATALOG.plugins, plugin("mongodb", "data", { publisher: "community" })] });
+
+  assert.deepStrictEqual(
+    model.groups[1].plugins.map((choice) => [choice.name, choice.community]),
+    [["sqlalchemy", false], ["redis", false], ["mongodb", true]],
+  );
 });
 
 test("plugins are grouped by category in the order of the catalog, without the core packages", () => {

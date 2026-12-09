@@ -6,7 +6,7 @@ import korean from "../l10n/ko.json";
 import { FINDING_TEXTS } from "../findings";
 import { CATEGORY_TITLES } from "../generateKinds";
 import { NAME_PROBLEMS } from "../names";
-import { CATEGORY_NAMES } from "../pluginGroups";
+import { LIST_SOURCE_TEXTS } from "../pluginGroups";
 import { POD_KINDS } from "../podGroups";
 import { ROUTE_KINDS } from "../routeGroups";
 import { chooseLanguage, localized, setLanguage, t } from "../text";
@@ -37,7 +37,7 @@ const INDIRECT = [
   "ambiguous",
   "missing",
   "external",
-  ...CATEGORY_NAMES,
+  ...LIST_SOURCE_TEXTS,
   ...Object.values(CATEGORY_TITLES),
   ...Object.values(NAME_PROBLEMS),
   ...ROUTE_KINDS.map((kind) => kind.label),

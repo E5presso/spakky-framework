@@ -43,6 +43,12 @@ export const CATALOG: Catalog = {
     { kind: "asgi", description: { en: "ASGI" }, summary: { en: "Served by uvicorn", ko: "uvicorn으로 실행" }, command: ["uvicorn", "{target}"], port: 8000 },
     { kind: "module", description: { en: "Module" }, command: ["python", "-m", "{target}"] },
   ],
+  categories: [
+    { name: "web", title: { en: "Web", ko: "웹" }, icon: "globe" },
+    { name: "data", title: { en: "Data", ko: "데이터" }, icon: "database" },
+    { name: "core", title: { en: "Core", ko: "코어" }, icon: "package" },
+  ],
+  list: { source: "online", url: "https://example.test/plugins.json" },
 };
 
 export function installed(name: string, role: string, version: string | null, requirement: string | null = name): InfoPackage {
