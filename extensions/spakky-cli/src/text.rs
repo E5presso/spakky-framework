@@ -271,6 +271,165 @@ impl Language {
         }
     }
 
+    // Live part of a hover: what the application the editor started reports.
+
+    pub fn live_heading(self) -> &'static str {
+        match self {
+            Self::English => "**Running application**",
+            Self::Korean => "**실행 중인 앱**",
+        }
+    }
+
+    /// `milliseconds` is already formatted.
+    pub fn live_created(self, milliseconds: &str, count: u64) -> String {
+        match (self, count) {
+            (Self::English, 1) => format!("Created in {milliseconds} ms."),
+            (Self::English, _) => {
+                format!("Created {count} times; the last one took {milliseconds} ms.")
+            }
+            (Self::Korean, 1) => format!("만들어짐: {milliseconds} ms 걸렸습니다."),
+            (Self::Korean, _) => {
+                format!("{count}번 만들어졌고, 마지막에 {milliseconds} ms 걸렸습니다.")
+            }
+        }
+    }
+
+    pub fn live_not_created(self) -> String {
+        match self {
+            Self::English => "Not created yet: it is lazy, or nothing has asked for it.".to_owned(),
+            Self::Korean => {
+                "아직 만들어지지 않았습니다. Lazy이거나 아직 아무도 요청하지 않았습니다.".to_owned()
+            }
+        }
+    }
+
+    pub fn live_received(self) -> &'static str {
+        match self {
+            Self::English => "Injected:",
+            Self::Korean => "주입된 Pod:",
+        }
+    }
+
+    pub fn live_nothing(self) -> &'static str {
+        match self {
+            Self::English => "nothing",
+            Self::Korean => "없음",
+        }
+    }
+
+    /// `pods` is already Markdown.
+    pub fn live_parameter_received(self, pods: &str) -> String {
+        match self {
+            Self::English => format!("The running application injected {pods} here."),
+            Self::Korean => format!("실행 중인 앱이 여기에 주입한 Pod: {pods}."),
+        }
+    }
+
+    pub fn live_parameter_received_nothing(self) -> String {
+        match self {
+            Self::English => {
+                "The running application injected nothing here: no pod provides this optional parameter."
+                    .to_owned()
+            }
+            Self::Korean => {
+                "실행 중인 앱은 여기에 아무것도 주입하지 않았습니다. 이 선택 인자를 제공하는 Pod가 없습니다."
+                    .to_owned()
+            }
+        }
+    }
+
+    pub fn live_owner_not_created(self, owner: &str) -> String {
+        match self {
+            Self::English => format!("The running application has not created {owner} yet."),
+            Self::Korean => format!("실행 중인 앱은 아직 {owner} Pod를 만들지 않았습니다."),
+        }
+    }
+
+    pub fn live_pod_missing(self, name: &str) -> String {
+        match self {
+            Self::English => format!(
+                "The running application has no pod declared by {name}. Restart it if you changed this file after it started."
+            ),
+            Self::Korean => format!(
+                "실행 중인 앱에는 {name} 선언으로 만든 Pod가 없습니다. 앱을 시작한 뒤 이 파일을 고쳤다면 앱을 다시 시작하세요."
+            ),
+        }
+    }
+
+    pub fn live_parameter_missing(self, parameter: &str) -> String {
+        match self {
+            Self::English => format!(
+                "The running application's pod has no parameter `{parameter}`. Restart it if you changed this file after it started."
+            ),
+            Self::Korean => format!(
+                "실행 중인 앱의 Pod에는 `{parameter}` 인자가 없습니다. 앱을 시작한 뒤 이 파일을 고쳤다면 앱을 다시 시작하세요."
+            ),
+        }
+    }
+
+    // Hover on a route handler.
+
+    /// `handler` is already Markdown.
+    pub fn route_heading(self, method: &str, path: &str, handler: &str) -> String {
+        match self {
+            Self::English => format!("**{method}** `{path}`: route handled by {handler}"),
+            Self::Korean => format!("**{method}** `{path}`: 핸들러 {handler}의 라우트"),
+        }
+    }
+
+    pub fn route_unresolved(self) -> &'static str {
+        match self {
+            Self::English => {
+                "A part of the path or the method is not a literal in the source; it reads `<dynamic>`."
+            }
+            Self::Korean => {
+                "경로나 메서드의 일부가 소스에서 리터럴이 아니라서 `<dynamic>`으로 표시합니다."
+            }
+        }
+    }
+
+    pub fn live_served_at(self, methods: &str, path: &str) -> String {
+        match self {
+            Self::English => format!("Served at {methods} `{path}`."),
+            Self::Korean => format!("{methods} `{path}`로 등록되어 있습니다."),
+        }
+    }
+
+    /// `average` and `max` are already formatted milliseconds.
+    pub fn live_metrics(
+        self,
+        method: &str,
+        requests: u64,
+        errors: u64,
+        average: &str,
+        max: &str,
+    ) -> String {
+        match self {
+            Self::English => format!(
+                "{method}: {}, {} (5xx), average {average} ms, max {max} ms",
+                counted(requests as usize, "request"),
+                counted(errors as usize, "server error"),
+            ),
+            Self::Korean => format!(
+                "{method}: 요청 {requests}건, 서버 오류(5xx) {errors}건, 평균 {average} ms, 최대 {max} ms"
+            ),
+        }
+    }
+
+    pub fn live_no_requests(self, method: &str) -> String {
+        match self {
+            Self::English => format!("{method}: no requests yet"),
+            Self::Korean => format!("{method}: 아직 요청 없음"),
+        }
+    }
+
+    pub fn live_route_missing(self) -> String {
+        match self {
+            Self::English => "The running application does not serve this handler. Restart it if you changed this file after it started.".to_owned(),
+            Self::Korean => "실행 중인 앱에는 이 핸들러로 등록된 라우트가 없습니다. 앱을 시작한 뒤 이 파일을 고쳤다면 앱을 다시 시작하세요.".to_owned(),
+        }
+    }
+
     // Lenses of the event flow.
 
     pub fn show_event_flow(self) -> String {

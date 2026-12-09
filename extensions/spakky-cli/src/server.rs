@@ -11,9 +11,11 @@ use lsp_server::{Connection, Message, Notification, Request, RequestId, Response
 use serde_json::{Value, json};
 
 use crate::events::EventFlow;
+use crate::live::Live;
 use crate::places::{Finding, LensAction, Place, Severity};
 use crate::pods::{PodGraph, PodInfo, PodKind};
 use crate::projects::Projects;
+use crate::routes::RouteHovers;
 use crate::source::load;
 use crate::symbols::SymbolTable;
 use crate::text::Language;
@@ -31,6 +33,12 @@ const ANALYZED_NOTIFICATION: &str = "spakky/analyzed";
 const FOCUS_REQUEST: &str = "spakky/eventflow/focus";
 /// Request for every pod with what it needs and where it is injected.
 const PODS_REQUEST: &str = "spakky/pods";
+/// Notification of the applications the editor started: `{apps: [{folder, url}]}`,
+/// with the project folder as a `file://` URI and the address it listens on;
+/// an empty list once none runs. Hovers add what these report.
+const RUNNING_APPS_NOTIFICATION: &str = "spakky/runningApps";
+/// Markdown between the hover of a pod and the hover of a route on one line.
+const HOVER_RULE: &str = "\n\n---\n\n";
 /// Column past the end of any line, so a range covers the whole line.
 const LINE_END: u32 = 10_000;
 /// Initialization options, both true unless the editor says otherwise: where
@@ -56,10 +64,11 @@ const SYNC_NONE: u8 = 0;
 
 type Failure = Box<dyn Error + Send + Sync>;
 
-/// The pods and event flow of one analysis.
+/// The pods, event flow and routes of one analysis.
 struct Analysis {
     pods: PodGraph,
     flow: EventFlow,
+    routes: RouteHovers,
 }
 
 struct Server {
@@ -82,6 +91,8 @@ struct Server {
     parameter_hints: bool,
     /// Language of everything the editor shows, from the editor's `locale`.
     language: Language,
+    /// The applications the editor started, read for the live part of a hover.
+    live: Live,
     next_request: i32,
 }
 
@@ -140,6 +151,7 @@ pub fn serve(connection: Connection) -> Result<(), Failure> {
         connection,
         analysis: None,
         marked: BTreeSet::new(),
+        live: Live::default(),
         next_request: 0,
     };
     server.analyze()?;
@@ -171,6 +183,8 @@ impl Server {
                     if notification.method == "textDocument/didSave" {
                         self.analyze()?;
                         self.refresh_lenses()?;
+                    } else if notification.method == RUNNING_APPS_NOTIFICATION {
+                        self.running_apps(&notification.params);
                     }
                 }
                 // The only requests this server sends are the lens and hint refreshes, whose answers are empty.
@@ -308,10 +322,45 @@ impl Server {
             return Value::Null;
         };
         let (line, column) = Self::position(params);
-        match analysis.pods.hover(&path, line, column) {
-            Some(text) => json!({"contents": {"kind": "markdown", "value": self.linked(&text)}}),
-            None => Value::Null,
+        // The running application is asked only when the source has something to say here.
+        let app = self
+            .resolved_root
+            .as_ref()
+            .and_then(|root| self.live.app_for(&root.join(&path)));
+        let mut sections: Vec<String> = Vec::new();
+        if let Some(text) = analysis.pods.hover(&path, line, column) {
+            let live = app.and_then(|app| self.live.pods(app));
+            sections.push(match live {
+                Some(live) => analysis
+                    .pods
+                    .hover_live(&path, line, column, Some(&live))
+                    .unwrap_or(text),
+                None => text,
+            });
         }
+        if analysis.routes.holds(&path, line) {
+            let live = app.and_then(|app| self.live.mappings(app));
+            sections.extend(analysis.routes.hover(&path, line, live.as_deref()));
+        }
+        if sections.is_empty() {
+            return Value::Null;
+        }
+        let text = sections.join(HOVER_RULE);
+        json!({"contents": {"kind": "markdown", "value": self.linked(&text)}})
+    }
+
+    /// Take the applications the editor says run now in place of the ones it said before.
+    fn running_apps(&mut self, params: &Value) {
+        let apps = params["apps"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|app| {
+                let folder = Self::path_of(app["folder"].as_str()?)?;
+                Some((folder, app["url"].as_str()?.to_owned()))
+            })
+            .collect();
+        self.live.set_apps(apps);
     }
 
     /// Turn every `` `path:line` `` of a Markdown text into a link that opens that line.
@@ -439,9 +488,11 @@ impl Server {
         let mut analysis = Analysis {
             pods: PodGraph::analyze_within(&table, &Projects::read(root)),
             flow: EventFlow::analyze(&table),
+            routes: RouteHovers::analyze(&table),
         };
         analysis.pods.language = self.language;
         analysis.flow.language = self.language;
+        analysis.routes.language = self.language;
         let mut by_path: BTreeMap<String, Vec<Finding>> = BTreeMap::new();
         for finding in analysis
             .pods

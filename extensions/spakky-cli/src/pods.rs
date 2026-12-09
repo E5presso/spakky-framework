@@ -9,6 +9,7 @@ use ruff_text_size::Ranged;
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::live::{LivePod, LivePods, same_name};
 use crate::places::{
     AMBIGUOUS_INJECTION, Finding, Hint, Insertion, Lens, LensAction, MISSING_POD, POD_CYCLE, Place,
     Related, Severity, arguments,
@@ -46,6 +47,11 @@ const KEYED_COLLECTIONS: [&str; 2] = ["dict", "Mapping"];
 const RECEIVER: usize = 1;
 const PRIMARY_CLASS: &str = "Primary";
 const PRIMARY_IMPORT: &str = "from spakky.core.pod.annotations.primary import Primary\n";
+/// Format seconds as milliseconds with one decimal.
+pub fn milliseconds(seconds: f64) -> String {
+    format!("{:.1}", seconds * 1000.0)
+}
+
 /// Markdown between the hovers of two parameters that share a line.
 const RULE: &str = "\n\n---\n\n";
 const PARAGRAPH: &str = "\n\n";
@@ -678,16 +684,28 @@ impl PodGraph {
     /// that declares a pod: what it is and where it is injected. None when the
     /// line holds neither.
     pub fn hover(&self, path: &str, line: u32, column: u32) -> Option<String> {
-        let on_line: Vec<&Dependency> = self
+        self.hover_live(path, line, column, None)
+    }
+
+    /// `hover`, with what the running application reports after each part when `live` is given.
+    pub fn hover_live(
+        &self,
+        path: &str,
+        line: u32,
+        column: u32,
+        live: Option<&LivePods>,
+    ) -> Option<String> {
+        let on_line: Vec<(usize, &Dependency)> = self
             .pods
             .iter()
-            .flat_map(|pod| &pod.dependencies)
-            .filter(|d| d.place.path == path && d.place.line == line)
+            .enumerate()
+            .flat_map(|(owner, pod)| pod.dependencies.iter().map(move |d| (owner, d)))
+            .filter(|(_, d)| d.place.path == path && d.place.line == line)
             .collect();
         let mut sections: Vec<String> = on_line
             .iter()
-            .filter(|d| d.column <= column && column <= d.end_column)
-            .map(|d| self.explained(d))
+            .filter(|(_, d)| d.column <= column && column <= d.end_column)
+            .map(|(owner, d)| self.explained_live(*owner, d, live))
             .collect();
         if sections.is_empty() {
             sections = self
@@ -695,13 +713,113 @@ impl PodGraph {
                 .iter()
                 .enumerate()
                 .filter(|(_, pod)| pod.place.path == path && pod.place.line == line)
-                .map(|(index, _)| self.described(index))
+                .map(|(index, _)| self.described_live(index, live))
                 .collect();
         }
         if sections.is_empty() {
-            sections = on_line.iter().map(|d| self.explained(d)).collect();
+            sections = on_line
+                .iter()
+                .map(|(owner, d)| self.explained_live(*owner, d, live))
+                .collect();
         }
         (!sections.is_empty()).then(|| sections.join(RULE))
+    }
+
+    fn explained_live(
+        &self,
+        owner: usize,
+        dependency: &Dependency,
+        live: Option<&LivePods>,
+    ) -> String {
+        let mut text = self.explained(dependency);
+        if let Some(live) = live {
+            let language = self.language;
+            let owner_pod = &self.pods[owner];
+            let verdict = match live.declared_by(&owner_pod.identifier) {
+                None => language.live_pod_missing(&format!("`{}`", owner_pod.name)),
+                Some(found) if !found.instantiated => {
+                    language.live_owner_not_created(&format!("**{}**", owner_pod.name))
+                }
+                Some(found) => match found
+                    .dependencies
+                    .iter()
+                    .find(|received| received.parameter == dependency.name)
+                {
+                    None => language.live_parameter_missing(&dependency.name),
+                    Some(received) if received.pods.is_empty() => {
+                        language.live_parameter_received_nothing()
+                    }
+                    Some(received) => {
+                        let pods: Vec<String> = received
+                            .pods
+                            .iter()
+                            .map(|name| self.live_located(live, name))
+                            .collect();
+                        language.live_parameter_received(&pods.join(", "))
+                    }
+                },
+            };
+            let _ = write!(
+                text,
+                "{PARAGRAPH}{}{PARAGRAPH}{verdict}",
+                language.live_heading()
+            );
+        }
+        text
+    }
+
+    fn described_live(&self, index: usize, live: Option<&LivePods>) -> String {
+        let mut text = self.described(index);
+        if let Some(live) = live {
+            let language = self.language;
+            let pod = &self.pods[index];
+            let _ = write!(text, "{PARAGRAPH}{}{PARAGRAPH}", language.live_heading());
+            match live.declared_by(&pod.identifier) {
+                None => text.push_str(&language.live_pod_missing(&format!("`{}`", pod.name))),
+                Some(found) => self.write_live_pod(&mut text, live, found),
+            }
+        }
+        text
+    }
+
+    /// Say in Markdown whether the running application created a pod, how long it took, and what it received.
+    fn write_live_pod(&self, text: &mut String, live: &LivePods, found: &LivePod) {
+        let language = self.language;
+        let Some(seconds) = found.elapsed_seconds.filter(|_| found.instantiated) else {
+            text.push_str(&language.live_not_created());
+            return;
+        };
+        text.push_str(&language.live_created(&milliseconds(seconds), found.instantiation_count));
+        if found.dependencies.is_empty() {
+            return;
+        }
+        text.push_str(PARAGRAPH);
+        text.push_str(language.live_received());
+        for received in &found.dependencies {
+            let pods: Vec<String> = received
+                .pods
+                .iter()
+                .map(|name| self.live_located(live, name))
+                .collect();
+            let pods = if pods.is_empty() {
+                language.live_nothing().to_owned()
+            } else {
+                pods.join(", ")
+            };
+            // Writing to a String cannot fail.
+            let _ = write!(text, "\n- `{}` ← {pods}", received.parameter);
+        }
+    }
+
+    /// The pod a running application names, as Markdown: linked to its declaration when the source has it.
+    fn live_located(&self, live: &LivePods, name: &str) -> String {
+        live.named(name)
+            .and_then(|found| {
+                self.pods
+                    .iter()
+                    .position(|pod| same_name(&pod.identifier, &found.module, &found.qualname))
+            })
+            .map_or_else(|| format!("`{name}`"), |index| self.located(index))
     }
 
     /// Say in Markdown which pod a parameter receives and which rule decided it.
