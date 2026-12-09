@@ -185,6 +185,112 @@ fn init_for_every_template_expect_project_files_and_run_table() {
 }
 
 #[test]
+fn init_event_template_expect_event_flow_files_and_no_greeting() {
+    let scratch = Scratch::new("init-event");
+
+    let output = scratch.spakky(&[
+        "init",
+        "app",
+        "--template",
+        "event",
+        "--package",
+        SHORT_PACKAGE,
+        "--plugin",
+        "logging",
+        "--no-sync",
+        "--json",
+    ]);
+    let report = json(&output);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(report["run"]["kind"], "asgi");
+    assert_eq!(report["run"]["target"], "shop.main:api");
+    assert_eq!(
+        strings(&report["plugins"]),
+        ["mediator", "fastapi", "logging"]
+    );
+    let dependencies = strings(&report["dependencies"]);
+    for package in [
+        "spakky",
+        "spakky-mediator",
+        "spakky-fastapi",
+        "spakky-event",
+        "spakky-domain",
+    ] {
+        assert!(dependencies.contains(&package), "{package} is not added");
+    }
+    let files = strings(&report["files"]);
+    for file in [
+        "src/shop/main.py",
+        "src/shop/bootstrap.py",
+        "src/shop/domain/models/order.py",
+        "src/shop/domain/events/order_placed.py",
+        "src/shop/application/usecases/__init__.py",
+        "src/shop/application/usecases/place_order_use_case.py",
+        "src/shop/application/handlers/order_placed_handler.py",
+        "src/shop/application/services/placed_orders.py",
+        "src/shop/interfaces/http/order_controller.py",
+        "tests/conftest.py",
+        "tests/domain/models/test_order.py",
+        "tests/application/usecases/test_place_order_use_case.py",
+        "tests/application/handlers/test_order_placed_handler.py",
+        "tests/interfaces/http/test_order_controller.py",
+    ] {
+        assert!(files.contains(&file), "{file} is not reported");
+        assert!(scratch.path("app").join(file).is_file(), "{file}");
+    }
+    // The greeting of the other templates is left out: this one has its own use case.
+    assert!(
+        !files.iter().any(|file| file.contains("greet")),
+        "{files:?}"
+    );
+    let mut sources = Vec::new();
+    python_files(&scratch.path("app"), &mut sources);
+    for (path, text) in &sources {
+        assert!(!text.contains(SPLIT_IMPORT), "{path} splits an import");
+        for line in text.lines() {
+            assert!(line.chars().count() <= LINE_WIDTH, "{path}: {line}");
+        }
+    }
+    let use_case = scratch.read("app/src/shop/application/usecases/place_order_use_case.py");
+    assert!(use_case.contains("await self._publisher.publish(event)"));
+    assert!(use_case.contains("    @logged()\n    async def execute("));
+    let handler = scratch.read("app/src/shop/application/handlers/order_placed_handler.py");
+    assert!(handler.contains("@on_event(OrderPlaced)"));
+    let readme = scratch.read("app/README.md");
+    assert!(readme.contains("uv run spakky run --watch\n"), "{readme}");
+    assert!(readme.contains("## Event flow"), "{readme}");
+    // The use case is where the flow begins, and nothing it publishes is unreadable.
+    let flow = json(&scratch.spakky(&["events", "app"]));
+    let nodes: Vec<(&str, &str)> = flow["nodes"]
+        .as_array()
+        .expect("nodes")
+        .iter()
+        .map(|node| {
+            (
+                node["kind"].as_str().expect("kind"),
+                node["name"].as_str().expect("name"),
+            )
+        })
+        .collect();
+    assert!(
+        nodes.contains(&("entry", "PlaceOrderUseCase.execute")),
+        "{nodes:?}"
+    );
+    assert!(
+        nodes.contains(&("on_event", "OrderPlacedHandler.handle")),
+        "{nodes:?}"
+    );
+    let issues: Vec<&str> = flow["issues"]
+        .as_array()
+        .expect("issues")
+        .iter()
+        .map(|issue| issue["kind"].as_str().expect("kind"))
+        .collect();
+    assert!(!issues.contains(&"unresolved_emission"), "{issues:?}");
+}
+
+#[test]
 fn init_with_plugins_expect_unbounded_dependencies_and_their_environment_variables() {
     let scratch = Scratch::new("init-plugins");
 
@@ -298,7 +404,7 @@ fn init_without_terminal_and_missing_values_expect_usage_failure() {
     assert!(stderr(&no_name).contains("missing project name"));
     assert_eq!(no_template.status.code(), Some(USAGE_EXIT_CODE));
     assert_eq!(json(&no_template)["error"]["kind"], "usage");
-    assert!(stderr(&no_template).contains("--template <web|cli|worker|minimal>"));
+    assert!(stderr(&no_template).contains("--template <web|cli|worker|event|minimal>"));
     assert!(!scratch.path("app").exists());
 }
 
@@ -1077,10 +1183,21 @@ fn generate_plugin_expect_package_skeleton_with_entry_point() {
         "spakky-acme-pay/.gitignore",
         "spakky-acme-pay/src/spakky/plugins/acme_pay/__init__.py",
         "spakky-acme-pay/src/spakky/plugins/acme_pay/main.py",
+        "spakky-acme-pay/src/spakky/plugins/acme_pay/spakky-plugin.toml",
         "spakky-acme-pay/tests/unit/test_main.py",
     ] {
         assert!(strings(&report["files"]).contains(&file), "{file}");
     }
+    let described: toml::Table = scratch
+        .read("spakky-acme-pay/src/spakky/plugins/acme_pay/spakky-plugin.toml")
+        .parse()
+        .expect("valid TOML");
+    assert_eq!(described["schema"].as_integer(), Some(1));
+    assert_eq!(described["category"].as_str(), Some("other"));
+    assert_eq!(
+        described["description"]["en"].as_str(),
+        Some("AcmePay plugin for Spakky framework")
+    );
     let manifest: toml::Table = scratch
         .read("spakky-acme-pay/pyproject.toml")
         .parse()
@@ -1217,6 +1334,7 @@ fn init_options(scratch: &Scratch) -> spakky_cli::init::InitOptions {
         force: false,
         docker: false,
         dry_run: false,
+        contents: false,
     }
 }
 
@@ -1225,11 +1343,12 @@ fn init_on_a_terminal_with_missing_values_expect_name_template_and_plugins_asked
     let scratch = Scratch::new("init-asked");
     let catalog = spakky_cli::catalog::Catalog::load().expect("load the catalog");
     let templates = spakky_cli::templates::Templates::load().expect("load the templates");
-    // The plugin list leaves out the template's own plugin, so index 0 is `grpc`.
+    // The plugin list leaves out the template's own plugin, so index 0 is `grpc`;
+    // `typer` and `redis` follow, and index 3 is `sqlalchemy`.
     let prompt = Scripted {
         name: "Shop",
         template: 0,
-        plugins: vec![0, 2],
+        plugins: vec![0, 3],
         asked: Default::default(),
     };
 
@@ -1541,6 +1660,7 @@ fn init_expect_readme_that_runs_the_project_with_the_spakky_commands() {
         ("web", "uv run spakky run --watch\n"),
         ("cli", "uv run spakky run -- greetings greet Spakky\n"),
         ("worker", "uv run spakky run\n"),
+        ("event", "uv run spakky run --watch\n"),
         ("minimal", "uv run spakky run\n"),
     ] {
         let scratch = Scratch::new("init-readme");
@@ -1595,6 +1715,73 @@ fn init_with_dry_run_expect_files_and_dependencies_listed_and_nothing_written() 
     assert!(files.contains(&"pyproject.toml"));
     assert!(files.contains(&"src/my_shop/main.py"));
     assert!(files.contains(&"Dockerfile"));
+    assert!(!scratch.root.join("my-shop").exists());
+}
+
+#[test]
+fn init_with_dry_run_and_contents_expect_the_text_of_every_file_and_nothing_written() {
+    let scratch = Scratch::new("init-dry-run-contents");
+
+    let dry = scratch.spakky(&[
+        "init",
+        "my-shop",
+        "--template",
+        "web",
+        "--dry-run",
+        "--contents",
+        "--json",
+    ]);
+    let report = json(&dry);
+
+    assert_eq!(dry.status.code(), Some(0), "{}", stderr(&dry));
+    let contents = report["contents"].as_array().expect("contents");
+    let paths: Vec<&str> = contents
+        .iter()
+        .map(|file| file["path"].as_str().expect("path"))
+        .collect();
+    assert_eq!(paths, strings(&report["files"]));
+    let text_of = |path: &str| {
+        contents
+            .iter()
+            .find(|file| file["path"] == path)
+            .and_then(|file| file["content"].as_str())
+            .expect("content")
+    };
+    assert!(text_of("src/my_shop/main.py").contains("my_shop.bootstrap"));
+    assert!(text_of("pyproject.toml").contains("\"spakky-fastapi\""));
+    assert!(!scratch.root.join("my-shop").exists());
+}
+
+#[test]
+fn init_with_dry_run_without_contents_expect_no_contents_key() {
+    let scratch = Scratch::new("init-dry-run-no-contents");
+
+    let dry = scratch.spakky(&[
+        "init",
+        "my-shop",
+        "--template",
+        "web",
+        "--dry-run",
+        "--json",
+    ]);
+
+    assert!(json(&dry).get("contents").is_none());
+}
+
+#[test]
+fn init_with_contents_without_dry_run_expect_usage_failure() {
+    let scratch = Scratch::new("init-contents-alone");
+
+    let output = scratch.spakky(&[
+        "init",
+        "my-shop",
+        "--template",
+        "web",
+        "--contents",
+        "--json",
+    ]);
+
+    assert_eq!(output.status.code(), Some(2));
     assert!(!scratch.root.join("my-shop").exists());
 }
 

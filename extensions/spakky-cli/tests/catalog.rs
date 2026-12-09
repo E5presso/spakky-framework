@@ -1,23 +1,36 @@
-//! The built-in catalog against the workspace it describes.
+//! The built-in catalog against the workspace it is built from.
+//!
+//! `plugins.json` is written by `scripts/build_plugin_catalog.py` from the
+//! `spakky-plugin.toml` of every package. These tests fail when the committed
+//! file is not what the packages say, when a package lacks its file, and when
+//! the settings classes read here disagree with what the script read.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use ruff_python_ast::{Expr, ModModule, Stmt, StmtClassDef};
-use ruff_python_parser::parse_module;
-use spakky_cli::catalog::{Catalog, FRAMEWORK, Package};
+use spakky_cli::catalog::{Catalog, FRAMEWORK, Package, Publisher, Source};
+use spakky_cli::installed::{ENTRY_POINT_GROUP, METADATA_FILE};
+use spakky_cli::localized::Text;
+use spakky_cli::settings::Settings;
 use spakky_cli::templates::Templates;
+
+const REGENERATE: &str = "run `uv run python scripts/build_plugin_catalog.py`";
 
 fn repository() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
+fn table(path: &Path) -> toml::Table {
+    fs::read_to_string(path)
+        .unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
+        .parse()
+        .unwrap_or_else(|error| panic!("parse {}: {error}", path.display()))
+}
+
 /// The distribution names of the workspace members under `directory/` (`plugins`, `core`).
 fn members(directory: &str) -> BTreeSet<String> {
-    let text = fs::read_to_string(repository().join("pyproject.toml")).expect("read the workspace");
-    let document: toml::Table = text.parse().expect("parse the workspace");
-    document["tool"]["uv"]["workspace"]["members"]
+    table(&repository().join("pyproject.toml"))["tool"]["uv"]["workspace"]["members"]
         .as_array()
         .expect("workspace members")
         .iter()
@@ -27,130 +40,55 @@ fn members(directory: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// The parsed `*.py` files below `directory`.
-fn python_modules(directory: &Path, modules: &mut Vec<ModModule>) {
-    for entry in fs::read_dir(directory).into_iter().flatten().flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            python_modules(&path, modules);
-        } else if path.extension().is_some_and(|extension| extension == "py") {
-            let text = fs::read_to_string(&path).expect("read a source file");
-            let parsed =
-                parse_module(&text).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
-            modules.push(parsed.into_syntax());
-        }
-    }
+/// The directory of a package of the catalog in the repository.
+fn directory(package: &Package) -> PathBuf {
+    let parent = if package.is_core() { "core" } else { "plugins" };
+    repository().join(parent).join(&package.package)
 }
 
-fn name_of(expression: &Expr) -> Option<&str> {
-    match expression {
-        Expr::Name(name) => Some(name.id.as_str()),
-        Expr::Attribute(attribute) => Some(attribute.attr.as_str()),
-        _ => None,
-    }
+/// The `spakky-plugin.toml` of a package: next to the module its entry point names.
+fn metadata_file(package: &Package) -> PathBuf {
+    let manifest = table(&directory(package).join("pyproject.toml"));
+    let entry_points = manifest["project"]
+        .get("entry-points")
+        .and_then(|groups| groups.get(ENTRY_POINT_GROUP))
+        .and_then(toml::Value::as_table)
+        .unwrap_or_else(|| panic!("{}: no {ENTRY_POINT_GROUP} entry point", package.package));
+    let target = entry_points
+        .values()
+        .next()
+        .and_then(toml::Value::as_str)
+        .expect("an entry point target");
+    let module = target.split(':').next().expect("a module");
+    let mut path = directory(package).join("src");
+    path.extend(
+        module
+            .rsplit_once('.')
+            .expect("a module in a package")
+            .0
+            .split('.'),
+    );
+    path.join(METADATA_FILE)
 }
 
-/// The module-level `NAME = "text"` constants of `modules`.
-fn string_constants(modules: &[ModModule]) -> BTreeMap<String, String> {
-    let mut constants = BTreeMap::new();
-    for statement in modules.iter().flat_map(|module| &module.body) {
-        let (target, value) = match statement {
-            Stmt::Assign(assign) => (assign.targets.first(), Some(assign.value.as_ref())),
-            Stmt::AnnAssign(assign) => (Some(assign.target.as_ref()), assign.value.as_deref()),
-            _ => continue,
-        };
-        if let (Some(Expr::Name(name)), Some(Expr::StringLiteral(literal))) = (target, value) {
-            constants.insert(name.id.to_string(), literal.value.to_str().to_owned());
-        }
-    }
-    constants
-}
-
-/// The `env_prefix` a settings class gives `SettingsConfigDict` in its body; None for other classes.
-fn env_prefix(class: &StmtClassDef, constants: &BTreeMap<String, String>) -> Option<String> {
-    class.body.iter().find_map(|statement| {
-        let value = match statement {
-            Stmt::Assign(assign) => Some(assign.value.as_ref()),
-            Stmt::AnnAssign(assign) => assign.value.as_deref(),
-            _ => None,
-        };
-        let Some(Expr::Call(call)) = value else {
-            return None;
-        };
-        if name_of(&call.func) != Some("SettingsConfigDict") {
-            return None;
-        }
-        let prefix = call.arguments.find_keyword("env_prefix")?;
-        Some(match &prefix.value {
-            Expr::StringLiteral(literal) => literal.value.to_str().to_owned(),
-            other => {
-                let constant = name_of(other).expect("env_prefix is a literal or a constant");
-                constants
-                    .get(constant)
-                    .unwrap_or_else(|| panic!("{}: no constant {constant}", class.name))
-                    .clone()
-            }
-        })
-    })
-}
-
-/// Whether a field declared with this value has to be given: there is no
-/// value, or the value is `Field(...)` without a default.
-fn is_required(value: Option<&Expr>) -> bool {
-    match value {
-        None => true,
-        Some(Expr::Call(call)) if name_of(&call.func) == Some("Field") => {
-            let positional = call.arguments.args.first();
-            let default = ["default", "default_factory"]
+fn strings(value: Option<&toml::Value>) -> Vec<String> {
+    value
+        .and_then(toml::Value::as_array)
+        .map(|items| {
+            items
                 .iter()
-                .any(|keyword| call.arguments.find_keyword(keyword).is_some());
-            !default && positional.is_none_or(|first| matches!(first, Expr::EllipsisLiteral(_)))
-        }
-        Some(_) => false,
-    }
+                .map(|item| item.as_str().expect("a string").to_owned())
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
-/// The environment variables the settings classes of a package read, each
-/// with whether it is required: `<env_prefix><FIELD>` for every annotated
-/// field that is not a `ClassVar`.
-fn settings_variables(source: &Path) -> BTreeMap<String, bool> {
-    let mut modules = Vec::new();
-    python_modules(source, &mut modules);
-    let constants = string_constants(&modules);
-    let mut variables = BTreeMap::new();
-    for statement in modules.iter().flat_map(|module| &module.body) {
-        let Stmt::ClassDef(class) = statement else {
-            continue;
-        };
-        let settings = class
-            .bases()
-            .iter()
-            .any(|base| name_of(base) == Some("BaseSettings"));
-        let Some(prefix) = env_prefix(class, &constants) else {
-            assert!(
-                !settings,
-                "{}: a BaseSettings class without an env_prefix this test can read",
-                class.name
-            );
-            continue;
-        };
-        for statement in &class.body {
-            let Stmt::AnnAssign(field) = statement else {
-                continue;
-            };
-            let class_variable = match field.annotation.as_ref() {
-                Expr::Subscript(subscript) => name_of(&subscript.value) == Some("ClassVar"),
-                other => name_of(other) == Some("ClassVar"),
-            };
-            if let (false, Expr::Name(name)) = (class_variable, field.target.as_ref()) {
-                variables.insert(
-                    format!("{prefix}{}", name.id.to_ascii_uppercase()),
-                    is_required(field.value.as_deref()),
-                );
-            }
-        }
-    }
-    variables
+fn both_languages(text: &Text, place: &str) {
+    assert!(!text.en.trim().is_empty(), "{place}: no English text");
+    assert!(
+        text.ko.as_deref().is_some_and(|ko| !ko.trim().is_empty()),
+        "{place}: no Korean text"
+    );
 }
 
 #[test]
@@ -158,7 +96,7 @@ fn plugins_expect_every_workspace_plugin_and_no_other() {
     let catalog = Catalog::load().expect("load the catalog");
     let listed: BTreeSet<String> = catalog.plugins.iter().map(|p| p.package.clone()).collect();
 
-    assert_eq!(listed, members("plugins"));
+    assert_eq!(listed, members("plugins"), "{REGENERATE}");
     assert_eq!(
         listed.len(),
         catalog.plugins.len(),
@@ -173,19 +111,104 @@ fn core_expect_every_workspace_core_package_but_the_framework_itself() {
     let mut expected = members("core");
     assert!(expected.remove(FRAMEWORK), "core/spakky is a member");
 
-    assert_eq!(listed, expected);
+    assert_eq!(listed, expected, "{REGENERATE}");
 }
 
 #[test]
-fn names_expect_distribution_name_without_its_prefix() {
+fn packages_expect_official_built_in_entries_named_without_the_prefix() {
     let catalog = Catalog::load().expect("load the catalog");
 
-    for package in catalog.plugins.iter().chain(&catalog.core) {
+    for package in catalog.packages() {
         assert_eq!(format!("spakky-{}", package.name), package.package);
+        assert_eq!(package.publisher, Publisher::Official, "{}", package.name);
+        assert_eq!(package.source, Source::Builtin, "{}", package.name);
+    }
+}
+
+/// The committed list says what each package's own file says: a file that
+/// was edited without building the list again fails here.
+#[test]
+fn built_in_list_expect_what_the_metadata_file_of_each_package_says() {
+    let catalog = Catalog::load().expect("load the catalog");
+
+    for package in catalog.packages() {
+        let file = metadata_file(package);
         assert!(
-            !package.description.is_empty(),
-            "{} has no description",
-            package.name
+            file.is_file(),
+            "{}: no {METADATA_FILE} at {}",
+            package.package,
+            file.display()
+        );
+        let described = table(&file);
+        let name = &package.package;
+        assert_eq!(described["schema"].as_integer(), Some(1), "{name}");
+        assert_eq!(
+            described["category"].as_str(),
+            Some(package.category.as_str()),
+            "{name}: {REGENERATE}"
+        );
+        let description = &described["description"];
+        assert_eq!(
+            (description["en"].as_str(), description["ko"].as_str()),
+            (
+                Some(package.description.en.as_str()),
+                package.description.ko.as_deref()
+            ),
+            "{name}: {REGENERATE}"
+        );
+        assert_eq!(strings(described.get("core")), package.core, "{name}");
+        assert_eq!(
+            strings(described.get("dependencies")),
+            package.dependencies,
+            "{name}"
+        );
+        assert_eq!(
+            described.get("needs_service").and_then(toml::Value::as_str),
+            package.needs_service.as_deref(),
+            "{name}"
+        );
+        let examples: Vec<(String, String, bool)> = described
+            .get("env")
+            .and_then(toml::Value::as_array)
+            .map(|variables| {
+                variables
+                    .iter()
+                    .map(|variable| {
+                        (
+                            variable["name"].as_str().expect("a name").to_owned(),
+                            variable["example"].as_str().expect("an example").to_owned(),
+                            variable.get("set").and_then(toml::Value::as_bool) == Some(true),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let listed: Vec<(String, String, bool)> = package
+            .env
+            .iter()
+            .map(|variable| {
+                (
+                    variable.name.clone(),
+                    variable.example.clone(),
+                    variable.set,
+                )
+            })
+            .collect();
+        assert_eq!(examples, listed, "{name}: {REGENERATE}");
+        let note = |language: &str| {
+            described
+                .get("env_note")
+                .map(|note| strings(note.get(language)))
+        };
+        assert_eq!(
+            note("en"),
+            package.env_note.as_ref().map(|note| note.en.clone()),
+            "{name}: {REGENERATE}"
+        );
+        assert_eq!(
+            note("ko"),
+            package.env_note.as_ref().and_then(|note| note.ko.clone()),
+            "{name}: {REGENERATE}"
         );
     }
 }
@@ -206,73 +229,49 @@ fn core_of_plugins_expect_listed_core_packages() {
     }
 }
 
-/// The variables of a package are the fields of its settings classes, no
-/// more and no fewer: a field that is added, renamed or removed in the source,
-/// or that loses its default, fails here until `catalog.toml` follows.
+/// The variables of a package are fields of its settings classes, with
+/// `required` as the source says: a field that is renamed or removed, or that
+/// loses its default, fails here until the list is built again. The list was
+/// written by the Python script and the settings are read here in Rust, so
+/// this also holds the two readers together.
 #[test]
-fn environment_variables_expect_exactly_the_settings_fields_with_the_same_required_ones() {
+fn environment_variables_expect_settings_fields_with_the_same_required_ones() {
     let catalog = Catalog::load().expect("load the catalog");
-    let check = |directory: &str, package: &Package| {
-        let source = settings_variables(
-            &repository()
-                .join(directory)
-                .join(&package.package)
-                .join("src"),
+
+    for package in catalog.packages() {
+        let settings = Settings::read(&directory(package).join("src"));
+        assert!(
+            settings.unread.is_empty(),
+            "{}: BaseSettings classes without a readable env_prefix: {:?}",
+            package.package,
+            settings.unread
         );
-        let listed: BTreeMap<String, bool> = package
+        let listed: BTreeMap<&str, bool> = package
             .env
             .iter()
-            .map(|variable| (variable.name.clone(), variable.required))
-            .chain(package.env_omitted.iter().map(|name| (name.clone(), false)))
+            .map(|variable| (variable.name.as_str(), variable.required))
             .collect();
         assert_eq!(
             listed.len(),
-            package.env.len() + package.env_omitted.len(),
+            package.env.len(),
             "{}: a variable is listed twice",
             package.package
         );
-        let names = |variables: &BTreeMap<String, bool>| -> BTreeSet<String> {
-            variables.keys().cloned().collect()
-        };
-        assert_eq!(
-            names(&listed),
-            names(&source),
-            "{}: `env` and `env_omitted` (left) are not the fields of its settings classes (right)",
-            package.package
-        );
-        let required = |variables: &BTreeMap<String, bool>| -> BTreeSet<String> {
-            variables
-                .iter()
-                .filter(|(_, required)| **required)
-                .map(|(name, _)| name.clone())
-                .collect()
-        };
-        assert_eq!(
-            required(&listed),
-            required(&source),
-            "{}: `required` (left) is not the fields without a default (right)",
-            package.package
-        );
-        if let Some(prefix) = &package.env_prefix {
-            for name in listed.keys() {
-                assert!(
-                    name.starts_with(prefix),
-                    "{name} does not start with {prefix}"
-                );
-            }
+        for (name, required) in &listed {
+            assert_eq!(
+                settings.variables.get(*name),
+                Some(required),
+                "{}: {name} is not a settings field, or `required` is out of date; {REGENERATE}",
+                package.package
+            );
         }
-        assert_eq!(
-            package.env_prefix.is_some(),
-            !listed.is_empty(),
-            "{}: env_prefix is given exactly when there are variables",
-            package.package
-        );
-    };
-    for plugin in &catalog.plugins {
-        check("plugins", plugin);
-    }
-    for core in &catalog.core {
-        check("core", core);
+        for (name, required) in &settings.variables {
+            assert!(
+                !required || listed.contains_key(name.as_str()),
+                "{}: {name} has no default, so {METADATA_FILE} needs an example for it",
+                package.package
+            );
+        }
     }
 }
 
@@ -284,6 +283,7 @@ fn settings_fields_expect_required_only_without_a_default() {
     fs::write(
         scratch.join("config.py"),
         "class Plain:\n    ignored: int\n\n\
+         class Loose(BaseSettings):\n    url: str\n\n\
          class AppConfig(BaseSettings):\n\
          \x20   model_config: ClassVar[SettingsConfigDict] = SettingsConfigDict(env_prefix=PREFIX)\n\
          \x20   LIMIT: ClassVar[int] = 5\n\
@@ -294,8 +294,9 @@ fn settings_fields_expect_required_only_without_a_default() {
          \x20   tags: list[str] = Field(default_factory=list)\n",
     )
     .expect("write the settings class");
+    fs::write(scratch.join("broken.py"), "def (:").expect("write the broken file");
 
-    let variables = settings_variables(&scratch);
+    let settings = Settings::read(&scratch);
     fs::remove_dir_all(&scratch).expect("remove the scratch directory");
 
     let expected: BTreeMap<String, bool> = [
@@ -308,7 +309,65 @@ fn settings_fields_expect_required_only_without_a_default() {
     .into_iter()
     .map(|(name, required)| (name.to_owned(), required))
     .collect();
-    assert_eq!(variables, expected);
+    assert_eq!(settings.variables, expected);
+    assert_eq!(settings.unread, ["Loose"]);
+}
+
+/// Every text a person reads is there in English and in Korean.
+#[test]
+fn texts_expect_english_and_korean_everywhere() {
+    let catalog = Catalog::load().expect("load the catalog");
+
+    for package in catalog.packages() {
+        both_languages(&package.description, &package.package);
+        if let Some(note) = &package.env_note {
+            let korean = note.ko.as_ref().expect("Korean lines of the note");
+            assert_eq!(note.en.len(), korean.len(), "{}", package.package);
+        }
+    }
+    for template in &catalog.templates {
+        both_languages(&template.description, &template.name);
+        both_languages(&template.title, &template.name);
+        both_languages(&template.example, &template.name);
+    }
+    for run in &catalog.run {
+        both_languages(&run.description, &run.kind);
+        both_languages(&run.summary, &run.kind);
+    }
+    for kind in &catalog.generate {
+        both_languages(&kind.description, &kind.name);
+    }
+    for category in &catalog.categories {
+        both_languages(&category.title, &category.name);
+    }
+}
+
+#[test]
+fn categories_expect_one_for_every_package_and_plugins_in_their_order() {
+    let catalog = Catalog::load().expect("load the catalog");
+    let names: Vec<&str> = catalog.categories.iter().map(|c| c.name.as_str()).collect();
+
+    for package in catalog.packages() {
+        assert!(
+            names.contains(&package.category.as_str()),
+            "{}: unknown category {}",
+            package.package,
+            package.category
+        );
+    }
+    let mut seen: Vec<&str> = catalog
+        .plugins
+        .iter()
+        .map(|p| p.category.as_str())
+        .collect();
+    seen.dedup();
+    let expected: Vec<&str> = names
+        .iter()
+        .copied()
+        .filter(|name| seen.contains(name))
+        .collect();
+    assert_eq!(seen, expected);
+    assert!(catalog.categories.iter().all(|c| !c.icon.is_empty()));
 }
 
 #[test]
@@ -371,7 +430,7 @@ fn services_and_dependencies_expect_names_and_no_framework_package() {
     let catalog = Catalog::load().expect("the catalog");
     let mut services = BTreeSet::new();
 
-    for package in catalog.plugins.iter().chain(&catalog.core) {
+    for package in catalog.packages() {
         if let Some(service) = &package.needs_service {
             assert!(!service.is_empty(), "{}", package.name);
             services.insert((package.name.as_str(), service.as_str()));
@@ -413,4 +472,45 @@ fn kinds_and_templates_expect_a_layer_and_an_icon_for_an_editor() {
     for template in &catalog.templates {
         assert!(!template.icon.is_empty(), "{}", template.name);
     }
+}
+
+#[test]
+fn templates_and_run_kinds_expect_the_words_an_editor_shows() {
+    let catalog = Catalog::load().expect("load the catalog");
+
+    let templates = Templates::load().expect("load the templates");
+    let common = templates.under("init/common");
+    for template in &catalog.templates {
+        assert!(template.example.en.ends_with('.'), "{}", template.name);
+        // A class an event reaches is one the example names, in every language.
+        for class in &template.event_driven {
+            let named = format!("@{class}");
+            assert!(template.example.en.contains(&named), "{}", template.name);
+            let korean = template.example.ko.as_deref().expect("Korean example");
+            assert!(korean.contains(&named), "{}", template.name);
+        }
+        for omitted in &template.omit {
+            assert!(
+                common.contains(&format!("init/common/{omitted}")),
+                "{}: {omitted} is not a common template",
+                template.name
+            );
+        }
+    }
+    let event = catalog.template("event").expect("the event template");
+    assert_eq!(event.event_driven, ["EventHandler"]);
+    assert_eq!(event.plugins, ["mediator", "fastapi"]);
+    let summaries: Vec<(&str, Option<&str>)> = catalog
+        .run
+        .iter()
+        .map(|kind| (kind.summary.en.as_str(), kind.summary.ko.as_deref()))
+        .collect();
+    assert_eq!(
+        summaries,
+        [
+            ("Served by uvicorn", Some("uvicorn으로 실행")),
+            ("Runs as a Celery worker", Some("Celery worker로 실행")),
+            ("Runs with python -m", Some("python -m으로 실행"))
+        ]
+    );
 }

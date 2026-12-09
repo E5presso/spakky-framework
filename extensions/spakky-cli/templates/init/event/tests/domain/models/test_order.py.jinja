@@ -1,0 +1,29 @@
+"""Tests of Order."""
+
+import pytest
+
+from {{ package }}.domain.events.order_placed import (
+    OrderPlaced,
+)
+from {{ package }}.domain.models.order import (
+    Order,
+    OrderItemEmptyError,
+)
+
+
+def test_place_with_item_expect_order_placed_event_recorded() -> None:
+    """Placing an order records one OrderPlaced event that names it."""
+    order = Order.place("book")
+
+    assert order.item == "book"
+    assert len(order.events) == 1
+    event = order.events[0]
+    assert isinstance(event, OrderPlaced)
+    assert event.order_id == order.uid
+    assert event.item == "book"
+
+
+def test_place_with_empty_item_expect_validation_error() -> None:
+    """An order without an item is rejected."""
+    with pytest.raises(OrderItemEmptyError):
+        Order.place("")

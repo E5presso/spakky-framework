@@ -1,0 +1,21 @@
+"""Tests of OrderPlacedHandler."""
+
+from spakky.event.stereotype.event_handler import EventHandler
+
+from {{ package }}.application.handlers.order_placed_handler import (
+    OrderPlacedHandler,
+)
+from {{ package }}.domain.events.order_placed import (
+    OrderPlaced,
+)
+
+
+def test_routes_of_handler_expect_one_async_route_for_order_placed() -> None:
+    """The handler subscribes its `handle` method to OrderPlaced."""
+    routes = EventHandler.get(OrderPlacedHandler).routes()
+
+    assert len(routes) == 1
+    assert routes[0].method_name == "handle"
+    assert routes[0].route.event_type is OrderPlaced
+    assert routes[0].asynchronous is True
+

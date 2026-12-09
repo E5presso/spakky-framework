@@ -29,7 +29,7 @@ use std::time::{Duration, Instant};
 
 use support::{Scratch, json, stderr, stdout};
 
-const TEMPLATES: [&str; 4] = ["web", "cli", "worker", "minimal"];
+const TEMPLATES: [&str; 5] = ["web", "cli", "worker", "event", "minimal"];
 /// Packages that give a project everything the generate kinds import.
 const PACKAGES_FOR_EVERY_KIND: [&str; 6] = ["domain", "data", "event", "task", "grpc", "typer"];
 const KINDS: [(&str, &str); 19] = [
@@ -290,6 +290,23 @@ fn get(port: u16, path: &str) -> Option<String> {
     (!answer.is_empty()).then_some(answer)
 }
 
+/// The answer to `POST <path>` with a JSON body, or None while nothing answers.
+fn post(port: u16, path: &str, body: &str) -> Option<String> {
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).ok()?;
+    stream
+        .write_all(
+            format!(
+                "POST {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .as_bytes(),
+        )
+        .ok()?;
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).ok()?;
+    (!answer.is_empty()).then_some(answer)
+}
+
 /// The answer to `GET <path>` once the server on the port is up.
 fn get_when_up(port: u16, path: &str, server: &mut Child) -> String {
     let deadline = Instant::now() + SERVER_TIMEOUT;
@@ -342,6 +359,48 @@ fn run_of_a_web_project_expect_server_that_answers_and_stops_when_told() {
     // uvicorn shuts down and exits by itself: no signal ended `spakky`.
     assert!(ended.code().is_some(), "{ended}");
     assert!(get(port, "/greetings/Spakky").is_none());
+}
+
+#[cfg(unix)]
+#[test]
+#[ignore = "needs uv and the network"]
+fn run_of_an_event_project_expect_placed_order_handled_by_the_event_handler() {
+    let scratch = Scratch::new("live-event");
+    let created = scratch.spakky(&["init", "app", "--template", "event"]);
+    assert!(created.status.success(), "{}", stderr(&created));
+    let port = free_port();
+
+    let mut server = Command::new(env!("CARGO_BIN_EXE_spakky"))
+        .args(["run", "--project", "app", "--port", &port.to_string()])
+        .current_dir(&scratch.root)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("start spakky run");
+    let before = get_when_up(port, "/orders", &mut server);
+    let placed = post(port, "/orders", r#"{"item": "book"}"#).expect("an answer");
+    let after = get(port, "/orders").expect("an answer");
+    let stopped = Command::new("kill")
+        .args(["-TERM", &server.id().to_string()])
+        .status()
+        .expect("run kill");
+    server.wait().expect("wait for spakky run");
+
+    assert!(stopped.success());
+    assert!(before.starts_with(OK_STATUS), "{before}");
+    assert!(before.contains(r#"{"order_ids":[]}"#), "{before}");
+    assert!(placed.starts_with("HTTP/1.1 201"), "{placed}");
+    let order_id = placed
+        .rsplit(r#""order_id":""#)
+        .next()
+        .and_then(|rest| rest.split('"').next())
+        .expect("the uid of the order");
+    // OrderPlacedHandler ran before the request was answered, and remembered the order.
+    assert!(
+        after.contains(&format!(r#"{{"order_ids":["{order_id}"]}}"#)),
+        "{after}"
+    );
 }
 
 #[test]
@@ -539,8 +598,9 @@ fn start(directory: &Path) -> Result<(), String> {
         .map_err(|error| format!("no .env.example: {error}"))?;
     std::fs::write(directory.join(".env"), example).map_err(|error| error.to_string())?;
     let information = Command::new(env!("CARGO_BIN_EXE_spakky"))
-        .args(["info", "--json", "--project"])
+        .args(["info", "--json", "--offline", "--project"])
         .arg(directory)
+        .env("SPAKKY_CACHE_DIR", directory.join(".no-plugin-list-cache"))
         .output()
         .map_err(|error| error.to_string())?;
     let target = json(&information)["project"]["run"]["target"]

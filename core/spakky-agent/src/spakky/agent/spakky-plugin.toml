@@ -1,0 +1,11 @@
+# What the `spakky` command line knows about this package: `spakky catalog`,
+# `spakky add` and `.env.example`. It sits next to the module the
+# `spakky.plugins` entry point names, so it is installed with the package.
+# `required` of a variable is read off the settings classes, not written here.
+
+schema = 1
+category = "core"
+
+[description]
+en = "Agentic workflow core contracts: @Agent, AgentRunner, IAgentModel"
+ko = "에이전트 워크플로의 core 계약: @Agent, AgentRunner, IAgentModel"

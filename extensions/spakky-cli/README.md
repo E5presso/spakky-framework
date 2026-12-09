@@ -14,7 +14,7 @@ Spakky 프레임워크의 명령줄 도구입니다. 실행 파일 이름은 `sp
 | `spakky add <플러그인>...` | 프로젝트에 플러그인을 넣습니다. |
 | `spakky remove <플러그인>...` | 프로젝트에서 플러그인을 뺍니다. |
 | `spakky generate <종류> <이름>` | 클래스 하나와 그 테스트를 만듭니다. 줄여서 `spakky g`. |
-| `spakky catalog` | 템플릿, 플러그인, `generate`의 종류, 실행 종류를 나열합니다. |
+| `spakky catalog` | 템플릿, 플러그인, `generate`의 종류, 실행 종류를 나열합니다. `--project <폴더>`를 주면 그 프로젝트에 설치된 플러그인도 넣습니다. |
 | `spakky run [-- <인자>]` | `[tool.spakky.run]`이 가리키는 애플리케이션을 띄웁니다. |
 | `spakky test [-- <pytest 인자>]` | `uv run pytest`를 실행합니다. |
 | `spakky check [<root>]` | Pod 주입과 이벤트 흐름의 진단을 `파일:줄:칸: severity: message`로 냅니다. 오류가 있으면 종료 코드 1입니다. |
@@ -25,7 +25,9 @@ Spakky 프레임워크의 명령줄 도구입니다. 실행 파일 이름은 `sp
 | `spakky events <root>` | 이벤트 흐름을 JSON으로 냅니다. |
 | `spakky serve` | language server를 표준 입출력으로 띄웁니다. |
 
-`spakky --help`, `spakky <명령> --help`, `spakky --version`이 됩니다. 도움말과 오류 문구는 영어입니다.
+`spakky --help`, `spakky <명령> --help`, `spakky --version`이 됩니다. 도움말, 오류 문구, 터미널 출력은 영어입니다. CLI에는 언어 설정이 없습니다. 템플릿과 플러그인의 설명처럼 사람이 읽는 글은 `--json`에 `{"en": ..., "ko": ...}`로 두 언어가 다 나오고, 에디터가 자기 표시 언어로 고릅니다.
+
+`--offline`은 어느 명령에나 줄 수 있고, 플러그인 목록을 내려받지 않게 합니다([목록 보기](#목록-보기-spakky-catalog)).
 
 ## 설치
 
@@ -58,16 +60,29 @@ spakky init shop --template web --plugin logging
 | `pyproject.toml` | 의존성, 개발 의존성(`pytest`, `pytest-asyncio`, `ruff`, `pyrefly`, `spakky-cli>=<이 CLI의 버전>`), `[tool.spakky]`, pytest·ruff·pyrefly 설정 |
 | `README.md`, `.gitignore`, `.python-version` | 실행 방법과 검사 명령, Python 버전 |
 | `.env.example` | 넣은 플러그인이 읽는 환경 변수. 값이 없으면 시작하지 못하는 변수와, 그 변수의 예시 값과 짝을 이루는 변수(`sqlalchemy`의 동기 연결 문자열)만 주석 없이 적습니다. 이 파일을 `.env`로 복사하면 애플리케이션이 시작합니다(`redis`, `rabbitmq`, `kafka`는 서버가 떠 있어야 합니다). |
-| `src/<패키지>/main.py` | 진입점. `web`은 `api`(ASGI 앱), `worker`는 `celery`, `cli`와 `minimal`은 `main()` |
+| `src/<패키지>/main.py` | 진입점. `web`과 `event`는 `api`(ASGI 앱), `worker`는 `celery`, `cli`와 `minimal`은 `main()` |
 | `src/<패키지>/bootstrap.py` | `create_application(plugins=None)`. 패키지를 스캔해 `SpakkyApplication`을 시작합니다. 테스트도 이 함수를 씁니다. |
-| `src/<패키지>/{domain,application,infrastructure,interfaces}/` | 레이어 폴더와 동작하는 예제(`GreetUseCase`, 템플릿마다 컨트롤러나 핸들러 하나) |
+| `src/<패키지>/{domain,application,infrastructure,interfaces}/` | 레이어 폴더와 동작하는 예제(`GreetUseCase`, 템플릿마다 컨트롤러나 핸들러 하나). `event`는 `GreetUseCase` 대신 아래에 적은 주문 예제가 들어갑니다 |
 | `tests/` | 예제의 테스트 |
+
+`--template event`는 이벤트로 이어지는 HTTP API를 만듭니다. 플러그인은 `mediator`와 `fastapi`이고, 브로커 없이 `spakky run`으로 뜹니다.
+
+| 파일 | 내용 |
+|------|------|
+| `domain/models/order.py` | Aggregate `Order`. `Order.place(item)`이 주문을 만들고 `add_event`로 `OrderPlaced`를 적어 둡니다 |
+| `domain/events/order_placed.py` | 도메인 이벤트 `OrderPlaced(order_id, item)` |
+| `application/usecases/place_order_use_case.py` | `@UseCase` `PlaceOrderUseCase`. 주문을 만들고 `order.events`를 `IAsyncEventPublisher.publish`로 하나씩 발행합니다. 저장소는 없습니다 |
+| `application/handlers/order_placed_handler.py` | `@EventHandler` `OrderPlacedHandler`. `@on_event(OrderPlaced)` 메서드가 받은 주문의 uid를 `PlacedOrders`에 적습니다 |
+| `application/services/placed_orders.py` | 처리한 주문의 uid를 메모리에 모아 두는 `@Pod` |
+| `interfaces/http/order_controller.py` | `@ApiController("/orders")`. `POST /orders`는 use case를 부르고, `GET /orders`는 핸들러가 처리한 주문을 냅니다 |
+
+`spakky-mediator`는 도메인 이벤트를 같은 프로세스의 핸들러에 `publish`가 끝나기 전에 전달합니다. 그래서 `POST /orders`가 응답한 뒤의 `GET /orders`에는 그 주문이 들어 있습니다. `--plugin rabbitmq`나 `--plugin kafka`를 함께 줘도 예제 코드는 바뀌지 않습니다. 브로커로 보내려면 `OrderPlaced`를 `AbstractIntegrationEvent`로 바꾸고 use case에서 직접 발행합니다(Aggregate의 `add_event`는 도메인 이벤트만 받습니다). 만든 프로젝트의 `README.md`에 같은 안내가 있습니다.
 | `Dockerfile`, `.dockerignore` | `--docker`를 줬을 때만 씁니다. `spakky image`가 만드는 것과 같은 파일입니다. |
 
 | 옵션 | 뜻 |
 |------|----|
 | `<이름>` | 프로젝트 이름입니다. kebab-case로 바꾼 것이 `[project] name`이자 만들 폴더 이름입니다(`My_Shop`을 주면 `my-shop/`을 만듭니다). |
-| `-t`, `--template <이름>` | `web`, `cli`, `worker`, `minimal` |
+| `-t`, `--template <이름>` | `web`, `cli`, `worker`, `event`, `minimal` |
 | `-p`, `--plugin <이름>` | 넣을 플러그인. 여러 번 줄 수 있습니다. 템플릿의 플러그인(`web`의 `fastapi`)은 적지 않아도 들어갑니다. |
 | `--package <이름>` | `src/` 아래의 Python 패키지 이름. 기본은 프로젝트 이름의 snake_case입니다. |
 | `--python <버전>` | 기본 `3.12`. `3.<숫자>` 모양이고 3.12 이상이어야 합니다. `3.012`, `3.12.1`, `3.11`은 종료 코드 2로 끝납니다. |
@@ -76,6 +91,7 @@ spakky init shop --template web --plugin logging
 | `--docker` | `Dockerfile`과 `.dockerignore`도 씁니다. |
 | `--force` | 프로젝트 폴더가 비어 있지 않아도 진행합니다. 쓰려는 파일이 이미 있으면 덮어쓰지 않고 오류로 끝납니다. |
 | `--dry-run` | 만들 파일과 의존성만 냅니다. 파일을 쓰지 않고 `uv`를 실행하지 않습니다. 이름, 템플릿, 플러그인, Python 버전이 틀렸거나 프로젝트 폴더가 비어 있지 않으면 실제 실행과 같은 오류로 끝납니다. |
+| `--contents` | `--dry-run --json`과 함께 씁니다. 출력에 `contents`를 더해 만들 파일마다 내용을 냅니다. |
 | `--json` | 결과를 JSON으로 냅니다. |
 
 - 이름과 템플릿이 없으면 터미널에서는 물어봅니다. 이때 `--plugin`도 없으면 플러그인도 고르게 합니다. 터미널이 아니면(CI, 파이프) 묻지 않고, 빠진 값을 알려 주며 종료 코드 2로 끝납니다.
@@ -142,6 +158,8 @@ spakky init shop --template web --plugin logging
 
 `dependencies`와 `dev_dependencies`는 `pyproject.toml`에 들어가는 배포 패키지 이름입니다. `--dry-run`이면 `dry_run`이 `true`, `synced`가 `false`이고, `files`는 만들 파일입니다. VS Code 확장의 새 프로젝트 화면이 이 출력으로 미리보기를 그립니다.
 
+`--dry-run --contents --json`이면 `contents`가 더해집니다. `files`와 같은 순서로 `{"path": "pyproject.toml", "content": "[project]\n..."}`가 하나씩 들어갑니다. 이때 `pyproject.toml`의 의존성에는 버전이 없습니다. 버전 범위는 실제로 만들 때 `uv`가 적습니다. `--contents`를 주지 않으면 `contents` 키가 없습니다.
+
 `--json` 출력에서 같은 뜻의 값은 모든 명령이 같은 키로 냅니다.
 
 | 키 | 값 | 내는 명령 |
@@ -178,6 +196,7 @@ spakky remove grpc
 - `.env.example`에는 패키지마다 `# >>> spakky-sqlalchemy`와 `# <<< spakky-sqlalchemy` 사이에 환경 변수를 적습니다. `remove`는 시작 표시와 끝 표시를 둘 다 찾았을 때만 그 사이를 지웁니다. 표시가 없거나 끝 표시가 없으면 파일을 쓰지 않고, 출력의 `env`도 비어 있습니다. 그 밖의 줄과 줄바꿈 문자(`\r\n`)는 건드리지 않습니다. `add`는 시작 표시가 이미 있으면 그 구간을 다시 적지 않으므로, 주석을 풀고 값을 넣은 줄이 그대로 남습니다.
 - `--no-sync`가 없으면 `uv add`, `uv remove`를 실행합니다. `--no-sync`면 `pyproject.toml`의 `dependencies`만 고칩니다. 주석과 줄바꿈은 그대로 둡니다. `remove --no-sync`는 뺀 줄과 함께 그 줄 끝의 주석, 그 줄 바로 위에 붙은 주석 줄을 지웁니다. 빈 줄로 떨어져 있는 주석과 다른 줄의 주석은 남깁니다.
 - `remove`는 소스를 고치지 않습니다. 뺀 플러그인을 import하는 코드는 직접 지웁니다.
+- 이 저장소 밖에서 만든 플러그인(`publisher`가 `community`)도 이름으로 넣고 뺍니다. 목록에 있는 것과, 프로젝트의 가상 환경에 이미 설치된 것이 대상입니다. `add`는 넣은 뒤에 `Community plugins, not verified by the Spakky project: spakky-acme-pay`를 적고, `--json`에서는 그 이름을 `community`에 냅니다. 되묻지 않습니다. `init --plugin`은 같은 내용을 stderr에 `warning:`으로 씁니다.
 - `--project <폴더>`로 다른 폴더의 프로젝트를 고칩니다. 기본은 현재 폴더입니다.
 
 ```json
@@ -202,6 +221,7 @@ spakky remove grpc
     "SPAKKY_GRPC_HEALTH_SERVICE_ENABLED",
     "SPAKKY_GRPC_REFLECTION_SERVICE_ENABLED"
   ],
+  "community": [],
   "synced": true
 }
 ```
@@ -275,11 +295,87 @@ spakky g controller Order --dry-run
 
 ## 목록 보기: `spakky catalog`
 
-템플릿, 플러그인, 코어 패키지, `generate`의 종류, 실행 종류를 냅니다. `--json`이면 `{"templates": [...], "core": [...], "plugins": [...], "generate": [...], "run": [...]}`입니다. 템플릿마다 `name`, `description`, `icon`(에디터가 그리는 codicon 이름, `globe`), `plugins`, `dev`, `run`이 있고, `generate`의 종류마다 `name`, `aliases`, `description`, `category`(에디터가 종류를 묶는 레이어: `domain`, `application`, `interfaces`, `infrastructure`, `plugin`), `icon`, `directory`, `suffix`, `requires`가 있습니다. 플러그인마다 `name`, `package`, `description`, `category`, `core`(함께 넣는 코어 패키지), `dependencies`(함께 넣고 함께 빼는 그 밖의 패키지), `needs_service`(시작할 때 연결하는 서버, 있을 때만), `env_prefix`, `env_note`(`.env.example`의 그 구간 위에 적는 주석, 있을 때만), `env`(`name`, `example`, `required`, `set`)가 있습니다. `required`는 값이 없으면 시작하지 못하는 변수이고, `set`은 기본값이 있지만 `.env.example`에 주석 없이 적는 변수입니다.
+템플릿, 플러그인, 코어 패키지, `generate`의 종류, 실행 종류를 냅니다. `--project <폴더>`를 주면 그 프로젝트의 가상 환경에 설치된 플러그인도 함께 냅니다.
 
-`run`은 `[tool.spakky.run] kind`에 쓸 수 있는 값의 목록입니다. 항목마다 `kind`, `description`, `target`(target의 모양, `<module>:<attribute>`), `command`(`uv run` 뒤에 오는 명령, `{target}` 자리에 target이 들어갑니다), `module`과 `arguments`(디버거가 실행할 Python 모듈과 인자), `container`(이미지 안에서 명령 뒤에 붙는 인자), `port`(이미지가 여는 포트, `asgi`만)가 있습니다.
+`--json`의 최상위 키입니다.
 
-목록의 원본은 `catalog.toml` 하나이고 실행 파일에 들어 있습니다. 플러그인을 더하거나 설정 클래스의 필드를 바꾸면 이 파일을 함께 고칩니다. 패키지의 `env`는 `.env.example`에 적는 변수이고, `env_omitted`는 설정 클래스에 있지만 `.env.example`에 적지 않는 변수입니다(`--json`에는 나오지 않습니다). `tests/catalog.rs`는 저장소의 `plugins/*`, `core/*`가 목록과 같은지, 패키지마다 `env`와 `env_omitted`를 합친 것이 설정 클래스의 필드 전체와 같은지, `required = true`인 변수가 기본값 없는 필드와 같은지 봅니다.
+| 키 | 값 |
+|----|----|
+| `templates` | 템플릿. `name`, `description`, `title`(무엇을 만드는지 적은 짧은 제목), `example`(처음 들어가는 예제 코드를 적은 한 문장), `icon`(에디터가 그리는 codicon 이름, `globe`), `plugins`, `dev`, `run`. `event_driven`은 `example`이 `@`로 적은 클래스 가운데 호출이 아니라 이벤트로 불리는 것의 목록이고(`["EventHandler"]`), 그런 클래스가 있는 템플릿에만 있습니다 |
+| `core`, `plugins` | 코어 패키지와 플러그인. 항목은 아래 표와 같습니다. 카테고리 순서, 그 안에서는 `official` 먼저, 이름 순입니다. |
+| `generate` | `generate`의 종류. `name`, `aliases`, `description`, `category`(에디터가 종류를 묶는 레이어: `domain`, `application`, `interfaces`, `infrastructure`, `plugin`), `icon`, `directory`, `suffix`, `requires` |
+| `run` | 실행 종류. 아래에 적습니다. |
+| `categories` | 플러그인 카테고리. 나열하는 순서대로 `name`(`web`, `cli`, `data`, `messaging`, `security`, `observability`, `agent`, `other`, `core`), `title`, `icon` |
+| `list` | 이번에 읽은 플러그인 목록. `source`는 `online`(방금 내려받음), `cache`(내려받아 둔 것), `builtin`(실행 파일에 든 것)이고, `url`은 내려받는 주소입니다. 내려받지 못했으면 `problem`에 이유가 있습니다(`unreachable: ...`). `--offline`이면 내려받으려 하지 않으므로 `problem`이 없습니다. |
+
+`description`, `title`, `example`, `summary`는 모두 `{"en": "...", "ko": "..."}`입니다. `en`은 항상 있고, `ko`는 저장소 밖의 플러그인이 적지 않았으면 없습니다.
+
+플러그인과 코어 패키지의 항목입니다.
+
+| 키 | 값 |
+|----|----|
+| `name`, `package` | 짧은 이름(`sqlalchemy`)과 배포 패키지 이름(`spakky-sqlalchemy`) |
+| `publisher` | `official`은 이 저장소가 배포하는 패키지, `community`는 그 밖의 플러그인입니다. 이름이 아니라 저장소의 워크스페이스 패키지 목록으로 정합니다. |
+| `source` | 이 항목을 어디서 알았는지. `builtin`(실행 파일에 든 목록), `online`(내려받은 목록), `installed`(프로젝트의 가상 환경). 목록에도 있고 설치도 되어 있으면 목록의 것을 냅니다. |
+| `description` | `{"en", "ko"}` |
+| `category` | `categories`의 `name` 가운데 하나. `community` 플러그인은 `core`가 될 수 없고, 적지 않았으면 `other`입니다. |
+| `core`, `dependencies` | 함께 넣는 코어 패키지와, 함께 넣고 함께 빼는 그 밖의 패키지 |
+| `needs_service` | 시작할 때 연결하는 서버. 있을 때만 나옵니다. |
+| `version` | PyPI의 최신 버전이나 설치된 버전. 알 때만 나옵니다. |
+| `env` | `.env.example`에 적는 변수. `name`, `example`, `required`(값이 없으면 시작하지 못함), `set`(기본값이 있지만 주석 없이 적음) |
+| `env_note` | `.env.example`의 그 구간 위에 적는 주석. `{"en": [...], "ko": [...]}`이고 있을 때만 나옵니다. 파일에는 영어 줄을 씁니다. |
+
+```json
+{
+  "name": "redis",
+  "package": "spakky-redis",
+  "publisher": "official",
+  "source": "online",
+  "description": {
+    "en": "Redis backend for the application data cache",
+    "ko": "애플리케이션 데이터 캐시의 Redis 백엔드"
+  },
+  "category": "data",
+  "core": ["spakky-cache"],
+  "dependencies": [],
+  "needs_service": "redis",
+  "env": [
+    { "name": "SPAKKY_REDIS__HOST", "example": "localhost", "required": false, "set": false }
+  ]
+}
+```
+
+`run`은 `[tool.spakky.run] kind`에 쓸 수 있는 값의 목록입니다. 항목마다 `kind`, `description`, `summary`(에디터가 보여주는 실행 방식 한 줄, `{"en": "Served by uvicorn", "ko": "uvicorn으로 실행"}`), `target`(target의 모양, `<module>:<attribute>`), `command`(`uv run` 뒤에 오는 명령, `{target}` 자리에 target이 들어갑니다), `module`과 `arguments`(디버거가 실행할 Python 모듈과 인자), `container`(이미지 안에서 명령 뒤에 붙는 인자), `port`(이미지가 여는 포트, `asgi`만)가 있습니다.
+
+### 플러그인 목록이 오는 곳
+
+플러그인의 정보는 플러그인 패키지 안의 `spakky-plugin.toml`에 있습니다. `spakky.plugins` entry point가 가리키는 모듈 옆에 두는 파일이고, wheel에 함께 들어갑니다(쓰는 법은 저장소의 `.agents/rules/plugin.md`).
+
+CLI는 목록을 세 곳에서 읽어 합칩니다.
+
+1. **내려받는 목록**: `https://framework.spakky.com/catalog/v1/plugins.json`. 이 저장소의 패키지와, PyPI에서 찾은 Spakky 플러그인이 들어 있습니다. PyPI에서는 이름이 `spakky-`로 시작하고 최신 wheel에 `spakky.plugins` entry point가 있는 프로젝트를 찾습니다(`scripts/collect_pypi_plugins.py`). 문서 사이트를 배포할 때와 매주 한 번 다시 만듭니다. 그래서 새 플러그인은 CLI를 새로 내지 않아도 나옵니다.
+2. **실행 파일에 든 목록**: `plugins.json`. 이 저장소의 패키지만 있고, 내려받지 못할 때 씁니다. 내려받은 목록에 없는 패키지도 여기서 채웁니다.
+3. **프로젝트에 설치된 플러그인**: 가상 환경의 `site-packages`에서 `entry_points.txt`에 `spakky.plugins`가 있는 배포 패키지. `spakky-plugin.toml`이 없으면 `METADATA`의 이름, 버전, 요약만 냅니다. editable로 설치한 패키지는 `.pth`가 가리키는 폴더에서 찾습니다.
+
+내려받는 동작입니다.
+
+- `catalog`, `init`, `add`, `remove`가 내려받습니다. 3초 안에 답이 없으면 그만둡니다. `info`와 `generate`는 내려받아 둔 것만 읽고, `run`, `test`, `image`와 분석 명령은 목록을 내려받지 않습니다.
+- 내려받은 목록은 24시간 동안 다시 받지 않습니다. 내려받기에 실패하면 10분 동안 다시 시도하지 않고, 전에 내려받아 둔 것이 있으면 그것을, 없으면 실행 파일에 든 목록을 씁니다. 실패해도 명령은 그대로 진행하고 터미널에 따로 적지 않습니다. 어느 목록을 썼는지는 `catalog --json`의 `list`에 나옵니다.
+- 받은 목록의 `schema`가 CLI가 아는 값(1)이 아니면 실행 파일에 든 목록을 씁니다.
+- 받은 값은 명령의 인자나 경로로 쓰기 전에 검사합니다. 패키지 이름과 `dependencies`는 배포 패키지 이름(뒤에 `[extra]`까지)만 받고, 버전 조건, URL, `-`로 시작하는 값이 든 항목은 버립니다. 환경 변수 이름, 카테고리, 한 줄짜리 글도 모양을 확인합니다.
+
+| 설정 | 뜻 |
+|------|----|
+| `--offline`, `SPAKKY_OFFLINE=1` | 내려받지 않습니다. 내려받아 둔 것이 있으면 그것을, 없으면 실행 파일에 든 목록을 씁니다. |
+| `SPAKKY_CATALOG_URL` | 내려받는 주소를 바꿉니다. `https://`, `http://`, `file://`을 받습니다. |
+| `SPAKKY_CACHE_DIR` | 내려받은 목록을 두는 폴더를 바꿉니다. 기본은 macOS `~/Library/Caches/spakky`, Windows `%LOCALAPPDATA%\spakky\cache`, 그 밖에는 `$XDG_CACHE_HOME/spakky`(없으면 `~/.cache/spakky`)이고, 목록은 그 아래 `catalog/`에 있습니다. |
+
+### 목록을 고칠 때
+
+- `catalog.toml`에는 CLI가 정하는 것만 있습니다: 템플릿, 실행 종류, `generate`의 종류, 플러그인 카테고리. 글은 `{ en = "...", ko = "..." }`로 적습니다.
+- 플러그인과 코어 패키지의 정보는 그 패키지의 `spakky-plugin.toml`을 고칩니다. 고친 뒤에 저장소 루트에서 `uv run python scripts/build_plugin_catalog.py`를 실행해 `plugins.json`을 다시 만듭니다. CI는 `--check`로 다시 만든 것과 커밋된 것이 같은지 봅니다.
+- 환경 변수가 `required`인지는 적지 않습니다. 설정 클래스(`SettingsConfigDict(env_prefix=...)`가 있는 `BaseSettings` 클래스)에서 기본값이 없는 필드를 읽어 정합니다. `[[env]]`에는 `.env.example`에 적을 변수와 예시 값만 적고, 적지 않은 필드는 `.env.example`에 나오지 않습니다. 설정 클래스에 없는 이름을 적었거나 기본값 없는 필드를 빠뜨리면 스크립트가 실패합니다.
+- `tests/catalog.rs`는 `plugins.json`이 워크스페이스의 `plugins/*`, `core/*`와 같은지, 패키지마다 `spakky-plugin.toml`과 설정 클래스에서 읽은 값과 같은지, 모든 글에 `en`과 `ko`가 있는지 봅니다.
 
 ## 실행하기: `spakky run`
 
@@ -374,7 +470,17 @@ Checked 22 files: 1 error, 1 warning, 0 information
 - 경로는 준 `<root>`에서 시작합니다(`spakky check src`면 `src/shop/...`). `<root>`의 기본은 현재 폴더입니다. 칸은 바이트 단위이고 1부터 셉니다. 이벤트 흐름의 진단은 줄만 알기 때문에 칸이 1입니다.
 - 파싱되지 않는 파일이 있으면 진단을 내지 않고, 그 파일과 오류를 stderr에 쓰고 1로 끝납니다.
 
-`--json`의 출력입니다. `path`는 `<root>` 기준이고, `source`는 `pods`나 `events`입니다.
+`--json`의 출력입니다. `path`는 `<root>` 기준이고, `source`는 `pods`나 `events`입니다. `code`는 진단을 낸 규칙이고 `arguments`는 `message`에 들어간 이름입니다. 편집기는 이 둘로 문장을 직접 만들 수 있습니다.
+
+| `code` | severity | `arguments` |
+|--------|----------|-------------|
+| `ambiguous-injection` | error | `type`(요청한 타입), `candidates`(후보 Pod 이름 배열) |
+| `missing-pod` | warning | `type` |
+| `pod-cycle` | error | `chain`(순환하는 Pod 이름 배열. 첫 이름이 끝에 한 번 더 나옵니다) |
+| `event-cycle` | error | `chain`(순환하는 이벤트 이름 배열), `emitted`(이 줄이 발행하는 이벤트), `back_to`(다시 이어지는 이벤트) |
+| `unreadable-emission` | warning | 없음 |
+| `no-receiver` | information | `event` |
+| `no-fault-handler` | information | `event` |
 
 ```json
 {
@@ -386,6 +492,11 @@ Checked 22 files: 1 error, 1 warning, 0 information
       "column": 9,
       "severity": "error",
       "source": "pods",
+      "code": "ambiguous-injection",
+      "arguments": {
+        "candidates": ["EmailNotifier", "SmsNotifier"],
+        "type": "INotifier"
+      },
       "message": "2 pods provide INotifier (EmailNotifier, SmsNotifier). Mark one with @Primary, or select one with a Qualifier.",
       "related": [
         {
@@ -406,6 +517,10 @@ Checked 22 files: 1 error, 1 warning, 0 information
       "column": 9,
       "severity": "warning",
       "source": "pods",
+      "code": "missing-pod",
+      "arguments": {
+        "type": "IClock"
+      },
       "message": "No pod in this workspace provides IClock.",
       "related": []
     }
@@ -498,7 +613,7 @@ Packages (uv.lock)
 ```
 
 - 패키지는 이름이 `spakky`이거나 `spakky-`로 시작하는 것입니다. `uv.lock`이 있으면 거기 고정된 버전을, 없으면 `pyproject.toml`의 `dependencies`와 `[dependency-groups]`에 적힌 조건(`>=16.0.0`)을 냅니다.
-- `role`은 `catalog.toml`과 대조해 정합니다. `framework`(`spakky`), `core`, `plugin`, `tool`(`spakky-cli`), `other`(목록에 없는 `spakky-*`)입니다.
+- `role`은 플러그인 목록과 대조해 정합니다. `framework`(`spakky`), `core`, `plugin`, `tool`(`spakky-cli`), `other`(목록에 없는 `spakky-*`)입니다. 목록은 실행 파일에 든 것, 내려받아 둔 것(이 명령은 새로 내려받지 않습니다), 프로젝트의 가상 환경에 설치된 플러그인을 합친 것입니다. 목록에 있는 패키지는 이름이 `spakky-`로 시작하지 않아도 나오고, `publisher`(`official`, `community`)가 붙습니다. 목록에 없으면 `publisher`는 `null`입니다.
 - `--project <폴더>`에 `pyproject.toml`이 없으면 CLI와 uv의 버전만 냅니다(`"project": null`). `uv`를 실행할 수 없으면 `uv.version`이 `null`입니다.
 
 `--json`의 출력입니다.
@@ -723,6 +838,7 @@ spakky events <root>
 
 - `pods`: `{"pods": [...], "findings": [...]}`. `pods`는 language server의 `spakky/pods` 응답과 같은 모양입니다.
 - `events`: `{"schema_version": 4, "events": [...], "nodes": [...], "issues": [...], "cycles": [...], "rollbacks": [...]}`.
+- 흐름이 시작하는 곳(`nodes`의 `kind`가 `entry`)은 `@UseCase` 클래스의 `run`이나 `execute` 메서드 가운데, 핸들러가 내지 않는 이벤트를 내는 것입니다. `for event in order.events:` 안에서 `publish(event)`를 부르는 줄은 Aggregate가 `add_event`로 적어 둔 이벤트를 넘기는 것이므로, 이벤트 타입을 읽을 수 없다는 진단(`unresolved_emission`)을 내지 않습니다. 그 이벤트는 `add_event`를 부른 줄에서 읽습니다.
 - `--timings`를 붙이면 단계별 시간을 stderr에 씁니다. 명령 앞(`spakky --timings pods .`)과 뒤(`spakky pods . --timings`) 어디에나 쓸 수 있습니다. 다른 명령은 이 옵션을 받고 무시합니다.
 - 두 명령은 순환이나 진단이 있어도 종료 코드 0으로 끝납니다. 인자가 틀리면 사용법을 stderr에 쓰고 2로 끝납니다.
 - 테스트와 예제의 Pod(`tests/`, `test/`, `examples/` 폴더, `conftest.py`, `src/` 밖의 `test_*.py`, `*_test.py`)는 애플리케이션 코드의 주입 후보로 세지 않습니다. `src/` 아래의 `send_invoice_test.py`처럼 이름에 test가 든 파일은 애플리케이션 코드로 봅니다. 테스트와 예제 파일 안에서는 모호한 주입, 없는 Pod, Pod 순환 진단도 내지 않습니다. 테스트는 필요한 Pod만 골라 자기 컨테이너에 넣기 때문입니다.
@@ -748,7 +864,12 @@ spakky events <root>
 | `src/process.rs` | 다른 프로그램을 시작하는 곳은 여기뿐입니다. 끝까지 기다리는 실행과, 터미널을 넘겨주고 시그널을 전달하며 종료 코드를 돌려주는 실행(`run`, `test`)이 있습니다. Unix와 Windows의 차이는 여기서 `cfg`로 나눕니다. |
 | `src/watch.rs` | 어떤 파일의 변화가 다시 띄우기를 일으키는지 정하는 함수와 파일 감시(`notify`)입니다. |
 | `src/image.rs`, `src/container.rs` | `image`와, `docker`·`podman` 명령입니다. `SPAKKY_DOCKER`로 실행 파일을 바꿉니다. |
-| `catalog.toml`, `src/catalog.rs` | 템플릿, 코어 패키지, 플러그인과 환경 변수, `generate`의 종류, 실행 종류 목록과 그것을 읽는 코드입니다. |
+| `catalog.toml`, `src/catalog.rs` | `catalog.toml`은 CLI가 정하는 것만 적습니다: 템플릿, 실행 종류, `generate`의 종류, 플러그인 카테고리. `src/catalog.rs`가 여기에 플러그인 목록을 합칩니다. |
+| `plugins.json` | 실행 파일에 넣는 플러그인 목록입니다. `scripts/build_plugin_catalog.py`가 저장소의 패키지에서 만들고, 손으로 고치지 않습니다. |
+| `src/listing.rs` | 플러그인 목록을 내려받고, 캐시하고, 받은 값을 검사합니다. |
+| `src/installed.rs` | 프로젝트의 가상 환경에서 `spakky.plugins` entry point가 있는 배포 패키지를 찾습니다. |
+| `src/settings.rs` | 설치된 플러그인의 설정 클래스에서 환경 변수 이름과 기본값 유무를 읽습니다. |
+| `src/localized.rs` | 영어와 한국어로 적은 글(`{"en", "ko"}`)입니다. |
 | `templates/`, `src/templates.rs` | `init`, `generate`, `image`가 쓰는 파일의 틀(minijinja)입니다. 실행 파일에 들어갑니다. 경로의 `__package__`는 패키지 이름, `__name__`은 파일 이름, `dot_`는 `.`으로 바뀌고 `.jinja`는 떨어집니다. |
 | `src/layout.rs` | 만든 Python 파일의 줄을 맞춥니다. 틀에는 import, 함수 시그니처, 클래스 머리를 한 줄에 이름 하나씩 적어 두고, 한 줄(88자, `generate`는 프로젝트의 `[tool.ruff] line-length`)에 들어가면 한 줄로 합칩니다. |
 | `src/plan.rs` | 쓸 파일을 모으고, 이미 있는 파일을 확인한 뒤에 쓰고, 실패하면 쓴 것을 지웁니다. |
@@ -770,16 +891,18 @@ cargo test --locked
 | 파일 | 테스트 수 | 확인하는 것 |
 |------|-----------|-------------|
 | `tests/pods.rs` | 41 | Pod 선택 규칙, 주입 상태, 순환, 진단, 이동 대상, lens, 인레이 힌트, hover, 심볼 검색, `@Primary` 삽입, 테스트 Pod, 서비스 판정 |
-| `tests/events.rs` | 7 | 이벤트 흐름의 이동 대상, lens, 진단, 포커스, `@on_fault` 핸들러가 없는 이벤트에서 끝나는 되돌리기 순서 |
+| `tests/events.rs` | 8 | 이벤트 흐름의 이동 대상, lens, 진단, 포커스, `@on_fault` 핸들러가 없는 이벤트에서 끝나는 되돌리기 순서, Aggregate의 `events`를 넘기는 `publish`에만 경고를 내지 않는 것 |
 | `tests/server.rs` | 23 | LSP 요청과 응답, 초기화 옵션, 한국어 문구. 서버를 같은 프로세스에서 `Connection::memory()`로 띄웁니다. |
 | `tests/shop.rs` | 2 | 주문 예제의 Pod 트리와 이벤트 흐름 JSON |
 | `tests/projects.rs` | 4 | `pyproject.toml`에서 읽는 프로젝트와 애플리케이션 |
 | `tests/cli.rs` | 10 | `--help`, `--version`, 종료 코드, `pods`·`events`의 출력이 라이브러리의 결과와 같은지, 명령 앞뒤의 `--timings` |
-| `tests/catalog.rs` | 10 | `catalog.toml`이 저장소의 `plugins/*`, `core/*`와 맞는지, 패키지의 `env`와 `env_omitted`가 설정 클래스의 필드 전체와 같고 `required`가 기본값 없는 필드와 같은지, 템플릿의 실행 종류가 목록에 있는지, `needs_service`가 붙은 패키지, `generate` 종류의 `category`와 템플릿·종류의 `icon` |
-| `tests/scaffold.rs` | 41 | `init`, `add`, `remove`, `generate`를 임시 폴더에서 `--no-sync`로 실행한 결과, `init`의 질문, 짧은 패키지 이름과 46자 패키지 이름에서 import가 접히는 자리, 만든 README의 실행 안내, `--path`가 패키지 밖일 때의 거부, 가상 환경이 없을 때 `uv`를 실행하지 않는지, `sqlalchemy`와 함께 들어가고 빠지는 `aiosqlite`, 출력의 `project`(이름)와 `directory`(절대 경로), `--path`에 `\`를 줘도 `files`가 `/`로 나오는지, `init --dry-run`이 파일을 쓰지 않고 만들 파일과 의존성을 내는지, 이미 있던 폴더에서 `uv`가 실패했을 때 `uv`가 만든 `.venv`·`uv.lock`만 지우는지, `--python 3.012` 같은 버전의 거부 |
+| `tests/catalog.rs` | 14 | `plugins.json`이 저장소의 `plugins/*`, `core/*`와 맞는지, 패키지마다 `spakky-plugin.toml`의 값과 같은지, `env`가 설정 클래스의 필드이고 `required`가 기본값 없는 필드와 같은지, 템플릿·실행 종류·`generate`의 종류·카테고리·패키지의 모든 글에 `en`과 `ko`가 있는지, 패키지의 카테고리가 `catalog.toml`에 있는지, 템플릿의 실행 종류가 목록에 있는지, `needs_service`가 붙은 패키지, `generate` 종류의 `category`와 템플릿·종류의 `icon` |
+| `tests/listing.rs` | 12 | 내려받은 목록의 검사(버전 조건이나 옵션이 든 의존성, `core`를 자처하는 `community` 항목, 모르는 `schema`), 파일 주소와 로컬 HTTP 서버로 본 내려받기와 캐시, 캐시의 수명, 실패한 뒤 다시 시도하지 않는 시간, 전에 내려받아 둔 목록으로 돌아가는지, `--offline`, `catalog`·`add`·`remove`가 `community` 플러그인을 다루는 방식 |
+| `tests/installed.rs` | 7 | `dist-info`만 손으로 만든 가상 환경에서 `spakky.plugins` entry point가 있는 패키지를 찾는지, `spakky-plugin.toml`이 없을 때 `METADATA`의 값만 내는지, `.pth`로 설치한 editable 패키지, `catalog --project`·`info`·`add`·`remove` |
+| `tests/scaffold.rs` | 45 | `init`, `add`, `remove`, `generate`를 임시 폴더에서 `--no-sync`로 실행한 결과, `init`의 질문, 짧은 패키지 이름과 46자 패키지 이름에서 import가 접히는 자리, 만든 README의 실행 안내, `--path`가 패키지 밖일 때의 거부, 가상 환경이 없을 때 `uv`를 실행하지 않는지, `sqlalchemy`와 함께 들어가고 빠지는 `aiosqlite`, 출력의 `project`(이름)와 `directory`(절대 경로), `--path`에 `\`를 줘도 `files`가 `/`로 나오는지, `init --dry-run`이 파일을 쓰지 않고 만들 파일과 의존성을 내는지, `--contents`를 줬을 때만 파일 내용을 내는지, 이미 있던 폴더에서 `uv`가 실패했을 때 `uv`가 만든 `.venv`·`uv.lock`만 지우는지, `--python 3.012` 같은 버전의 거부 |
 | `tests/run.rs` | 23 | `run --print`가 실행 종류와 옵션마다 내는 명령, `[tool.spakky.run]`이 없을 때의 오류, 가짜 `uv`로 본 `run`·`test`의 인자와 종료 코드, `SIGTERM`·`SIGINT` 전달, `--watch`의 종료, 표준 입력이 터미널일 때 `--watch`로 띄운 프로그램이 `SIGINT`를 한 번 받는지, `SIGTERM`을 무시하는 프로그램과 그 자식이 다시 띄우기 전에 모두 끝나는지 |
 | `tests/watch.rs` | 5 | 다시 띄우는 파일과 무시하는 경로(`.venv`, `__pycache__`, `.git`, 에디터 임시 파일), 실행 중에 생기면 감시를 더하는 폴더 |
-| `tests/check.rs` | 8 | `check`의 줄 형식, 요약, 종료 코드, `--strict`, `--json`, 진단이 `pods`의 `findings`와 이벤트 흐름의 진단과 같은지 |
+| `tests/check.rs` | 9 | `check`의 줄 형식, 요약, 종료 코드, `--strict`, `--json`, 진단마다 `code`와 `arguments`가 있는지, 진단이 `pods`의 `findings`와 이벤트 흐름의 진단과 같은지 |
 | `tests/routes.rs` | 16 | `tests/routes/`의 Python 파일에서 읽은 HTTP·WebSocket·gRPC·CLI·이벤트·태스크 엔드포인트, 이름만 같은 데코레이터, `<dynamic>`, actuator 경로 |
 | `tests/info.rs` | 8 | `uv.lock`이 있을 때와 없을 때의 패키지와 버전, 프로젝트 밖에서의 출력, `uv` 버전 |
 | `tests/image.rs` | 17 | `image --no-build`와 `init --docker`가 쓰는 파일, `.dockerignore`가 `.env.*`를 빼고 `.env.example`을 남기는지, 이미 있는 `Dockerfile`, 가짜 엔진으로 본 `build`·`push`의 인자와 실패, 빈 `--tag`의 거부 |
@@ -788,11 +911,11 @@ cargo test --locked
 | `tests/naming.rs` | 6 | Python 키워드 이름(`None`, `True`, `import`)을 거부하거나, 만든 파일이 모두 파싱되는지 |
 | `tests/symlinks.rs` | 7 | 끊어진 심볼릭 링크가 있는 자리에 `init --force`, `generate`, `add`, `image`가 쓰지 않는지, 프로젝트 폴더 자리의 끊어진 링크를 `init`이 지우지 않는지, `init --dry-run`도 그 자리에서 거부하는지 (Unix) |
 | `tests/plan.rs` | 14 | 파일 쓰기 계획의 충돌 확인과 되돌리기, 새로 만든 상위 폴더까지 되돌리는지, `.env.example` 구간, 이름 변환, 한 줄에 들어가는 import·시그니처 합치기 |
-| `tests/live.rs` | 14 (`#[ignore]`), 1 | 실제 `uv`와 PyPI로 템플릿 넷, 플러그인 조합, `generate`의 모든 종류를 만들어 ruff, pyrefly, pytest, `spakky pods`를 돌립니다. `--no-sync`와 `--no-format`으로 만든 파일이 짧은 패키지 이름과 46자 패키지 이름에서 `ruff format --check`, `ruff check`를 통과하는지도 봅니다. `web` 프로젝트에서는 `spakky run`으로 띄운 서버가 `GET /greetings/Spakky`와 `/actuator/health`에 200으로 답하는지, `spakky test`와 `spakky check --strict`가 0으로 끝나는지, `spakky routes`와 `spakky info`가 프로젝트와 `uv.lock`에 맞는지, `spakky image`로 만든 이미지의 컨테이너가 답하는지, 그 이미지에 `.env.local`과 `.env.production`이 없는지 봅니다. 시작 검사는 `.env.example`을 `.env`로 복사한 뒤 진입 모듈을 import해 애플리케이션을 시작합니다(`minimal`은 `main()`을 부릅니다). 대상은 템플릿 넷, 루트 `README.md`·`docs/guides/developer-tools.md`·이 문서의 코드 블록에 적힌 모든 `spakky init`·`add`·`remove`, 카탈로그 패키지 하나씩(`needs_service`가 있는 것만 뺍니다), `generate event-handler`가 알려 준 `spakky add event`를 따른 프로젝트, `sqlalchemy`를 넣었다 뺀 프로젝트입니다. 기본 실행에 드는 테스트 하나는 세 문서의 예제에 `needs_service` 패키지가 없는지 봅니다. |
+| `tests/live.rs` | 15 (`#[ignore]`), 1 | 실제 `uv`와 PyPI로 템플릿 다섯, 플러그인 조합, `generate`의 모든 종류를 만들어 ruff, pyrefly, pytest, `spakky pods`를 돌립니다. `--no-sync`와 `--no-format`으로 만든 파일이 짧은 패키지 이름과 46자 패키지 이름에서 `ruff format --check`, `ruff check`를 통과하는지도 봅니다. `web` 프로젝트에서는 `spakky run`으로 띄운 서버가 `GET /greetings/Spakky`와 `/actuator/health`에 200으로 답하는지, `spakky test`와 `spakky check --strict`가 0으로 끝나는지, `spakky routes`와 `spakky info`가 프로젝트와 `uv.lock`에 맞는지, `spakky image`로 만든 이미지의 컨테이너가 답하는지, 그 이미지에 `.env.local`과 `.env.production`이 없는지 봅니다. 시작 검사는 `.env.example`을 `.env`로 복사한 뒤 진입 모듈을 import해 애플리케이션을 시작합니다(`minimal`은 `main()`을 부릅니다). 대상은 템플릿 다섯, 루트 `README.md`·`docs/guides/developer-tools.md`·이 문서의 코드 블록에 적힌 모든 `spakky init`·`add`·`remove`, 카탈로그 패키지 하나씩(`needs_service`가 있는 것만 뺍니다), `generate event-handler`가 알려 준 `spakky add event`를 따른 프로젝트, `sqlalchemy`를 넣었다 뺀 프로젝트입니다. 기본 실행에 드는 테스트 하나는 세 문서의 예제에 `needs_service` 패키지가 없는지 봅니다. |
 
 테스트가 분석하는 예제 프로젝트는 `tests/library/`, `tests/routes/`, `tests/checks/`에 있습니다. 가짜 실행 파일을 쓰는 테스트(`run`, `test`, `image`)는 셸 스크립트라서 Unix에서만 돕니다.
 
-`tests/live.rs`는 네트워크와 `uv`가 필요해서 기본 실행에서 빠집니다. 템플릿이나 `catalog.toml`을 고치면 직접 실행합니다. 이미지 테스트는 Docker가 떠 있지 않으면 `--no-build`의 결과만 확인합니다.
+`tests/live.rs`는 네트워크와 `uv`가 필요해서 기본 실행에서 빠집니다. 템플릿, `catalog.toml`, 패키지의 `spakky-plugin.toml`을 고치면 직접 실행합니다. 그 밖의 테스트는 네트워크를 쓰지 않습니다. 테스트가 띄우는 `spakky`에는 `SPAKKY_OFFLINE=1`이 걸려 있고, 목록 내려받기는 파일 주소와 테스트가 띄운 로컬 HTTP 서버로 확인합니다. 이미지 테스트는 Docker가 떠 있지 않으면 `--no-build`의 결과만 확인합니다.
 
 ```bash
 cargo test --locked --test live -- --ignored

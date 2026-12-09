@@ -25,6 +25,29 @@ export function language(): Language {
 }
 
 /**
+ * A text the `spakky` command line prints with `--json`: English, and the other languages
+ * its author wrote. The command line has no language setting, so the editor picks.
+ */
+export type LocalizedText = { en: string } & Partial<Record<Language, string>>;
+
+/** Returns the text in the chosen language, or in English when it is not written in that one. */
+export function localized(text: LocalizedText | string): string {
+  // A command line older than the localized catalog prints the English text alone.
+  if (typeof text === "string") {
+    return text;
+  }
+  return text[current] || text.en;
+}
+
+/**
+ * Escapes text for a Markdown tooltip, so that a description written by the author of a
+ * third-party plugin shows as written: no links, images, emphasis or `$(icon)`.
+ */
+export function plainMarkdown(text: string): string {
+  return text.replace(/[\\`*_{}[\]()#+\-.!|<>~$]/g, (character) => `\\${character}`);
+}
+
+/**
  * Returns the English text in the chosen language, with `{0}`, `{1}` replaced by the values.
  *
  * A placeholder without a value stays as written, for a caller that fills it in later.

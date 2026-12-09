@@ -6,6 +6,7 @@
 use std::path::Path;
 
 use serde::Serialize;
+use serde_json::{Map, Value};
 
 use crate::events::EventFlow;
 use crate::failure::Failure;
@@ -42,6 +43,10 @@ pub struct Diagnostic {
     pub severity: &'static str,
     /// The analysis that found it: `pods` or `events`.
     pub source: &'static str,
+    /// The rule that found it (`missing-pod`); the same whatever `message` says.
+    pub code: &'static str,
+    /// The names `message` is worded with, by what they are (`type`, `event`, `chain`).
+    pub arguments: Map<String, Value>,
     pub message: String,
     /// The other lines the finding is about.
     pub related: Vec<RelatedLine>,
@@ -113,6 +118,8 @@ impl Diagnostic {
             column: finding.column,
             severity: finding.severity.name(),
             source,
+            code: finding.code,
+            arguments: finding.arguments,
             message: finding.message,
             related: finding
                 .related

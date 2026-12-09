@@ -20,6 +20,12 @@ app = (
 point registered under `spakky.plugins` in `pyproject.toml`. Register the
 Pods and post-processors of the plugin there.
 
+`spakky-plugin.toml` beside it is what the `spakky` command line shows about
+the plugin: its category and description, the server it needs, and the
+environment variables it writes to `.env.example`. The plugin list the command
+line downloads finds a plugin on PyPI by its name, which starts with
+`spakky-`, and by this entry point.
+
 ```bash
 uv sync
 uv run ruff check .

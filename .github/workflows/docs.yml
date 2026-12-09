@@ -1,9 +1,18 @@
 name: Deploy Docs
 
+# The site also carries the plugin list the `spakky` command line downloads:
+# https://framework.spakky.com/catalog/v1/plugins.json. A deployment replaces
+# the whole site, so every deployment builds the list again. The weekly run
+# exists for that list: it deploys the documentation of `main` once more, with
+# the Spakky plugins that are on PyPI by then. It builds `main`, not the latest
+# tag, so that a documentation fix deployed from `main` stays deployed.
+
 on:
   push:
     tags:
       - "v*"
+  schedule:
+    - cron: "17 3 * * 1"
   workflow_dispatch:
 
 permissions:
@@ -19,9 +28,11 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      # A scheduled run starts on the default branch (`develop`); it deploys `main`.
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.ref }}
+          ref: ${{ github.event_name == 'schedule' && 'main' || github.ref }}
+          fetch-depth: 0
 
       - name: Install uv
         uses: astral-sh/setup-uv@v5
@@ -33,6 +44,28 @@ jobs:
 
       - name: Build docs
         run: uv run mkdocs build --strict
+
+      - name: Build the plugin list
+        run: |
+          # A release older than the list has no script to build it with:
+          # the command line then reads the list it was built with.
+          if [ ! -f scripts/collect_pypi_plugins.py ]; then
+            echo "::notice::This release cannot build the plugin list; the site is deployed without it."
+            exit 0
+          fi
+          mkdir -p site/catalog/v1
+          # The list published last: projects PyPI has not changed since are kept from it.
+          curl --fail --silent --show-error --location --max-time 30 \
+            --output previous-plugins.json \
+            https://framework.spakky.com/catalog/v1/plugins.json || rm -f previous-plugins.json
+          # The documentation is deployed even when PyPI cannot be read into a list:
+          # the list then has the official packages alone.
+          uv run python scripts/collect_pypi_plugins.py \
+            --previous previous-plugins.json \
+            --output site/catalog/v1/plugins.json \
+          || uv run python scripts/collect_pypi_plugins.py \
+            --official-only \
+            --output site/catalog/v1/plugins.json
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3

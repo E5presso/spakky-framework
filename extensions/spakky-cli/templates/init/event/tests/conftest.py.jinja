@@ -1,0 +1,34 @@
+"""Fixtures shared by the tests."""
+
+from collections.abc import Iterator
+
+import pytest
+import spakky.data
+import spakky.event
+import spakky.plugins.fastapi
+import spakky.plugins.mediator
+import spakky.tracing
+from spakky.core.application.application import SpakkyApplication
+
+from {{ package }}.bootstrap import (
+    create_application,
+)
+
+
+@pytest.fixture(name="application")
+def application_fixture() -> Iterator[SpakkyApplication]:
+    """The application with the plugins the example code needs.
+
+    Publishing events needs `spakky-event` and the core packages it builds on.
+    """
+    application = create_application(
+        {
+            spakky.plugins.fastapi.PLUGIN_NAME,
+            spakky.data.PLUGIN_NAME,
+            spakky.event.PLUGIN_NAME,
+            spakky.plugins.mediator.PLUGIN_NAME,
+            spakky.tracing.PLUGIN_NAME,
+        }
+    )
+    yield application
+    application.stop()

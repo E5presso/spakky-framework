@@ -62,6 +62,8 @@ pub struct InitOptions {
     pub docker: bool,
     /// Whether to only say what would be created: no file is written and `uv` is not run.
     pub dry_run: bool,
+    /// Whether the report of a dry run carries the content of every file.
+    pub contents: bool,
 }
 
 /// What `spakky init` asks when someone is there to answer.
@@ -114,6 +116,20 @@ pub struct InitReport {
     pub dependencies: Vec<String>,
     /// The distributions of the development group.
     pub dev_dependencies: Vec<String>,
+    /// The content of every file of `files`, in the same order; only in a dry run that asked for it.
+    ///
+    /// `pyproject.toml` lists the dependencies without versions: `uv` writes the version bounds
+    /// when the project is created.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub contents: Option<Vec<FileContent>>,
+}
+
+/// One file `spakky init` would write.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct FileContent {
+    /// Relative to the project directory.
+    pub path: String,
+    pub content: String,
 }
 
 /// Create the project. `prompt` is someone to ask for what `options` leaves out, if anyone is there.
@@ -152,7 +168,7 @@ pub fn init(
             let choices: Vec<String> = catalog
                 .templates
                 .iter()
-                .map(|template| format!("{} - {}", template.name, template.description))
+                .map(|template| format!("{} - {}", template.name, template.description.en))
                 .collect();
             &catalog.templates[prompt.one(TEMPLATE_QUESTION, &choices)?]
         }
@@ -197,6 +213,7 @@ pub fn init(
         .iter()
         .fold(String::new(), |text, package| EnvFile::with(&text, package));
     let unresolved: &[String] = &[];
+    let resolved_later = options.sync && !options.dry_run;
     let context = json!({
         "project": project,
         "package": package,
@@ -208,14 +225,23 @@ pub fn init(
         "docker": options.docker,
         "env": environment,
         // With `uv`, the dependencies are added afterwards so that they get version bounds.
-        "dependencies": if options.sync { unresolved } else { &distributions },
-        "dev_dependencies": if options.sync { unresolved } else { &development },
+        // A dry run adds nothing afterwards, so its files name them as they are known now.
+        "dependencies": if resolved_later { unresolved } else { &distributions },
+        "dev_dependencies": if resolved_later { unresolved } else { &development },
     });
 
     let mut plan = Plan::new(&root);
     let specific = format!("{TEMPLATE_ROOT}/{}", template.name);
     for directory in [COMMON_TEMPLATES, specific.as_str()] {
         for name in templates.under(directory) {
+            if directory == COMMON_TEMPLATES
+                && template
+                    .omit
+                    .iter()
+                    .any(|omitted| name == format!("{COMMON_TEMPLATES}/{omitted}"))
+            {
+                continue;
+            }
             plan.add(
                 &Templates::target(&name, directory, &package, ""),
                 templates.render(&name, &context, DEFAULT_WIDTH)?,
@@ -272,6 +298,15 @@ pub fn init(
         dry_run: options.dry_run,
         dependencies: distributions,
         dev_dependencies: development,
+        contents: (options.dry_run && options.contents).then(|| {
+            plan.files()
+                .iter()
+                .map(|file| FileContent {
+                    path: file.path.clone(),
+                    content: file.content.clone(),
+                })
+                .collect()
+        }),
     })
 }
 
@@ -296,7 +331,7 @@ fn chosen_packages<'a>(
                 .map(|plugin| {
                     format!(
                         "{} ({}) - {}",
-                        plugin.name, plugin.category, plugin.description
+                        plugin.name, plugin.category, plugin.description.en
                     )
                 })
                 .collect();

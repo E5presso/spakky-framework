@@ -37,6 +37,27 @@ uv run spakky run
 with the variables of `.env`. `--watch` starts it again when a source file
 changes, and `--print` shows the command without running it.
 
+{% if template == "event" %}
+## Event flow
+
+```bash
+curl -X POST localhost:8000/orders -H 'content-type: application/json' -d '{"item": "book"}'
+curl localhost:8000/orders               # the orders OrderPlacedHandler handled
+```
+
+`PlaceOrderUseCase` creates an `Order`, which records an `OrderPlaced` domain
+event, and publishes the recorded events through `IAsyncEventPublisher`.
+`spakky-mediator` delivers a domain event to its `@on_event` handlers in the
+same process, before `publish` returns. `spakky events` and the Event Flow
+panel of the editor draw who publishes and who handles each event.
+
+To send the event to other services instead, add a broker
+(`uv run spakky add rabbitmq` or `kafka`), make `OrderPlaced` an
+`AbstractIntegrationEvent` and publish it from the use case: an aggregate
+records domain events only. The handler stays as it is; the broker plugin
+delivers integration events to it.
+
+{% endif %}
 ## Check
 
 ```bash

@@ -1,0 +1,22 @@
+"""Tests of OrderController."""
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from spakky.core.application.application import SpakkyApplication
+
+HTTP_OK = 200
+HTTP_CREATED = 201
+
+
+def test_place_with_item_expect_event_handled_in_the_same_request(
+    application: SpakkyApplication,
+) -> None:
+    """POST /orders publishes OrderPlaced, and its handler remembers the order."""
+    client = TestClient(application.container.get(FastAPI))
+
+    placed = client.post("/orders", json={"item": "book"})
+    handled = client.get("/orders")
+
+    assert placed.status_code == HTTP_CREATED
+    assert handled.status_code == HTTP_OK
+    assert handled.json() == {"order_ids": [placed.json()["order_id"]]}

@@ -1,0 +1,49 @@
+# What the `spakky` command line knows about this package: `spakky catalog`,
+# `spakky add` and `.env.example`. It sits next to the module the
+# `spakky.plugins` entry point names, so it is installed with the package.
+# `required` of a variable is read off the settings classes, not written here.
+
+schema = 1
+category = "data"
+core = ["spakky-domain", "spakky-data"]
+dependencies = ["aiosqlite"]
+
+[description]
+en = "SQLAlchemy ORM repositories and transactions"
+ko = "SQLAlchemy ORM으로 만드는 repository와 트랜잭션"
+
+# Written as comments above the variables in `.env.example`.
+[env_note]
+en = [
+  "SQLite file in the project directory: the application starts without a database server.",
+  "For PostgreSQL, run `uv add \"psycopg[binary]\"`, set",
+  "  SPAKKY_SQLALCHEMY__CONNECTION_STRING=postgresql+psycopg://user:password@localhost:5432/app",
+  "and remove SPAKKY_SQLALCHEMY__SYNC_CONNECTION_STRING: psycopg serves both engines.",
+]
+ko = [
+  "프로젝트 폴더의 SQLite 파일을 씁니다. 데이터베이스 서버 없이 애플리케이션이 시작됩니다.",
+  "PostgreSQL을 쓰려면 `uv add \"psycopg[binary]\"`를 실행하고",
+  "  SPAKKY_SQLALCHEMY__CONNECTION_STRING=postgresql+psycopg://user:password@localhost:5432/app",
+  "으로 바꾼 뒤 SPAKKY_SQLALCHEMY__SYNC_CONNECTION_STRING을 지웁니다. psycopg는 두 엔진을 모두 처리합니다.",
+]
+
+# Variables written to `.env.example`, each with a value to start from. `set`
+# writes a variable that has a default without commenting it out. Fields of the
+# settings classes that are not listed stay out of `.env.example`.
+
+[[env]]
+name = "SPAKKY_SQLALCHEMY__CONNECTION_STRING"
+example = "sqlite+aiosqlite:///./app.db"
+
+[[env]]
+name = "SPAKKY_SQLALCHEMY__SYNC_CONNECTION_STRING"
+example = "sqlite+pysqlite:///./app.db"
+set = true
+
+[[env]]
+name = "SPAKKY_SQLALCHEMY__ECHO"
+example = "false"
+
+[[env]]
+name = "SPAKKY_SQLALCHEMY__POOL_SIZE"
+example = "5"

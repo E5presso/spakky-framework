@@ -559,7 +559,17 @@ gh workflow run release-tools.yml --ref main -f dry_run=false      # main에서�
 
 `OVSX_PAT`이 없으면 Open VSX 게시 단계만 건너뜁니다. Marketplace에 Trusted Publishing 정책이 없으면 Marketplace 게시 단계가 실패합니다.
 
-`extensions/`를 고친 PR과, `spakky-cli`의 카탈로그 테스트(`extensions/spakky-cli/tests/catalog.rs`)가 읽는 파일을 고친 PR에서는 CI가 `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`, `cargo test --locked`와 확장의 `npm run compile`, `npm run test:unit`을 실행합니다. 카탈로그 테스트가 읽는 파일은 루트 `pyproject.toml`과 `plugins/*/src/`, `core/*/src/`(`core/spakky` 제외) 아래의 `*.py`입니다. 이 테스트는 워크스페이스의 `plugins/*`·`core/*` 패키지 목록이 `extensions/spakky-cli/catalog.toml`과 같은지, 그리고 패키지마다 설정 클래스(`SettingsConfigDict(env_prefix=...)`가 있는 `BaseSettings` 클래스)의 필드 전체가 카탈로그의 `env`와 `env_omitted`를 합친 것과 같은지, 기본값이 없는 필드가 `required = true`인 변수와 같은지 봅니다. 그래서 플러그인을 더하거나, 설정 클래스에 필드를 더하거나 빼거나 이름을 바꾸거나 기본값을 없애면서 `catalog.toml`을 고치지 않은 PR은 `extensions-cli` job에서 실패합니다. 새 필드는 `.env.example`에 적을 것이면 `env`에, 아니면 `env_omitted`에 넣습니다. 필드의 타입이나 기본값이 바뀐 것, 클래스 밖에서 `os.environ`으로 읽는 변수는 이 테스트가 보지 않습니다. 판정은 `scripts/detect_ci_changes.py --extensions`가 합니다. 에디터를 띄우는 `npm test`는 CI에서 실행하지 않으므로 확장을 고쳤으면 로컬에서 실행합니다.
+`extensions/`를 고친 PR과, `spakky-cli`의 카탈로그 테스트(`extensions/spakky-cli/tests/catalog.rs`)가 읽는 파일을 고친 PR에서는 CI가 `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`, `cargo test --locked`와 확장의 `npm run compile`, `npm run test:unit`을 실행합니다. 카탈로그 테스트가 읽는 파일은 루트 `pyproject.toml`과 `plugins/*/src/`, `core/*/src/`(`core/spakky` 제외) 아래의 `*.py`와 `spakky-plugin.toml`입니다. 판정은 `scripts/detect_ci_changes.py --extensions`가 합니다. 에디터를 띄우는 `npm test`는 CI에서 실행하지 않으므로 확장을 고쳤으면 로컬에서 실행합니다.
+
+#### 플러그인 목록
+
+`spakky catalog`, `spakky add`가 쓰는 플러그인 정보는 패키지마다 `spakky-plugin.toml`에 적습니다. `spakky.plugins` entry point가 가리키는 모듈 옆에 두는 파일입니다(`plugins/spakky-redis/src/spakky/plugins/redis/spakky-plugin.toml`). 형식은 `.agents/rules/plugin.md`에 있습니다.
+
+- 이 파일을 고쳤거나, 패키지를 더했거나, 설정 클래스(`SettingsConfigDict(env_prefix=...)`가 있는 `BaseSettings` 클래스)의 필드를 고쳤으면 저장소 루트에서 `uv run python scripts/build_plugin_catalog.py`를 실행하고, 바뀐 `extensions/spakky-cli/plugins.json`을 함께 커밋합니다. 이 파일은 손으로 고치지 않습니다.
+- CI의 `Repository Contracts` job이 `uv run python scripts/build_plugin_catalog.py --check`로 다시 만든 것과 커밋된 것이 같은지 봅니다.
+- 스크립트는 `[[env]]`에 적은 이름이 설정 클래스의 필드가 아니거나, 기본값이 없는 필드가 `[[env]]`에 없거나, `description`에 `en`이나 `ko`가 없으면 실패합니다. 변수가 필수인지는 적지 않고 설정 클래스에서 읽습니다. 필드의 타입이나 기본값이 바뀐 것, 클래스 밖에서 `os.environ`으로 읽는 변수는 보지 않습니다.
+- `scripts/create_package.py`는 새 패키지에 이 파일을 `ko = ""`로 만들어 둡니다. 한국어 설명을 적기 전에는 스크립트가 실패합니다.
+- 문서 사이트를 배포하는 workflow(`.github/workflows/docs.yml`)가 `scripts/collect_pypi_plugins.py`로 CLI가 내려받는 목록을 만들어 `catalog/v1/plugins.json`에 올립니다. 이 스크립트는 PyPI에서 이름이 `spakky-`로 시작하는 프로젝트의 최신 wheel을 받아 압축 파일로만 읽고(설치하거나 import하지 않습니다), `spakky.plugins` entry point가 있는 것을 `community`로 넣습니다. 워크스페이스에 있는 패키지는 `official`입니다.
 
 ## 🚀 Pull Request 절차
 

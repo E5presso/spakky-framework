@@ -1,7 +1,8 @@
 import * as vscode from "vscode";
 import { Focus, FlowState, Place } from "./model";
 import { openPlace } from "./places";
-import { language, t } from "./text";
+import { t } from "./text";
+import { pageOptions, pageShell } from "./webview";
 
 const VIEW_TYPE = "spakky.eventFlow";
 const TITLE = "Event Flow";
@@ -39,11 +40,6 @@ const PANEL_COMMANDS = ["spakky.restartServer", "spakky.showOutput"];
 
 type PanelMessage = { type: "open"; root: string; place: Place } | { type: "command"; command: string };
 
-function nonce(): string {
-  const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-  return Array.from({ length: 32 }, () => letters[Math.floor(Math.random() * letters.length)]).join("");
-}
-
 /** The panel that shows the event flow before and after the method at the cursor. */
 export class FlowPanel {
   private panel: vscode.WebviewPanel | undefined;
@@ -67,13 +63,11 @@ export class FlowPanel {
     if (this.panel) {
       this.panel.reveal(undefined, true);
     } else {
-      const media = vscode.Uri.joinPath(this.extensionUri, "media");
-      const codicons = vscode.Uri.joinPath(this.extensionUri, "node_modules", "@vscode", "codicons", "dist");
       this.panel = vscode.window.createWebviewPanel(
         VIEW_TYPE,
         t(TITLE),
         { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
-        { enableScripts: true, localResourceRoots: [media, codicons] },
+        pageOptions(this.extensionUri),
       );
       this.panel.onDidDispose(() => {
         this.panel = undefined;
@@ -86,7 +80,12 @@ export class FlowPanel {
           void vscode.commands.executeCommand(message.command);
         }
       });
-      this.panel.webview.html = this.shell(this.panel.webview, media, codicons);
+      this.panel.webview.html = pageShell(this.panel.webview, this.extensionUri, {
+        title: t(TITLE),
+        style: "flow.css",
+        script: "flow.js",
+        words: PAGE_WORDS,
+      });
     }
     await this.update();
   }
@@ -136,26 +135,5 @@ export class FlowPanel {
       this.posted = serialized;
       void this.panel?.webview.postMessage(state);
     }
-  }
-
-  private shell(webview: vscode.Webview, media: vscode.Uri, codicons: vscode.Uri): string {
-    const script = nonce();
-    const words = Object.fromEntries(PAGE_WORDS.map((text) => [text, t(text)]));
-    const strings = JSON.stringify(words).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
-    const uri = (folder: vscode.Uri, file: string) => webview.asWebviewUri(vscode.Uri.joinPath(folder, file));
-    return `<!DOCTYPE html>
-<html lang="${language()}">
-<head>
-  <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource}; font-src ${webview.cspSource}; script-src 'nonce-${script}';">
-  <link rel="stylesheet" href="${uri(codicons, "codicon.css")}">
-  <link rel="stylesheet" href="${uri(media, "flow.css")}">
-  <title>${t(TITLE)}</title>
-</head>
-<body data-strings="${strings}">
-  <main id="root"></main>
-  <script nonce="${script}" src="${uri(media, "flow.js")}"></script>
-</body>
-</html>`;
   }
 }

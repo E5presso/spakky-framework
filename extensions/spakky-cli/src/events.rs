@@ -17,9 +17,12 @@ use ruff_python_ast::{
 };
 use ruff_python_parser::parse_expression;
 use ruff_text_size::Ranged;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
-use crate::places::{Finding, Lens, LensAction, Place, Related, Severity};
+use crate::places::{
+    EVENT_CYCLE, Finding, Lens, LensAction, NO_FAULT_HANDLER, NO_RECEIVER, Place, Related,
+    Severity, UNREADABLE_EMISSION, arguments,
+};
 use crate::symbols::{ClassSymbol, SymbolTable, dotted_name};
 use crate::text::Language;
 
@@ -32,9 +35,14 @@ const PUBLISHER_TYPES: [&str; 4] = [
 ];
 const PUBLISH_METHODS: [&str; 2] = ["send", "publish"];
 const AGGREGATE_EMIT_METHOD: &str = "add_event";
+/// The property of an aggregate that holds the events `add_event` recorded.
+const AGGREGATE_EVENTS: &str = "events";
+/// The base class of an aggregate, whose `events` holds what `add_event` recorded.
+const AGGREGATE_ROOT: &str = "AbstractAggregateRoot";
 const HANDLER_DECORATORS: [&str; 2] = ["EventHandler", "event_handler"];
 const USE_CASE_DECORATORS: [&str; 2] = ["UseCase", "use_case"];
-const USE_CASE_METHOD: &str = "run";
+/// Methods a use case is entered through: `execute` is what `spakky generate usecase` writes.
+const USE_CASE_METHODS: [&str; 2] = ["run", "execute"];
 /// Title of the lens that opens the event flow around a handler or use case.
 const LENS_RANK_EMITTED: u8 = 0;
 const LENS_RANK_RECEIVED: u8 = 1;
@@ -195,6 +203,26 @@ impl<'a> Body<'a> {
             Expr::Name(name) => Some(name.id.as_str()),
             _ => None,
         }
+    }
+
+    /// The object a call hands on events from, when its argument is the variable of a
+    /// loop over `<object>.events`: `order` in `for event in order.events: publish(event)`.
+    /// The caller checks that the object is an aggregate; its events are read where
+    /// `add_event` records them, so the call itself names no new one.
+    fn recorded_events_source(&self, call: &ExprCall) -> Option<&'a Expr> {
+        let Some(Expr::Name(argument)) = call.arguments.args.first() else {
+            return None;
+        };
+        let argument = argument.id.as_str();
+        self.binds.iter().find_map(|bind| match bind {
+            Bind::Iterated {
+                name,
+                iterable: Expr::Attribute(attribute),
+            } if *name == argument && attribute.attr.as_str() == AGGREGATE_EVENTS => {
+                Some(attribute.value.as_ref())
+            }
+            _ => None,
+        })
     }
 }
 
@@ -1226,7 +1254,7 @@ impl<'t, 'a> Analysis<'t, 'a> {
         let body = Body::of(definition.function.node);
         let scope = self.inference.scope_of(definition, &body);
         for call in &body.calls {
-            if self.record_emission(call, definition, &scope, reached) {
+            if self.record_emission(call, definition, &scope, &body, reached) {
                 continue;
             }
             for callee in self.callees(call, &scope) {
@@ -1241,6 +1269,7 @@ impl<'t, 'a> Analysis<'t, 'a> {
         call: &ExprCall,
         definition: &Definition<'a>,
         scope: &Scope,
+        body: &Body<'a>,
         reached: &mut Reached,
     ) -> bool {
         let Expr::Attribute(target) = call.func.as_ref() else {
@@ -1275,10 +1304,29 @@ impl<'t, 'a> Analysis<'t, 'a> {
                 .infer(&target.value, scope)
                 .iter()
                 .any(|value| PUBLISHER_TYPES.contains(&value.name.as_str()));
-        if hands_to_publisher {
+        let forwards_recorded = body
+            .recorded_events_source(call)
+            .is_some_and(|source| self.is_aggregate(source, scope));
+        if hands_to_publisher && !forwards_recorded {
             reached.unresolved.insert(source);
         }
         hands_to_publisher
+    }
+
+    /// Whether every type the expression can have is an aggregate root.
+    fn is_aggregate(&self, expression: &Expr, scope: &Scope) -> bool {
+        let types = self.inference.infer(expression, scope);
+        !types.is_empty()
+            && types.iter().all(|value| {
+                !value.is_class
+                    && self
+                        .inference
+                        .ancestry(value.clone(), &mut Vec::new())
+                        .iter()
+                        .any(|(ancestor, _, _)| {
+                            Self::last_segment(&ancestor.name) == AGGREGATE_ROOT
+                        })
+            })
     }
 
     fn callees(&self, call: &ExprCall, scope: &Scope) -> Vec<Definition<'a>> {
@@ -1384,18 +1432,20 @@ impl<'t, 'a> Analysis<'t, 'a> {
     fn entry_nodes(&mut self, emitted_by_handlers: &HashSet<String>) -> Vec<FlowNode> {
         let mut nodes = Vec::new();
         for symbol in &self.table.classes {
-            let Some(method) = symbol.methods.get(USE_CASE_METHOD) else {
-                continue;
-            };
             if !self.is_decorated(symbol, &USE_CASE_DECORATORS) {
                 continue;
             }
-            let mut reached = self.reach(symbol, USE_CASE_METHOD);
-            reached
-                .emissions
-                .retain(|emission| !emitted_by_handlers.contains(&emission.event));
-            if !reached.emissions.is_empty() {
-                nodes.push(self.node(NodeKind::Entry, symbol, method, None, reached));
+            for name in USE_CASE_METHODS {
+                let Some(method) = symbol.methods.get(name) else {
+                    continue;
+                };
+                let mut reached = self.reach(symbol, name);
+                reached
+                    .emissions
+                    .retain(|emission| !emitted_by_handlers.contains(&emission.event));
+                if !reached.emissions.is_empty() {
+                    nodes.push(self.node(NodeKind::Entry, symbol, method, None, reached));
+                }
             }
         }
         nodes
@@ -1632,8 +1682,14 @@ impl EventFlow {
     /// Return every problem of the flow, each on the line that causes it.
     pub fn findings(&self) -> Vec<Finding> {
         let mut found = Vec::new();
-        let finding = |place: Place, severity: Severity, message: String| Finding {
+        let finding = |place: Place,
+                       severity: Severity,
+                       code: &'static str,
+                       arguments: Map<String, Value>,
+                       message: String| Finding {
             place,
+            code,
+            arguments,
             // The flow model keeps the line of an emission, not where in the line it is.
             column: WHOLE_LINE,
             severity,
@@ -1664,15 +1720,25 @@ impl EventFlow {
                         &emission.event,
                         node.event.as_deref().unwrap_or_default(),
                     );
-                    members.push((member, message));
+                    let named = arguments([
+                        ("chain", json!(names)),
+                        ("emitted", json!(emission.event)),
+                        ("back_to", json!(node.event.as_deref().unwrap_or_default())),
+                    ]);
+                    members.push((member, message, named));
                 }
             }
-            for (member, message) in &members {
-                let mut cycle_finding =
-                    finding(member.place.clone(), Severity::Error, message.clone());
+            for (member, message, named) in &members {
+                let mut cycle_finding = finding(
+                    member.place.clone(),
+                    Severity::Error,
+                    EVENT_CYCLE,
+                    named.clone(),
+                    message.clone(),
+                );
                 cycle_finding.related = members
                     .iter()
-                    .map(|(other, _)| other)
+                    .map(|(other, _, _)| other)
                     .filter(|other| *other != member)
                     .cloned()
                     .collect();
@@ -1684,6 +1750,8 @@ impl EventFlow {
                 "unresolved_emission" => found.push(finding(
                     Place::parse(&issue.subject),
                     Severity::Warning,
+                    UNREADABLE_EMISSION,
+                    Map::new(),
                     self.language.unreadable_emission(),
                 )),
                 "no_subscriber" => {
@@ -1691,6 +1759,8 @@ impl EventFlow {
                         finding(
                             place,
                             Severity::Information,
+                            NO_RECEIVER,
+                            arguments([("event", json!(issue.subject))]),
                             self.language.no_receiver(&issue.subject),
                         )
                     }));
@@ -1700,6 +1770,8 @@ impl EventFlow {
                         finding(
                             place,
                             Severity::Information,
+                            NO_FAULT_HANDLER,
+                            arguments([("event", json!(issue.subject))]),
                             self.language.no_fault_handler(&issue.subject),
                         )
                     }));

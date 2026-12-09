@@ -10,7 +10,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde_json::Value;
 
+use spakky_cli::listing::{CACHE_ENVIRONMENT, OFFLINE_ENVIRONMENT, URL_ENVIRONMENT};
+
 static SCRATCHES: AtomicUsize = AtomicUsize::new(0);
+/// A cache directory no test creates, so no cached plugin list is found.
+const NO_CACHE: &str = ".no-plugin-list-cache";
 
 /// A directory that is removed when the test ends.
 pub struct Scratch {
@@ -52,11 +56,17 @@ impl Scratch {
     }
 
     /// Run `spakky` in this directory with extra environment variables.
+    ///
+    /// The command stays off the network and away from the cache of whoever
+    /// runs the tests, unless `environment` says otherwise.
     pub fn spakky_with(&self, arguments: &[&str], environment: &[(&str, &Path)]) -> Output {
         let mut command = Command::new(env!("CARGO_BIN_EXE_spakky"));
         command
             .args(arguments)
             .current_dir(&self.root)
+            .env(OFFLINE_ENVIRONMENT, "1")
+            .env(CACHE_ENVIRONMENT, self.path(NO_CACHE))
+            .env_remove(URL_ENVIRONMENT)
             .stdin(std::process::Stdio::null());
         for (name, value) in environment {
             command.env(name, value);

@@ -1,0 +1,33 @@
+# What the `spakky` command line knows about this package: `spakky catalog`,
+# `spakky add` and `.env.example`. It sits next to the module the
+# `spakky.plugins` entry point names, so it is installed with the package.
+# `required` of a variable is read off the settings classes, not written here.
+
+schema = 1
+category = "messaging"
+needs_service = "kafka"
+core = ["spakky-domain", "spakky-event"]
+
+[description]
+en = "Integration events over Apache Kafka"
+ko = "Apache Kafka로 주고받는 integration event"
+
+# Variables written to `.env.example`, each with a value to start from. `set`
+# writes a variable that has a default without commenting it out. Fields of the
+# settings classes that are not listed stay out of `.env.example`.
+
+[[env]]
+name = "SPAKKY_KAFKA__GROUP_ID"
+example = "app"
+
+[[env]]
+name = "SPAKKY_KAFKA__CLIENT_ID"
+example = "app"
+
+[[env]]
+name = "SPAKKY_KAFKA__BOOTSTRAP_SERVERS"
+example = "localhost:9092"
+
+[[env]]
+name = "SPAKKY_KAFKA__AUTO_OFFSET_RESET"
+example = "earliest"

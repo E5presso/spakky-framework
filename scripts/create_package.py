@@ -19,6 +19,7 @@ Usage:
 
 from __future__ import annotations
 
+import json
 import re
 import tomllib
 from enum import Enum
@@ -361,6 +362,38 @@ def initialize(app: SpakkyApplication) -> None:
 '''
 
 
+PLUGIN_METADATA_FILE = "spakky-plugin.toml"
+"""File a package describes itself in for the `spakky` command line."""
+
+
+def generate_plugin_metadata(pkg_type: PackageType, description: str) -> str:
+    """Generate the `spakky-plugin.toml` of a new package.
+
+    The Korean description is left empty on purpose: the plugin list is not
+    built until it is written.
+
+    Args:
+        pkg_type: Type of package.
+        description: Package description, in English.
+
+    Returns:
+        spakky-plugin.toml content as string.
+    """
+    category = "core" if pkg_type == PackageType.CORE else "other"
+    return f"""# What the `spakky` command line knows about this package: `spakky catalog`,
+# `spakky add` and `.env.example`. It sits next to the module the
+# `spakky.plugins` entry point names, so it is installed with the package.
+# After editing it, run `uv run python scripts/build_plugin_catalog.py`.
+
+schema = 1
+category = {json.dumps(category)}
+
+[description]
+en = {json.dumps(description)}
+ko = ""
+"""
+
+
 def generate_init_py() -> str:
     """Generate __init__.py content.
 
@@ -558,6 +591,11 @@ def create_package_structure(
 
     # Create main.py (plugin entry point)
     (src_path / "main.py").write_text(generate_main_py(name, pkg_type))
+
+    # Create the metadata file the `spakky` command line reads
+    (src_path / PLUGIN_METADATA_FILE).write_text(
+        generate_plugin_metadata(pkg_type, description), encoding="utf-8"
+    )
 
     # Create py.typed marker file (PEP 561)
     (src_path / "py.typed").write_text("")

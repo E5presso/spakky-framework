@@ -5,7 +5,7 @@ use std::path::Path;
 
 use serde::Serialize;
 
-use crate::catalog::{CORE_CATEGORY, Catalog, DISTRIBUTION_PREFIX, FRAMEWORK};
+use crate::catalog::{Catalog, DISTRIBUTION_PREFIX, FRAMEWORK, Publisher};
 use crate::failure::Failure;
 use crate::manifest::Manifest;
 use crate::run::absolute;
@@ -91,6 +91,9 @@ pub struct PackageInfo {
     pub short_name: Option<String>,
     /// The catalog's category of a plugin (`web`).
     pub category: Option<String>,
+    /// `official` for a package of the Spakky repository, `community` for
+    /// another plugin; None for a distribution the catalog does not know.
+    pub publisher: Option<Publisher>,
 }
 
 /// Describe the tools and, when `directory` is a project, the project.
@@ -139,15 +142,14 @@ fn project(manifest: &Manifest, catalog: &Catalog) -> ProjectInfo {
     };
     let mut packages: Vec<PackageInfo> = pinned
         .into_iter()
-        .filter(|(name, _)| name == FRAMEWORK || name.starts_with(DISTRIBUTION_PREFIX))
-        .map(|(name, version)| {
-            let known = catalog
-                .plugins
-                .iter()
-                .chain(&catalog.core)
-                .find(|package| package.package == name);
+        .filter_map(|(name, version)| {
+            let known = catalog.packages().find(|package| package.package == name);
+            (known.is_some() || name == FRAMEWORK || name.starts_with(DISTRIBUTION_PREFIX))
+                .then_some((name, version, known))
+        })
+        .map(|(name, version, known)| {
             let role = match known {
-                Some(package) if package.category == CORE_CATEGORY => CORE_ROLE,
+                Some(package) if package.is_core() => CORE_ROLE,
                 Some(_) => PLUGIN_ROLE,
                 None if name == FRAMEWORK => FRAMEWORK_ROLE,
                 None if name == COMMAND_LINE => TOOL_ROLE,
@@ -161,6 +163,7 @@ fn project(manifest: &Manifest, catalog: &Catalog) -> ProjectInfo {
                 category: known
                     .filter(|_| role == PLUGIN_ROLE)
                     .map(|package| package.category.clone()),
+                publisher: known.map(|package| package.publisher),
                 name,
             }
         })
@@ -236,8 +239,12 @@ impl InfoReport {
                 .clone()
                 .or_else(|| package.requirement.clone().filter(|text| !text.is_empty()))
                 .unwrap_or_else(|| MISSING.to_owned());
+            let community = match package.publisher {
+                Some(Publisher::Community) => ", community",
+                _ => "",
+            };
             let role = match &package.category {
-                Some(category) => format!("{} ({category})", package.role),
+                Some(category) => format!("{} ({category}{community})", package.role),
                 None => package.role.to_owned(),
             };
             text += &format!("  {:<22} {:<12} {role}\n", package.name, version);

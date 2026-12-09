@@ -1,0 +1,19 @@
+# What the `spakky` command line knows about this package: `spakky catalog`,
+# `spakky add` and `.env.example`. It sits next to the module the
+# `spakky.plugins` entry point names, so it is installed with the package.
+# `required` of a variable is read off the settings classes, not written here.
+
+schema = 1
+category = "core"
+
+[description]
+en = "Data access abstractions: Repository, Transaction, external proxy"
+ko = "데이터 접근 추상화: Repository, Transaction, 외부 프록시"
+
+# Variables written to `.env.example`, each with a value to start from. `set`
+# writes a variable that has a default without commenting it out. Fields of the
+# settings classes that are not listed stay out of `.env.example`.
+
+[[env]]
+name = "SPAKKY_DATA__SUPPORT_ASYNC_MODE"
+example = "true"

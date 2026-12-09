@@ -83,28 +83,39 @@ impl Uv {
     /// before it fails to find the program, which a command that only wanted
     /// to format a file must not leave behind.
     pub fn has_environment(project: &Path) -> bool {
+        Self::environment(project).is_some()
+    }
+
+    /// The directory of the environment `uv` uses for `project`, when it exists.
+    pub fn environment(project: &Path) -> Option<std::path::PathBuf> {
         let configured = std::env::var_os(ENVIRONMENT_VARIABLE).filter(|value| !value.is_empty());
         if let Some(directory) = configured {
-            return project.join(directory).is_dir();
+            let directory = project.join(directory);
+            return directory.is_dir().then_some(directory);
         }
-        if project.join(ENVIRONMENT_DIRECTORY).is_dir() {
-            return true;
+        let own = project.join(ENVIRONMENT_DIRECTORY);
+        if own.is_dir() {
+            return Some(own);
         }
         let absolute = std::path::absolute(project).unwrap_or_else(|_| project.to_path_buf());
-        absolute.ancestors().skip(1).any(|ancestor| {
-            ancestor.join(ENVIRONMENT_DIRECTORY).is_dir()
-                && std::fs::read_to_string(ancestor.join(PROJECT_FILE))
-                    .ok()
-                    .and_then(|text| text.parse::<toml::Table>().ok())
-                    .and_then(|manifest| {
-                        manifest
-                            .get(TOOL_TABLE)?
-                            .get(UV_PROGRAM)?
-                            .get(WORKSPACE_TABLE)
-                            .cloned()
-                    })
-                    .is_some()
-        })
+        absolute
+            .ancestors()
+            .skip(1)
+            .find(|ancestor| {
+                ancestor.join(ENVIRONMENT_DIRECTORY).is_dir()
+                    && std::fs::read_to_string(ancestor.join(PROJECT_FILE))
+                        .ok()
+                        .and_then(|text| text.parse::<toml::Table>().ok())
+                        .and_then(|manifest| {
+                            manifest
+                                .get(TOOL_TABLE)?
+                                .get(UV_PROGRAM)?
+                                .get(WORKSPACE_TABLE)
+                                .cloned()
+                        })
+                        .is_some()
+            })
+            .map(|ancestor| ancestor.join(ENVIRONMENT_DIRECTORY))
     }
 
     fn change(

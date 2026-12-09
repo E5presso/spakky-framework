@@ -9,10 +9,11 @@ With ``--extensions`` it answers a different question: whether the jobs of
 ``extensions/`` (the ``spakky`` command line and the VS Code extension) have to
 run. Those are not workspace packages, so they never appear in the package
 list. The jobs run when a file under ``extensions/`` changed, and also when an
-input of the command line's catalog test changed: that test compares
-``extensions/spakky-cli/catalog.toml`` with the workspace members in the root
-``pyproject.toml`` and with the settings classes in the sources of the packages
-under ``plugins/`` and ``core/``.
+input of the command line's catalog test changed: that test compares the
+built-in plugin list ``extensions/spakky-cli/plugins.json`` with the workspace
+members in the root ``pyproject.toml``, and with the ``spakky-plugin.toml`` and
+the settings classes in the sources of the packages under ``plugins/`` and
+``core/``.
 
 Usage:
     uv run python scripts/detect_ci_changes.py
@@ -60,8 +61,10 @@ EXTENSIONS_WORKFLOW = ".github/workflows/ci.yml"
 WORKSPACE_MANIFEST = "pyproject.toml"
 """Root manifest; the catalog test reads the workspace members from it."""
 
-CATALOG_SOURCE_PATTERN = re.compile(r"^(plugins|core)/(?P<package>[^/]+)/src/.+\.py$")
-"""Python sources the catalog test searches for environment variable names."""
+CATALOG_SOURCE_PATTERN = re.compile(
+    r"^(plugins|core)/(?P<package>[^/]+)/src/(.+\.py|(.+/)?spakky-plugin\.toml)$"
+)
+"""Files of a package the catalog test reads: its Python sources and its metadata file."""
 
 
 def extensions_changed(changed_files: set[str]) -> bool:
@@ -85,9 +88,9 @@ def extensions_changed(changed_files: set[str]) -> bool:
 def catalog_input_changed(path: str) -> bool:
     """Tell whether ``extensions/spakky-cli/tests/catalog.rs`` reads this file.
 
-    The test reads the root ``pyproject.toml`` and every Python source of the
-    packages that ``catalog.toml`` lists: all of ``plugins/`` and all of
-    ``core/`` but the framework package itself.
+    The test reads the root ``pyproject.toml``, and every Python source and
+    the ``spakky-plugin.toml`` of the packages in the plugin list: all of
+    ``plugins/`` and all of ``core/`` but the framework package itself.
 
     Args:
         path: Path relative to the repository root.

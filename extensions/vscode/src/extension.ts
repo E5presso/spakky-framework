@@ -1,22 +1,28 @@
 import * as fs from "fs";
 import * as vscode from "vscode";
 import { LanguageClient, LanguageClientOptions, ServerOptions, State } from "vscode-languageclient/node";
+import { Cli } from "./cli";
+import { registerCommands, Tools } from "./commands";
 import { FlowPanel } from "./flowPanel";
+import { CONFIGURATION_SECTION, locateSpakky, SERVER_SETTING } from "./locate";
 import { Focus, PodsResult } from "./model";
+import { NewProjectPanel, PENDING_STEP_STATE } from "./newProjectPanel";
+import { dueStep } from "./nextStep";
 import { openPlace } from "./places";
 import { chooseLanguage, language, setLanguage, t } from "./text";
 import { iconOf, kindOf } from "./podGroups";
 import { PodItem, PodTree } from "./podTree";
-import { findServer, INSTALL_COMMAND, SERVER_EXECUTABLE, SERVER_NOT_FOUND_MESSAGE, ServerLocation } from "./server";
+import { ProjectStore } from "./projects";
+import { Runner } from "./runner";
+import { INSTALL_COMMAND, SERVER_EXECUTABLE, SERVER_NOT_FOUND_MESSAGE } from "./server";
+import { RowTree } from "./tree";
+import { dashboardRows, endpointRows, pluginRows, RowData, ViewRow } from "./views";
 
 const SERVER_ARGUMENTS = ["serve"];
-const CONFIGURATION_SECTION = "spakky";
-const SERVER_SETTING = "languageServer.command";
 const OUTPUT_NAME = "Spakky";
 const COPY_INSTALL_COMMAND = "Copy Install Command";
 const OPEN_SETTINGS = "Open Settings";
 const SHOW_OUTPUT = "Show Output";
-const SERVER_OVERRIDE_VARIABLE = "SPAKKY_LANGUAGE_SERVER";
 const PODS_REQUEST = "spakky/pods";
 const FOCUS_REQUEST = "spakky/eventflow/focus";
 const ANALYZED_NOTIFICATION = "spakky/analyzed";
@@ -39,6 +45,20 @@ const CODE_LENS_NOTICE_STATE = "spakky.codeLensNoticeAnswered";
 const WALKTHROUGH = "spakky.spakky#spakky.gettingStarted";
 const FOCUS_PODS_COMMAND = "spakky.pods.focus";
 const STATUS_PRIORITY = 100;
+const APP_STATUS_PRIORITY = 99;
+const DASHBOARD_VIEW = "spakky.dashboard";
+const ENDPOINTS_VIEW = "spakky.endpoints";
+const PLUGINS_VIEW = "spakky.plugins";
+const FOCUS_DASHBOARD_COMMAND = "spakky.dashboard.focus";
+const FOCUS_PLUGINS_COMMAND = "spakky.plugins.focus";
+
+/** Whether two paths name the same place; a path that does not exist is compared as it is written. */
+function samePath(left: string, right: string): boolean {
+  const real = (file: string) => (fs.existsSync(file) ? fs.realpathSync(file) : file);
+  return real(left) === real(right);
+}
+/** Context key the title of the Endpoints view reads to offer "filter" or "clear filter". */
+const ENDPOINT_FILTER_CONTEXT = "spakky.endpointsFiltered";
 const ENABLE_FOR_PYTHON = "Enable for Python";
 const DO_NOT_SHOW_AGAIN = "Don't Show Again";
 
@@ -154,19 +174,6 @@ async function noticeCodeLensOff(context: vscode.ExtensionContext): Promise<void
   }
 }
 
-/** Finds the server with what this editor window knows; the order is in `findServer`. */
-function locateServer(extensionPath: string): ServerLocation | undefined {
-  return findServer({
-    override: process.env[SERVER_OVERRIDE_VARIABLE],
-    configured: vscode.workspace.getConfiguration(CONFIGURATION_SECTION).get<string>(SERVER_SETTING),
-    workspaceFolders: (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath),
-    extensionPath,
-    platform: process.platform,
-    searchPath: process.env.PATH,
-    exists: fs.existsSync,
-  });
-}
-
 /** Shows the server's state in the language status of Python files, next to the language name. */
 function report(text: string, detail: string, severity: vscode.LanguageStatusSeverity, busy = false): void {
   status.text = text;
@@ -200,7 +207,7 @@ async function readFocus(uri: vscode.Uri, line: number): Promise<Focus | null | 
 }
 
 /** Stops the running server, if any, and starts the one `locateServer` finds now. */
-async function startServer(extensionPath: string, tree: PodTree, panel: FlowPanel): Promise<void> {
+async function startServer(extensionPath: string, tree: PodTree, panel: FlowPanel, analyzed: () => void): Promise<void> {
   const previous = client;
   client = undefined;
   if (previous) {
@@ -210,7 +217,7 @@ async function startServer(extensionPath: string, tree: PodTree, panel: FlowPane
       output.appendLine(`The previous server did not stop cleanly: ${String(error)}`);
     }
   }
-  const server = locateServer(extensionPath);
+  const server = locateSpakky(extensionPath);
   if (!server) {
     output.appendLine(SERVER_NOT_FOUND_MESSAGE);
     report(t("Spakky: not installed"), t('Run "{0}"', INSTALL_COMMAND), vscode.LanguageStatusSeverity.Error);
@@ -272,6 +279,7 @@ async function startServer(extensionPath: string, tree: PodTree, panel: FlowPane
   started.onNotification(ANALYZED_NOTIFICATION, async (params: { current: boolean }) => {
     showPods(tree, await readPods());
     panel.analyzed(params.current);
+    analyzed();
   });
   client = started;
   try {
@@ -310,6 +318,50 @@ async function showLocations(uri: vscode.Uri, position: vscode.Position, targets
 export interface SpakkyExtension {
   podTree: PodTree;
   podView: vscode.TreeView<PodItem>;
+  /** The projects of the workspace, as the `spakky` command describes them. */
+  projects: ProjectStore;
+  runner: Runner;
+  dashboard: RowTree<RowData>;
+  dashboardView: vscode.TreeView<ViewRow>;
+  endpoints: RowTree<RowData>;
+  endpointView: vscode.TreeView<ViewRow>;
+  plugins: RowTree<RowData>;
+  pluginView: vscode.TreeView<ViewRow>;
+  newProject: NewProjectPanel;
+  /** Shows only the entry points that have the words of `filter`. */
+  filterEndpoints(filter: string): void;
+}
+
+/** Shows in the status bar which applications run; a click opens the Dashboard. */
+function showApplications(item: vscode.StatusBarItem, store: ProjectStore, runner: Runner): void {
+  const active = runner.active();
+  if (active.length === 0) {
+    item.hide();
+    return;
+  }
+  const lines = active.map((directory) => {
+    const status = runner.status(directory);
+    const name = store.projects.find((project) => project.directory === directory)?.name ?? directory;
+    return { name, status };
+  });
+  const starting = lines.some((line) => line.status.state === "starting");
+  const failed = lines.some((line) => line.status.state === "failed");
+  const icon = failed ? "error" : starting ? "loading~spin" : "circle-filled";
+  item.text = `$(${icon}) ${lines.map((line) => line.name).join(", ")}`;
+  item.backgroundColor = failed ? new vscode.ThemeColor("statusBarItem.errorBackground") : undefined;
+  item.tooltip = lines
+    .map((line) => {
+      const state =
+        line.status.state === "failed"
+          ? t("Failed")
+          : line.status.state === "starting"
+            ? t("Starting")
+            : t("Running");
+      return [line.name, state, line.status.url].filter(Boolean).join(" · ");
+    })
+    .concat(t("Click to open the Dashboard."))
+    .join("\n");
+  item.show();
 }
 
 export async function activate(context: vscode.ExtensionContext): Promise<SpakkyExtension> {
@@ -325,7 +377,83 @@ export async function activate(context: vscode.ExtensionContext): Promise<Spakky
   summary = vscode.window.createStatusBarItem("spakky.summary", vscode.StatusBarAlignment.Left, STATUS_PRIORITY);
   summary.name = "Spakky";
   summary.command = FOCUS_PODS_COMMAND;
-  const restart = () => startServer(context.extensionPath, tree, panel);
+
+  const cli = new Cli(
+    () => locateSpakky(context.extensionPath)?.command,
+    (line) => output.appendLine(line),
+  );
+  const store = new ProjectStore(cli);
+  const runner = new Runner(cli);
+  const newProject = new NewProjectPanel(context, cli, output);
+  const dashboard = new RowTree<RowData>();
+  const endpoints = new RowTree<RowData>();
+  const plugins = new RowTree<RowData>();
+  const dashboardView = vscode.window.createTreeView(DASHBOARD_VIEW, { treeDataProvider: dashboard });
+  const endpointView = vscode.window.createTreeView(ENDPOINTS_VIEW, { treeDataProvider: endpoints, showCollapseAll: true });
+  const pluginView = vscode.window.createTreeView(PLUGINS_VIEW, { treeDataProvider: plugins, showCollapseAll: true });
+  const applications = vscode.window.createStatusBarItem("spakky.applications", vscode.StatusBarAlignment.Left, APP_STATUS_PRIORITY);
+  applications.name = t("Spakky Applications");
+  applications.command = FOCUS_DASHBOARD_COMMAND;
+  let endpointFilter = "";
+  const draw = () => {
+    for (const kind of store.catalog?.run ?? []) {
+      if (kind.port !== undefined) {
+        runner.catalogPorts.set(kind.kind, kind.port);
+      }
+    }
+    dashboard.show(dashboardRows(store.projects, (directory) => runner.status(directory), store.checks, store.checking));
+    endpoints.show(
+      endpointRows(store.projects, endpointFilter, (directory) => runner.status(directory).state === "running"),
+    );
+    plugins.show(store.catalog ? pluginRows(store.projects, store.catalog) : []);
+    endpointView.description = endpointFilter ? t("filter: {0}", endpointFilter) : undefined;
+    // A file that does not parse: the command's own words say which, above the routes that were read before.
+    endpointView.message = store.projects.find((project) => project.routesError)?.routesError;
+    showApplications(applications, store, runner);
+  };
+  const filterEndpoints = (filter: string) => {
+    endpointFilter = filter.trim();
+    void vscode.commands.executeCommand("setContext", ENDPOINT_FILTER_CONTEXT, endpointFilter !== "");
+    draw();
+  };
+  const tools: Tools = { cli, store, runner, output, state: context.globalState };
+  registerCommands(context, tools, filterEndpoints);
+  // A step of the page of a created project: done once the project is one the Dashboard lists.
+  newProject.doStep = async (step) => {
+    const project = store.projects.find((candidate) => samePath(candidate.directory, step.directory));
+    if (!project) {
+      return false;
+    }
+    if (step.step === "plugins") {
+      await vscode.commands.executeCommand(FOCUS_PLUGINS_COMMAND);
+    } else if (step.step === "generate") {
+      await vscode.commands.executeCommand("spakky.generate", vscode.Uri.file(project.directory));
+    } else {
+      await vscode.commands.executeCommand(FOCUS_DASHBOARD_COMMAND);
+      await vscode.commands.executeCommand("spakky.run", { data: { project } });
+    }
+    return true;
+  };
+  const doPendingStep = async () => {
+    const stored = context.globalState.get<unknown>(PENDING_STEP_STATE);
+    const directory = (stored as { directory?: unknown } | undefined)?.directory;
+    // The folder may be open under another name of the same place (`/tmp` and `/private/tmp`).
+    const open =
+      typeof directory === "string"
+        ? (vscode.workspace.workspaceFolders ?? []).filter((folder) => samePath(folder.uri.fsPath, directory)).map(() => directory)
+        : [];
+    const due = dueStep(stored, open, Date.now());
+    if (due && store.state === "some" && store.projects.some((project) => samePath(project.directory, due.directory))) {
+      await context.globalState.update(PENDING_STEP_STATE, undefined);
+      await newProject.doStep(due);
+    }
+  };
+  const restart = async () => {
+    // Another executable may answer from now on, with another catalog.
+    cli.reset();
+    await startServer(context.extensionPath, tree, panel, () => void store.refreshRoutes());
+    await store.refresh();
+  };
   const showTestPods = async (shown: boolean) => {
     tree.showTests(shown);
     summarize(tree);
@@ -339,6 +467,17 @@ export async function activate(context: vscode.ExtensionContext): Promise<Spakky
     status,
     summary,
     podView,
+    store,
+    runner,
+    newProject,
+    dashboardView,
+    endpointView,
+    pluginView,
+    applications,
+    store.onDidChange(draw),
+    store.onDidChange(() => void doPendingStep()),
+    runner.onDidChange(draw),
+    vscode.commands.registerCommand("spakky.newProject", () => newProject.show()),
     vscode.commands.registerCommand("spakky.refreshPods", async () => showPods(tree, await readPods())),
     vscode.commands.registerCommand("spakky.findPod", () => findPod(tree)),
     vscode.commands.registerCommand("spakky.showTestPods", () => showTestPods(true)),
@@ -395,7 +534,20 @@ export async function activate(context: vscode.ExtensionContext): Promise<Spakky
 
   await restart();
   void noticeCodeLensOff(context);
-  return { podTree: tree, podView };
+  return {
+    podTree: tree,
+    podView,
+    projects: store,
+    runner,
+    dashboard,
+    dashboardView,
+    endpoints,
+    endpointView,
+    plugins,
+    pluginView,
+    newProject,
+    filterEndpoints,
+  };
 }
 
 export async function deactivate(): Promise<void> {

@@ -116,7 +116,7 @@ uv run spakky test
 uv run spakky run --watch
 ```
 
-템플릿은 `web`(FastAPI), `cli`(Typer), `worker`(Celery), `minimal`입니다. 그 뒤로는 프로젝트 안에서 `uv run spakky run --watch`로 띄우고, `uv run spakky test`와 `uv run spakky check`로 검사하고, `uv run spakky add sqlalchemy`로 플러그인을 넣고, `uv run spakky generate aggregate Order`로 클래스와 테스트를 만듭니다. 명령 전체는 [개발 도구 가이드](docs/guides/developer-tools.md)에 있습니다.
+템플릿은 `web`(FastAPI), `cli`(Typer), `worker`(Celery), `event`(도메인 이벤트를 발행하고 받는 FastAPI 앱), `minimal`입니다. 그 뒤로는 프로젝트 안에서 `uv run spakky run --watch`로 띄우고, `uv run spakky test`와 `uv run spakky check`로 검사하고, `uv run spakky add sqlalchemy`로 플러그인을 넣고, `uv run spakky generate aggregate Order`로 클래스와 테스트를 만듭니다. 명령 전체는 [개발 도구 가이드](docs/guides/developer-tools.md)에 있습니다.
 
 ### 설치
 

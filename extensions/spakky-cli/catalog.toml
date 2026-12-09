@@ -1,52 +1,73 @@
-# What `spakky init`, `spakky add`, `spakky remove`, `spakky generate` and `spakky run` offer.
+# What the `spakky` command line itself offers: the project templates of
+# `spakky init`, the ways `spakky run` starts a project, the kinds
+# `spakky generate` writes, and the categories plugins are listed under.
 #
-# `tests/catalog.rs` fails when this file and the workspace disagree: every
-# `plugins/*` and `core/*` member of the root `pyproject.toml` must be listed
-# here, and the variables of a package must be exactly the fields of the
-# settings classes under its `src/`.
+# The plugins and core packages are not here. Each package describes itself in
+# a `spakky-plugin.toml`, and `scripts/build_plugin_catalog.py` gathers those
+# into `plugins.json`, which is compiled in beside this file.
 #
-# `dependencies` are added and removed with the package. `needs_service`
-# names the server an application with the package connects to when it
-# starts; `tests/live.rs` starts a project with every package that has none.
-#
-# `env` lists the variables written to `.env.example`; `required` marks a
-# field without a default, `set` one that is written although it has a
-# default. `env_omitted` lists the remaining fields, which are
-# left out of `.env.example`: a field added to a settings class has to be put
-# in one of the two lists.
+# Every text a person reads is written in English (`en`) and Korean (`ko`).
+# The command line prints the English one; `--json` carries both.
 
 # ---------------------------------------------------------------------------
 # Project templates
 #
 # `icon` is the name of the codicon an editor draws next to the template.
+# `title` says in a few words what the template makes, and `example` what code
+# it starts with; an editor shows the two on separate lines. An editor may draw
+# the classes `example` names with `@`; `event_driven` lists the ones among them
+# that an event reaches instead of a call. `omit` lists the files of
+# `templates/init/common` the template does not want.
 # ---------------------------------------------------------------------------
 
 [[template]]
 name = "web"
 icon = "globe"
-description = "HTTP API served by FastAPI: one @ApiController and one @UseCase"
+description = { en = "HTTP API served by FastAPI: one @ApiController and one @UseCase", ko = "FastAPI로 만드는 HTTP API: @ApiController 하나와 @UseCase 하나" }
+title = { en = "HTTP API with FastAPI", ko = "FastAPI로 만드는 HTTP API" }
+example = { en = "One @ApiController and one @UseCase.", ko = "@ApiController 하나와 @UseCase 하나." }
 plugins = ["fastapi"]
 run = { kind = "asgi", target = "{package}.main:api" }
 
 [[template]]
 name = "cli"
 icon = "terminal"
-description = "Command line application built on Typer: one @CliController and one @UseCase"
+description = { en = "Command line application built on Typer: one @CliController and one @UseCase", ko = "Typer로 만드는 명령줄 애플리케이션: @CliController 하나와 @UseCase 하나" }
+title = { en = "Command line with Typer", ko = "Typer로 만드는 명령줄 도구" }
+example = { en = "One @CliController and one @UseCase.", ko = "@CliController 하나와 @UseCase 하나." }
 plugins = ["typer"]
 run = { kind = "module", target = "{package}.main" }
 
 [[template]]
 name = "worker"
 icon = "checklist"
-description = "Celery worker: one @TaskHandler and one @UseCase"
+description = { en = "Celery worker: one @TaskHandler and one @UseCase", ko = "Celery worker: @TaskHandler 하나와 @UseCase 하나" }
+title = { en = "Task worker with Celery", ko = "Celery로 만드는 태스크 worker" }
+example = { en = "One @TaskHandler and one @UseCase.", ko = "@TaskHandler 하나와 @UseCase 하나." }
 plugins = ["celery"]
 dev = ["celery-types"]
 run = { kind = "celery", target = "{package}.main:celery" }
 
 [[template]]
+name = "event"
+icon = "broadcast"
+description = { en = "Event-driven HTTP API: one @UseCase that publishes a domain event and the @EventHandler that receives it", ko = "이벤트 기반 HTTP API: 도메인 이벤트를 발행하는 @UseCase 하나와 그 이벤트를 받는 @EventHandler 하나" }
+title = { en = "Event-driven API with FastAPI", ko = "FastAPI로 만드는 이벤트 기반 API" }
+example = { en = "One @UseCase that publishes a domain event and the @EventHandler that receives it.", ko = "도메인 이벤트를 발행하는 @UseCase 하나와 그 이벤트를 받는 @EventHandler 하나." }
+event_driven = ["EventHandler"]
+plugins = ["mediator", "fastapi"]
+omit = [
+    "src/__package__/application/usecases/greet_use_case.py.jinja",
+    "tests/application/usecases/test_greet_use_case.py.jinja",
+]
+run = { kind = "asgi", target = "{package}.main:api" }
+
+[[template]]
 name = "minimal"
 icon = "symbol-class"
-description = "Core container only: one @UseCase resolved from the container"
+description = { en = "Core container only: one @UseCase resolved from the container", ko = "core 컨테이너만 쓰는 최소 구성: 컨테이너에서 꺼내 쓰는 @UseCase 하나" }
+title = { en = "Core container only", ko = "core 컨테이너만 쓰는 최소 구성" }
+example = { en = "One @UseCase resolved from the container.", ko = "컨테이너에서 꺼내 쓰는 @UseCase 하나." }
 plugins = []
 run = { kind = "module", target = "{package}.main" }
 
@@ -57,11 +78,13 @@ run = { kind = "module", target = "{package}.main" }
 # standing for `[tool.spakky.run] target`. `module` is the Python module a
 # debugger starts instead, with `arguments`. In a container image the command
 # gets the `container` arguments, and `port` is the port the image exposes.
+# `summary` says in a few words how the project runs, for an editor to show.
 # ---------------------------------------------------------------------------
 
 [[run]]
 kind = "asgi"
-description = "ASGI application served by uvicorn"
+description = { en = "ASGI application served by uvicorn", ko = "uvicorn으로 실행하는 ASGI 애플리케이션" }
+summary = { en = "Served by uvicorn", ko = "uvicorn으로 실행" }
 target = "<module>:<attribute>"
 command = ["uvicorn", "{target}"]
 module = "uvicorn"
@@ -71,7 +94,8 @@ port = 8000
 
 [[run]]
 kind = "celery"
-description = "Celery worker"
+description = { en = "Celery worker", ko = "Celery worker" }
+summary = { en = "Runs as a Celery worker", ko = "Celery worker로 실행" }
 target = "<module>:<attribute>"
 command = ["celery", "-A", "{target}", "worker"]
 module = "celery"
@@ -79,460 +103,65 @@ arguments = ["-A", "{target}", "worker"]
 
 [[run]]
 kind = "module"
-description = "Python module run as `python -m <module>`"
+description = { en = "Python module run as `python -m <module>`", ko = "`python -m <module>`로 실행하는 Python 모듈" }
+summary = { en = "Runs with python -m", ko = "python -m으로 실행" }
 target = "<module>"
 command = ["python", "-m", "{target}"]
 module = "{target}"
 arguments = []
 
 # ---------------------------------------------------------------------------
-# Core feature packages (`core/*` except `spakky` itself)
+# Plugin categories, in the order they are listed
+#
+# A package names its category in its `spakky-plugin.toml`. `other` is for a
+# plugin that names none, and `core` for the packages under `core/`. A plugin
+# from elsewhere may name a category that is not here; it is listed after these.
 # ---------------------------------------------------------------------------
 
-[[core]]
-name = "domain"
-package = "spakky-domain"
-description = "DDD building blocks: Entity, AggregateRoot, ValueObject, events, CQRS contracts"
+[[category]]
+name = "web"
+title = { en = "Web", ko = "웹" }
+icon = "globe"
 
-[[core]]
-name = "auth"
-package = "spakky-auth"
-description = "Provider-neutral authentication and authorization model with AOP enforcement"
-env_prefix = "SPAKKY_AUTH_SNAPSHOT_PROPAGATION_"
-env = [{ name = "SPAKKY_AUTH_SNAPSHOT_PROPAGATION_ENABLED", example = "false" }]
+[[category]]
+name = "cli"
+title = { en = "CLI", ko = "CLI" }
+icon = "terminal"
 
-[[core]]
+[[category]]
 name = "data"
-package = "spakky-data"
-description = "Data access abstractions: Repository, Transaction, external proxy"
-env_prefix = "SPAKKY_DATA__"
-env = [{ name = "SPAKKY_DATA__SUPPORT_ASYNC_MODE", example = "true" }]
+title = { en = "Data", ko = "데이터" }
+icon = "database"
 
-[[core]]
-name = "event"
-package = "spakky-event"
-description = "Event contracts, publishers and @EventHandler"
-env_prefix = "SPAKKY_EVENT_MEMORY__"
-env = [{ name = "SPAKKY_EVENT_MEMORY__POLL_INTERVAL", example = "0.05" }]
-env_omitted = [
-  "SPAKKY_EVENT_MEMORY__RETRY",
-]
+[[category]]
+name = "messaging"
+title = { en = "Messaging", ko = "메시징" }
+icon = "mail"
 
-[[core]]
-name = "task"
-package = "spakky-task"
-description = "Task queue abstractions: @TaskHandler, @task, @schedule"
+[[category]]
+name = "security"
+title = { en = "Security", ko = "보안" }
+icon = "shield"
 
-[[core]]
+[[category]]
+name = "observability"
+title = { en = "Observability", ko = "관측" }
+icon = "pulse"
+
+[[category]]
 name = "agent"
-package = "spakky-agent"
-description = "Agentic workflow core contracts: @Agent, AgentRunner, IAgentModel"
+title = { en = "AI Agents", ko = "AI 에이전트" }
+icon = "hubot"
 
-[[core]]
-name = "actuator"
-package = "spakky-actuator"
-description = "Transport-neutral health, readiness, liveness and info contracts"
-env_prefix = "SPAKKY_ACTUATOR_"
-env = [{ name = "SPAKKY_ACTUATOR_INCLUDE_DETAILS", example = "true" }]
+[[category]]
+name = "other"
+title = { en = "Other", ko = "기타" }
+icon = "extensions"
 
-[[core]]
-name = "cache"
-package = "spakky-cache"
-description = "Backend-neutral application data cache contracts and annotations"
-
-[[core]]
-name = "outbox"
-package = "spakky-outbox"
-description = "Transactional Outbox pattern for reliable event delivery"
-env_prefix = "SPAKKY_OUTBOX__"
-env = [
-  { name = "SPAKKY_OUTBOX__POLLING_INTERVAL_SECONDS", example = "1.0" },
-  { name = "SPAKKY_OUTBOX__BATCH_SIZE", example = "100" },
-  { name = "SPAKKY_OUTBOX__MAX_RETRY_COUNT", example = "5" },
-  { name = "SPAKKY_OUTBOX__CLAIM_TIMEOUT_SECONDS", example = "300.0" },
-]
-
-[[core]]
-name = "tracing"
-package = "spakky-tracing"
-description = "Distributed tracing abstractions: TraceContext and W3C propagation"
-
-[[core]]
-name = "saga"
-package = "spakky-saga"
-description = "Choreography saga: Fault events and @on_fault handlers"
-
-# ---------------------------------------------------------------------------
-# Plugins (`plugins/*`)
-# ---------------------------------------------------------------------------
-
-[[plugin]]
-name = "fastapi"
-package = "spakky-fastapi"
-description = "REST API with FastAPI and @ApiController"
-category = "web"
-core = []
-env_prefix = "SPAKKY_FASTAPI_"
-env = [
-  { name = "SPAKKY_FASTAPI_TITLE", example = "Spakky API" },
-  { name = "SPAKKY_FASTAPI_DESCRIPTION", example = "" },
-  { name = "SPAKKY_FASTAPI_VERSION", example = "0.1.0" },
-  { name = "SPAKKY_FASTAPI_DEBUG", example = "false" },
-  { name = "SPAKKY_FASTAPI_ACTUATOR_ENABLED", example = "true" },
-  { name = "SPAKKY_FASTAPI_ACTUATOR_BASE_PATH", example = "/actuator" },
-]
-env_omitted = [
-  "SPAKKY_FASTAPI_ACTUATOR_HEALTH_ENABLED",
-  "SPAKKY_FASTAPI_ACTUATOR_READINESS_ENABLED",
-  "SPAKKY_FASTAPI_ACTUATOR_LIVENESS_ENABLED",
-  "SPAKKY_FASTAPI_ACTUATOR_INFO_ENABLED",
-]
-
-[[plugin]]
-name = "grpc"
-package = "spakky-grpc"
-description = "Code-first gRPC services with @GrpcController"
-category = "web"
-core = []
-env_prefix = "SPAKKY_GRPC_"
-env = [
-  { name = "SPAKKY_GRPC_BIND_ADDRESSES", example = '["127.0.0.1:50051"]' },
-  { name = "SPAKKY_GRPC_HEALTH_SERVICE_ENABLED", example = "true" },
-  { name = "SPAKKY_GRPC_REFLECTION_SERVICE_ENABLED", example = "true" },
-]
-env_omitted = [
-  "SPAKKY_GRPC_SERVER_OPTIONS",
-  "SPAKKY_GRPC_TLS_CERTIFICATE_CHAIN_FILE",
-  "SPAKKY_GRPC_TLS_PRIVATE_KEY_FILE",
-  "SPAKKY_GRPC_TLS_CLIENT_CA_FILE",
-  "SPAKKY_GRPC_REQUIRE_CLIENT_AUTH",
-]
-
-[[plugin]]
-name = "typer"
-package = "spakky-typer"
-description = "Command line applications with Typer and @CliController"
-category = "cli"
-core = []
-env_prefix = "SPAKKY_TYPER_ACTUATOR_"
-env = [
-  { name = "SPAKKY_TYPER_ACTUATOR_COMMAND_ENABLED", example = "true" },
-  { name = "SPAKKY_TYPER_ACTUATOR_COMMAND_NAME", example = "actuator" },
-]
-
-[[plugin]]
-name = "sqlalchemy"
-package = "spakky-sqlalchemy"
-description = "SQLAlchemy ORM repositories and transactions"
-category = "data"
-core = ["spakky-domain", "spakky-data"]
-# The example connects to a SQLite file, so that a new project starts without
-# a database server. The async engine reads CONNECTION_STRING and needs the
-# `aiosqlite` driver; the sync engine reads SYNC_CONNECTION_STRING.
-dependencies = ["aiosqlite"]
-env_prefix = "SPAKKY_SQLALCHEMY__"
-env_note = [
-  "SQLite file in the project directory: the application starts without a database server.",
-  "For PostgreSQL, run `uv add \"psycopg[binary]\"`, set",
-  "  SPAKKY_SQLALCHEMY__CONNECTION_STRING=postgresql+psycopg://user:password@localhost:5432/app",
-  "and remove SPAKKY_SQLALCHEMY__SYNC_CONNECTION_STRING: psycopg serves both engines.",
-]
-env = [
-  { name = "SPAKKY_SQLALCHEMY__CONNECTION_STRING", example = "sqlite+aiosqlite:///./app.db", required = true },
-  { name = "SPAKKY_SQLALCHEMY__SYNC_CONNECTION_STRING", example = "sqlite+pysqlite:///./app.db", set = true },
-  { name = "SPAKKY_SQLALCHEMY__ECHO", example = "false" },
-  { name = "SPAKKY_SQLALCHEMY__POOL_SIZE", example = "5" },
-]
-env_omitted = [
-  "SPAKKY_SQLALCHEMY__ECHO_POOL",
-  "SPAKKY_SQLALCHEMY__POOL_MAX_OVERFLOW",
-  "SPAKKY_SQLALCHEMY__POOL_TIMEOUT",
-  "SPAKKY_SQLALCHEMY__POOL_RECYCLE",
-  "SPAKKY_SQLALCHEMY__POOL_PRE_PING",
-  "SPAKKY_SQLALCHEMY__ASYNC_POOL_MODE",
-  "SPAKKY_SQLALCHEMY__SESSION_AUTOFLUSH",
-  "SPAKKY_SQLALCHEMY__SESSION_EXPIRE_ON_COMMIT",
-  "SPAKKY_SQLALCHEMY__AUTOCOMMIT",
-]
-
-[[plugin]]
-name = "redis"
-package = "spakky-redis"
-needs_service = "redis"
-description = "Redis backend for the application data cache"
-category = "data"
-core = ["spakky-cache"]
-env_prefix = "SPAKKY_REDIS__"
-env = [
-  { name = "SPAKKY_REDIS__HOST", example = "localhost" },
-  { name = "SPAKKY_REDIS__PORT", example = "6379" },
-  { name = "SPAKKY_REDIS__DB", example = "0" },
-  { name = "SPAKKY_REDIS__PASSWORD", example = "" },
-  { name = "SPAKKY_REDIS__KEY_PREFIX", example = "spakky:cache:" },
-]
-env_omitted = [
-  "SPAKKY_REDIS__USERNAME",
-  "SPAKKY_REDIS__USE_SSL",
-  "SPAKKY_REDIS__SOCKET_TIMEOUT",
-]
-
-[[plugin]]
-name = "mediator"
-package = "spakky-mediator"
-description = "In-process domain event consumer and dispatcher"
-category = "messaging"
-core = ["spakky-domain", "spakky-event"]
-
-[[plugin]]
-name = "rabbitmq"
-package = "spakky-rabbitmq"
-needs_service = "rabbitmq"
-description = "Integration events over RabbitMQ"
-category = "messaging"
-core = ["spakky-domain", "spakky-event"]
-env_prefix = "SPAKKY_RABBITMQ__"
-env = [
-  { name = "SPAKKY_RABBITMQ__USE_SSL", example = "false", required = true },
-  { name = "SPAKKY_RABBITMQ__HOST", example = "localhost", required = true },
-  { name = "SPAKKY_RABBITMQ__PORT", example = "5672", required = true },
-  { name = "SPAKKY_RABBITMQ__USER", example = "guest", required = true },
-  { name = "SPAKKY_RABBITMQ__PASSWORD", example = "guest", required = true },
-  { name = "SPAKKY_RABBITMQ__EXCHANGE_NAME", example = "" },
-]
-env_omitted = [
-  "SPAKKY_RABBITMQ__DECLARE_DEFAULT_QUEUE",
-  "SPAKKY_RABBITMQ__RETRY",
-  "SPAKKY_RABBITMQ__AUTH_CHALLENGE_ACTION",
-  "SPAKKY_RABBITMQ__AUTH_DENY_ACTION",
-  "SPAKKY_RABBITMQ__AUTH_ERROR_ACTION",
-]
-
-[[plugin]]
-name = "kafka"
-package = "spakky-kafka"
-needs_service = "kafka"
-description = "Integration events over Apache Kafka"
-category = "messaging"
-core = ["spakky-domain", "spakky-event"]
-env_prefix = "SPAKKY_KAFKA__"
-env = [
-  { name = "SPAKKY_KAFKA__GROUP_ID", example = "app", required = true },
-  { name = "SPAKKY_KAFKA__CLIENT_ID", example = "app", required = true },
-  { name = "SPAKKY_KAFKA__BOOTSTRAP_SERVERS", example = "localhost:9092", required = true },
-  { name = "SPAKKY_KAFKA__AUTO_OFFSET_RESET", example = "earliest" },
-]
-env_omitted = [
-  "SPAKKY_KAFKA__SECURITY_PROTOCOL",
-  "SPAKKY_KAFKA__SASL_MECHANISM",
-  "SPAKKY_KAFKA__SASL_USERNAME",
-  "SPAKKY_KAFKA__SASL_PASSWORD",
-  "SPAKKY_KAFKA__SSL_CA_LOCATION",
-  "SPAKKY_KAFKA__SSL_CERTIFICATE_LOCATION",
-  "SPAKKY_KAFKA__SSL_KEY_LOCATION",
-  "SPAKKY_KAFKA__NUMBER_OF_PARTITIONS",
-  "SPAKKY_KAFKA__REPLICATION_FACTOR",
-  "SPAKKY_KAFKA__POLL_TIMEOUT",
-  "SPAKKY_KAFKA__CONSUMER_OVERRIDES",
-  "SPAKKY_KAFKA__SUBSCRIBER_CONSUMER_OVERRIDES",
-  "SPAKKY_KAFKA__DEAD_LETTER_TOPIC_SUFFIX",
-  "SPAKKY_KAFKA__RETRY_TOPIC_SUFFIX",
-  "SPAKKY_KAFKA__RETRY",
-  "SPAKKY_KAFKA__SUBSCRIBER_RETRY",
-  "SPAKKY_KAFKA__DEAD_LETTER_DELIVERY_TIMEOUT",
-  "SPAKKY_KAFKA__REDRIVE_TIMEOUT",
-]
-
-[[plugin]]
-name = "celery"
-package = "spakky-celery"
-description = "Celery task dispatch and schedules for @TaskHandler"
-category = "messaging"
-core = ["spakky-task"]
-env_prefix = "SPAKKY_CELERY__"
-env = [
-  { name = "SPAKKY_CELERY__BROKER_URL", example = "amqp://guest:guest@localhost:5672//", required = true },
-  { name = "SPAKKY_CELERY__APP_NAME", example = "spakky-celery" },
-  { name = "SPAKKY_CELERY__RESULT_BACKEND", example = "" },
-  { name = "SPAKKY_CELERY__TIMEZONE", example = "UTC" },
-]
-env_omitted = [
-  "SPAKKY_CELERY__TASK_SERIALIZER",
-  "SPAKKY_CELERY__RESULT_SERIALIZER",
-  "SPAKKY_CELERY__ACCEPT_CONTENT",
-  "SPAKKY_CELERY__ENABLE_UTC",
-]
-
-[[plugin]]
-name = "cryptography"
-package = "spakky-cryptography"
-description = "Encryption, hashing, snapshot signing and password hashing providers"
-category = "security"
-core = ["spakky-auth"]
-env_prefix = "SPAKKY_CRYPTOGRAPHY_"
-env = [{ name = "SPAKKY_CRYPTOGRAPHY_SNAPSHOT_KEY_ID", example = "spakky-cryptography:default" }]
-env_omitted = [
-  "SPAKKY_CRYPTOGRAPHY_SNAPSHOT_KEY",
-  "SPAKKY_CRYPTOGRAPHY_SNAPSHOT_TTL",
-  "SPAKKY_CRYPTOGRAPHY_CLOCK",
-  "SPAKKY_CRYPTOGRAPHY_VERIFICATION_AVAILABLE",
-  "SPAKKY_CRYPTOGRAPHY_PASSWORD_AVAILABLE",
-]
-
-[[plugin]]
-name = "oidc"
-package = "spakky-oidc"
-description = "OIDC bearer credential verification mapped to AuthContext"
-category = "security"
-core = ["spakky-auth"]
-env_prefix = "SPAKKY_OIDC_"
-env = [
-  { name = "SPAKKY_OIDC_ISSUER", example = "https://issuer.example.test" },
-  { name = "SPAKKY_OIDC_AUDIENCE", example = "spakky" },
-  { name = "SPAKKY_OIDC_ALGORITHM", example = "RS256" },
-]
-env_omitted = [
-  "SPAKKY_OIDC_CLIENT_ID",
-  "SPAKKY_OIDC_DISCOVERY_URL",
-  "SPAKKY_OIDC_CLOCK_SKEW",
-  "SPAKKY_OIDC_RETAINED_CLAIM_NAMES",
-  "SPAKKY_OIDC_ROLES_CLAIM",
-  "SPAKKY_OIDC_SCOPES_CLAIM",
-  "SPAKKY_OIDC_TENANT_CLAIM",
-  "SPAKKY_OIDC_DISPLAY_NAME_CLAIM",
-  "SPAKKY_OIDC_JSON_FETCHER",
-  "SPAKKY_OIDC_PROVIDER_AVAILABLE",
-]
-
-[[plugin]]
-name = "oauth"
-package = "spakky-oauth"
-description = "OAuth 2.0 client for outbound API calls (authorization code + PKCE)"
-category = "security"
-core = []
-env_prefix = "SPAKKY_OAUTH__"
-env = [{ name = "SPAKKY_OAUTH__CLIENTS", example = "{}" }]
-env_omitted = [
-  "SPAKKY_OAUTH__HTTP_TIMEOUT_SECONDS",
-  "SPAKKY_OAUTH__REFRESH_LEEWAY_SECONDS",
-  "SPAKKY_OAUTH__AUTHORIZATION_TTL_SECONDS",
-]
-
-[[plugin]]
-name = "policy"
-package = "spakky-policy"
-description = "RBAC/PBAC/ABAC evaluation from YAML, TOML or JSON policy documents"
-category = "security"
-core = ["spakky-auth"]
-env_prefix = "SPAKKY_POLICY_"
-env = [{ name = "SPAKKY_POLICY_DOCUMENT_PATH", example = "policy.yaml" }]
-
-[[plugin]]
-name = "openfga"
-package = "spakky-openfga"
-description = "Relationship checks backed by OpenFGA"
-category = "security"
-core = ["spakky-auth"]
-env_prefix = "SPAKKY_OPENFGA_"
-env = [
-  { name = "SPAKKY_OPENFGA_API_URL", example = "http://localhost:8080" },
-  { name = "SPAKKY_OPENFGA_STORE_ID", example = "" },
-]
-env_omitted = [
-  "SPAKKY_OPENFGA_AUTHORIZATION_MODEL_ID",
-  "SPAKKY_OPENFGA_PRINCIPAL_TYPE",
-  "SPAKKY_OPENFGA_TENANT_SEPARATOR",
-  "SPAKKY_OPENFGA_INCLUDE_TENANT_IN_OBJECT",
-  "SPAKKY_OPENFGA_RELATION_CHECK_AVAILABLE",
-]
-
-[[plugin]]
-name = "logging"
-package = "spakky-logging"
-description = "Structured logging and the @logged aspect"
-category = "observability"
-core = []
-env_prefix = "SPAKKY_LOGGING__"
-env = [
-  { name = "SPAKKY_LOGGING__LEVEL", example = "20" },
-  { name = "SPAKKY_LOGGING__FORMAT", example = "text" },
-]
-env_omitted = [
-  "SPAKKY_LOGGING__DATE_FORMAT",
-  "SPAKKY_LOGGING__PACKAGE_LEVELS",
-  "SPAKKY_LOGGING__MASK_KEYS",
-  "SPAKKY_LOGGING__MASK_REPLACEMENT",
-  "SPAKKY_LOGGING__SLOW_THRESHOLD_MS",
-  "SPAKKY_LOGGING__MAX_RESULT_LENGTH",
-]
-
-[[plugin]]
-name = "opentelemetry"
-package = "spakky-opentelemetry"
-description = "OpenTelemetry SDK bridge for distributed tracing"
-category = "observability"
-core = ["spakky-tracing"]
-env_prefix = "SPAKKY_OTEL_"
-env = [
-  { name = "SPAKKY_OTEL_SERVICE_NAME", example = "spakky-service" },
-  { name = "SPAKKY_OTEL_EXPORTER_TYPE", example = "otlp" },
-  { name = "SPAKKY_OTEL_EXPORTER_ENDPOINT", example = "http://localhost:4317" },
-  { name = "SPAKKY_OTEL_SAMPLE_RATE", example = "1.0" },
-]
-
-[[plugin]]
-name = "llm"
-package = "spakky-llm"
-description = "IAgentModel adapters for OpenAI-compatible, Anthropic and Google APIs"
-category = "agent"
-core = ["spakky-agent"]
-env_prefix = "SPAKKY_LLM__"
-env = [{ name = "SPAKKY_LLM__DEFAULT_MODEL", example = "assistant/default" }]
-env_omitted = [
-  "SPAKKY_LLM__PROFILES",
-  "SPAKKY_LLM__MODELS",
-]
-
-[[plugin]]
-name = "mcp"
-package = "spakky-mcp"
-description = "External MCP server tools for agent runs"
-category = "agent"
-core = ["spakky-agent"]
-env_prefix = "SPAKKY_MCP__"
-env = [
-  { name = "SPAKKY_MCP__SERVERS", example = "[]" },
-  { name = "SPAKKY_MCP__CONNECT_TIMEOUT_SECONDS", example = "30.0" },
-]
-
-[[plugin]]
-name = "agui"
-package = "spakky-agui"
-description = "AG-UI protocol adapter for agent streams"
-category = "agent"
-core = ["spakky-agent"]
-env_prefix = "SPAKKY_AGUI_"
-env = [
-  { name = "SPAKKY_AGUI_SSE_PATH", example = "/agui" },
-  { name = "SPAKKY_AGUI_EMIT_STATE_SNAPSHOT", example = "true" },
-]
-env_omitted = [
-  "SPAKKY_AGUI_WEBSOCKET_PATH",
-  "SPAKKY_AGUI_HTTP_STREAM_PATH",
-  "SPAKKY_AGUI_MESSAGES_SNAPSHOT_ENABLED",
-]
-
-[[plugin]]
-name = "a2a"
-package = "spakky-a2a"
-description = "A2A AgentCard, server transport and remote teammate delegation"
-category = "agent"
-core = ["spakky-agent"]
-env_prefix = "SPAKKY_A2A_"
-env = [{ name = "SPAKKY_A2A_DEFAULT_BASE_URL", example = "http://localhost:8000" }]
-env_omitted = [
-  "SPAKKY_A2A_DEFAULT_VERSION",
-  "SPAKKY_A2A_DEFAULT_MOUNT_PATH_PREFIX",
-]
+[[category]]
+name = "core"
+title = { en = "Core", ko = "코어" }
+icon = "package"
 
 # ---------------------------------------------------------------------------
 # `spakky generate` kinds
@@ -549,7 +178,7 @@ env_omitted = [
 name = "entity"
 category = "domain"
 icon = "symbol-class"
-description = "Entity identified by its uid (AbstractEntity)"
+description = { en = "Entity identified by its uid (AbstractEntity)", ko = "uid로 식별하는 Entity (AbstractEntity)" }
 directory = "domain/models"
 suffix = ""
 requires = ["spakky-domain"]
@@ -559,7 +188,7 @@ name = "aggregate"
 category = "domain"
 icon = "symbol-namespace"
 aliases = ["aggregate-root"]
-description = "Aggregate root that records domain events (AbstractAggregateRoot)"
+description = { en = "Aggregate root that records domain events (AbstractAggregateRoot)", ko = "도메인 이벤트를 기록하는 Aggregate root (AbstractAggregateRoot)" }
 directory = "domain/models"
 suffix = ""
 requires = ["spakky-domain"]
@@ -569,7 +198,7 @@ name = "value-object"
 category = "domain"
 icon = "symbol-struct"
 aliases = ["vo"]
-description = "Immutable value compared by its fields (AbstractValueObject)"
+description = { en = "Immutable value compared by its fields (AbstractValueObject)", ko = "필드 값으로 비교하는 불변 값 (AbstractValueObject)" }
 directory = "domain/models"
 suffix = ""
 requires = ["spakky-domain"]
@@ -578,7 +207,7 @@ requires = ["spakky-domain"]
 name = "domain-event"
 category = "domain"
 icon = "symbol-event"
-description = "Event handled inside the bounded context (AbstractDomainEvent)"
+description = { en = "Event handled inside the bounded context (AbstractDomainEvent)", ko = "bounded context 안에서 처리하는 이벤트 (AbstractDomainEvent)" }
 directory = "domain/events"
 suffix = ""
 requires = ["spakky-domain"]
@@ -587,7 +216,7 @@ requires = ["spakky-domain"]
 name = "integration-event"
 category = "domain"
 icon = "broadcast"
-description = "Event sent to other services (AbstractIntegrationEvent)"
+description = { en = "Event sent to other services (AbstractIntegrationEvent)", ko = "다른 서비스로 보내는 이벤트 (AbstractIntegrationEvent)" }
 directory = "domain/events"
 suffix = "IntegrationEvent"
 requires = ["spakky-domain"]
@@ -597,7 +226,7 @@ name = "usecase"
 category = "application"
 icon = "play"
 aliases = ["use-case"]
-description = "@UseCase with an async execute method"
+description = { en = "@UseCase with an async execute method", ko = "async execute 메서드가 있는 @UseCase" }
 directory = "application/usecases"
 suffix = "UseCase"
 requires = []
@@ -606,7 +235,7 @@ requires = []
 name = "command"
 category = "application"
 icon = "symbol-method"
-description = "Command and its @UseCase (AbstractCommand, IAsyncCommandUseCase)"
+description = { en = "Command and its @UseCase (AbstractCommand, IAsyncCommandUseCase)", ko = "Command와 그 @UseCase (AbstractCommand, IAsyncCommandUseCase)" }
 directory = "application/commands"
 suffix = "Command"
 requires = ["spakky-domain"]
@@ -615,7 +244,7 @@ requires = ["spakky-domain"]
 name = "query"
 category = "application"
 icon = "search"
-description = "Query and its @UseCase (AbstractQuery, IAsyncQueryUseCase)"
+description = { en = "Query and its @UseCase (AbstractQuery, IAsyncQueryUseCase)", ko = "Query와 그 @UseCase (AbstractQuery, IAsyncQueryUseCase)" }
 directory = "application/queries"
 suffix = "Query"
 requires = ["spakky-domain"]
@@ -624,7 +253,7 @@ requires = ["spakky-domain"]
 name = "repository"
 category = "infrastructure"
 icon = "database"
-description = "In-memory @Repository of an aggregate that exists in the project (IAsyncGenericRepository)"
+description = { en = "In-memory @Repository of an aggregate that exists in the project (IAsyncGenericRepository)", ko = "프로젝트에 있는 aggregate의 인메모리 @Repository (IAsyncGenericRepository)" }
 directory = "infrastructure/repositories"
 suffix = "Repository"
 requires = ["spakky-domain", "spakky-data"]
@@ -634,7 +263,7 @@ name = "controller"
 category = "interfaces"
 icon = "globe"
 aliases = ["api-controller"]
-description = "FastAPI @ApiController with one route"
+description = { en = "FastAPI @ApiController with one route", ko = "라우트 하나가 있는 FastAPI @ApiController" }
 directory = "interfaces/http"
 suffix = "Controller"
 requires = ["spakky-fastapi"]
@@ -643,7 +272,7 @@ requires = ["spakky-fastapi"]
 name = "grpc-controller"
 category = "interfaces"
 icon = "plug"
-description = "@GrpcController with one unary @rpc"
+description = { en = "@GrpcController with one unary @rpc", ko = "unary @rpc 하나가 있는 @GrpcController" }
 directory = "interfaces/grpc"
 suffix = "GrpcController"
 requires = ["spakky-grpc"]
@@ -652,7 +281,7 @@ requires = ["spakky-grpc"]
 name = "cli-controller"
 category = "interfaces"
 icon = "terminal"
-description = "Typer @CliController with one @command"
+description = { en = "Typer @CliController with one @command", ko = "@command 하나가 있는 Typer @CliController" }
 directory = "interfaces/cli"
 suffix = "CliController"
 requires = ["spakky-typer"]
@@ -661,7 +290,7 @@ requires = ["spakky-typer"]
 name = "event-handler"
 category = "application"
 icon = "zap"
-description = "@EventHandler with one @on_event method for an event that exists in the project"
+description = { en = "@EventHandler with one @on_event method for an event that exists in the project", ko = "프로젝트에 있는 이벤트를 받는 @on_event 메서드 하나가 있는 @EventHandler" }
 directory = "application/handlers"
 suffix = "EventHandler"
 requires = ["spakky-domain", "spakky-event"]
@@ -670,7 +299,7 @@ requires = ["spakky-domain", "spakky-event"]
 name = "task-handler"
 category = "application"
 icon = "checklist"
-description = "@TaskHandler with one @task method"
+description = { en = "@TaskHandler with one @task method", ko = "@task 메서드 하나가 있는 @TaskHandler" }
 directory = "application/handlers"
 suffix = "TaskHandler"
 requires = ["spakky-task"]
@@ -679,7 +308,7 @@ requires = ["spakky-task"]
 name = "aspect"
 category = "infrastructure"
 icon = "layers"
-description = "Function annotation with its sync and async @Around aspects"
+description = { en = "Function annotation with its sync and async @Around aspects", ko = "함수 어노테이션과 그 sync·async @Around Aspect" }
 directory = "aspects"
 suffix = "Aspect"
 requires = []
@@ -688,7 +317,7 @@ requires = []
 name = "pod"
 category = "application"
 icon = "symbol-misc"
-description = "Plain @Pod"
+description = { en = "Plain @Pod", ko = "기본 @Pod" }
 directory = "application/services"
 suffix = ""
 requires = []
@@ -698,7 +327,7 @@ name = "configuration"
 category = "infrastructure"
 icon = "gear"
 aliases = ["config"]
-description = "@Configuration settings class read from environment variables"
+description = { en = "@Configuration settings class read from environment variables", ko = "환경 변수에서 읽는 @Configuration 설정 클래스" }
 directory = "infrastructure/config"
 suffix = "Config"
 requires = ["pydantic-settings"]
@@ -707,7 +336,7 @@ requires = ["pydantic-settings"]
 name = "plugin"
 category = "plugin"
 icon = "extensions"
-description = "Plugin package skeleton with a spakky.plugins entry point"
+description = { en = "Plugin package skeleton with a spakky.plugins entry point", ko = "spakky.plugins entry point가 있는 플러그인 패키지 뼈대" }
 directory = ""
 suffix = ""
 requires = []

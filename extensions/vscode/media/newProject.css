@@ -1,0 +1,1356 @@
+/* New-project page. The shared tokens and parts are in base.css. */
+:root {
+  --line: var(--vscode-widget-border, var(--vscode-editorWidget-border, var(--vscode-contrastBorder, transparent)));
+  --accent: var(--vscode-button-background);
+  --on-accent: var(--vscode-button-foreground);
+  --bar-height: 49px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* The colour of each plugin category, by its place among the categories. A dot, a border or a
+   tint carries it; the name or an icon is always next to it. */
+.tone-0 { --tone: var(--vscode-charts-blue); }
+.tone-1 { --tone: var(--vscode-terminal-ansiCyan); }
+.tone-2 { --tone: var(--vscode-charts-green); }
+.tone-3 { --tone: var(--vscode-charts-orange); }
+.tone-4 { --tone: var(--vscode-charts-red); }
+.tone-5 { --tone: var(--vscode-charts-yellow); }
+.tone-6 { --tone: var(--vscode-charts-purple); }
+
+.dot {
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  background: var(--tone, transparent);
+  border: 1px solid var(--tone, var(--vscode-descriptionForeground));
+  border-radius: 50%;
+}
+
+body {
+  height: 100vh;
+  padding: 0;
+  overflow: hidden;
+}
+
+/* The page fills the editor: what scrolls is above the bar, never under it. */
+.shell {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  height: 100vh;
+}
+
+.body {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1760px;
+  min-height: 0;
+  margin: 0 auto;
+  padding: var(--space-3) var(--space-4) 0;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
+  gap: var(--space-4);
+  min-height: 0;
+}
+
+.columns.alone {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+h1 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+/* The Spakky mark and the title; every state of the page starts with it. */
+.page-head {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  margin-bottom: var(--space-2);
+}
+
+.page-head-text {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  align-items: baseline;
+  min-width: 0;
+}
+
+.page-head p {
+  margin: 0;
+}
+
+.brand {
+  flex: none;
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  padding: 5px;
+  background: var(--accent);
+  border: 1px solid var(--vscode-contrastBorder, transparent);
+  border-radius: 7px;
+}
+
+.brand-mark {
+  width: 100%;
+  height: 100%;
+  background: var(--on-accent);
+  mask: url("../images/activity.svg") center / contain no-repeat;
+}
+
+.form {
+  min-width: 0;
+  min-height: 0;
+  padding: 0 var(--space-2) var(--space-2) 2px;
+  overflow-y: auto;
+}
+
+/* The three steps of the form, each under a numbered title. */
+.section {
+  margin-bottom: var(--space-3);
+}
+
+.section:last-child {
+  margin-bottom: 0;
+}
+
+.step {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin: 0 0 var(--space-2);
+  font-size: 13px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--vscode-foreground);
+}
+
+.step-number {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  font-size: 11px;
+  color: var(--on-accent);
+  background: var(--accent);
+  border: 1px solid var(--vscode-contrastBorder, transparent);
+  border-radius: 50%;
+}
+
+.step-number .codicon {
+  display: none;
+  font-size: 12px;
+}
+
+.step.done .step-number .digit {
+  display: none;
+}
+
+.step.done .step-number .codicon {
+  display: inline-block;
+}
+
+.subhead {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--vscode-descriptionForeground);
+}
+
+.section-head {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-2);
+}
+
+.section-head .step {
+  margin: 0;
+}
+
+.names {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 76px minmax(0, 1.5fr);
+  gap: 0 var(--space-3);
+}
+
+/* The line below a field is there only while it has something to say. */
+.names .hint:empty {
+  display: none;
+}
+
+.names .hint {
+  min-height: 0;
+}
+
+.button.icon-only {
+  width: 26px;
+  padding: 0;
+}
+
+.location-row {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.location-row .input {
+  flex: 1;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.location-row .button {
+  flex: none;
+}
+
+/* Templates: one card each, chosen like a radio button; the picture on top, the words below. */
+/* The five stand in one line. A narrower page wraps them, and a card of the last line keeps its width. */
+.templates {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+  gap: 6px;
+}
+
+.template {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 0;
+  overflow: hidden;
+  text-align: left;
+}
+
+.template:hover {
+  border-color: var(--vscode-contrastActiveBorder, var(--vscode-focusBorder));
+}
+
+.template.here {
+  border-color: var(--vscode-contrastActiveBorder, var(--vscode-focusBorder));
+  box-shadow: 0 0 0 1px var(--vscode-contrastActiveBorder, var(--vscode-focusBorder));
+}
+
+/* The check of the chosen template, in its corner. */
+.template .mark {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  color: var(--on-accent);
+  background: var(--accent);
+  border: 1px solid var(--vscode-contrastBorder, transparent);
+  border-radius: 50%;
+}
+
+.template .mark .codicon {
+  font-size: 11px;
+}
+
+.template.here .mark {
+  display: inline-flex;
+}
+
+/* The picture of a template: what calls in, and below it the classes of its example code. */
+.diagram {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 3px;
+  align-items: flex-start;
+  box-sizing: border-box;
+  height: 78px;
+  padding: 6px 5px;
+  background: color-mix(in srgb, var(--tone, var(--vscode-descriptionForeground)) 10%, transparent);
+  border-bottom: 1px solid var(--line);
+}
+
+.diagram-head {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.diagram-row {
+  display: flex;
+  align-items: center;
+}
+
+.diagram-row.inner {
+  padding-left: 8px;
+}
+
+.entry {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  color: var(--tone, var(--vscode-foreground));
+  background: var(--vscode-editor-background);
+  border: 1px solid var(--tone, var(--vscode-descriptionForeground));
+  border-radius: 50%;
+}
+
+.entry .codicon {
+  font-size: 12px;
+}
+
+.elbow {
+  flex: none;
+  width: 8px;
+  height: 9px;
+  margin-right: 3px;
+  border-bottom: 1px solid var(--vscode-descriptionForeground);
+  border-left: 1px solid var(--vscode-descriptionForeground);
+  border-bottom-left-radius: 4px;
+  transform: translateY(-4px);
+}
+
+/* The dashed line, the mark of an event and the longest name fit the width of the picture. */
+.diagram-row.by-event {
+  padding-left: 0;
+}
+
+.diagram-row.by-event .codicon {
+  margin-right: 1px;
+  font-size: 11px;
+  color: var(--tone, var(--vscode-descriptionForeground));
+}
+
+.node {
+  padding: 0 4px;
+  font-size: 10px;
+  line-height: 18px;
+  white-space: nowrap;
+  background: var(--vscode-editor-background);
+  border: 1px solid var(--vscode-editorWidget-border, var(--vscode-contrastBorder, var(--vscode-descriptionForeground)));
+  border-radius: 3px;
+}
+
+.node.outer {
+  border-color: var(--tone, var(--vscode-descriptionForeground));
+  box-shadow: inset 3px 0 0 var(--tone, var(--vscode-descriptionForeground));
+}
+
+.container {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 6px;
+  border: 1px dashed var(--vscode-descriptionForeground);
+  border-radius: 6px;
+}
+
+.template-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 5px 6px 6px;
+}
+
+.template-title {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  /* Korean breaks between words, not inside one. */
+  word-break: keep-all;
+}
+
+/* The name `spakky init --template` takes, after the title and quieter than it. */
+.template-name {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--vscode-descriptionForeground);
+  white-space: nowrap;
+}
+
+.template-run {
+  display: flex;
+  gap: var(--space-1);
+  align-items: baseline;
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--vscode-descriptionForeground);
+  /* Korean breaks between words, not inside one. */
+  word-break: keep-all;
+}
+
+.template-run .codicon {
+  flex: none;
+  font-size: 11px;
+}
+
+/* Plugins: chips by category. */
+.search {
+  width: 200px;
+  height: 24px;
+}
+
+/* The categories run on like words, each with its chips after its name, so seven of them take four lines. */
+.groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+}
+
+.group {
+  display: inline-flex;
+  gap: 6px;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.group-title {
+  display: inline-flex;
+  flex: none;
+  gap: 6px;
+  align-items: center;
+  font-size: 12px;
+  line-height: 22px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.chip {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  box-sizing: border-box;
+  height: 22px;
+  padding: 0 var(--space-2);
+  font: inherit;
+  font-size: 12px;
+  color: var(--vscode-foreground);
+  cursor: pointer;
+  background: var(--vscode-editorWidget-background);
+  border: 1px solid var(--vscode-editorWidget-border, var(--vscode-contrastBorder, transparent));
+  border-radius: 12px;
+}
+
+.chip .codicon {
+  font-size: 12px;
+}
+
+.chip .mark {
+  display: none;
+}
+
+.chip:hover,
+.chip.pointed {
+  background: var(--vscode-list-hoverBackground);
+  border-color: var(--tone);
+}
+
+.chip:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: 1px;
+}
+
+/* A chosen plugin has the colour of its category and a check mark. */
+.chip[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--tone) 22%, transparent);
+  border-color: var(--tone);
+}
+
+.chip[aria-pressed="true"] .mark {
+  display: inline-block;
+}
+
+.chip.locked {
+  cursor: default;
+}
+
+.none {
+  margin: var(--space-2) 0 0;
+  font-size: 12px;
+}
+
+/* What the plugin under the pointer or the focus adds. Two lines high whatever it says, so nothing below moves. */
+.detail {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 46px;
+  margin-top: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  font-size: 12px;
+  background: var(--vscode-editorWidget-background);
+  border: 1px solid var(--vscode-editorWidget-border, var(--vscode-contrastBorder, transparent));
+  border-radius: 4px;
+}
+
+.detail.empty {
+  color: var(--vscode-descriptionForeground);
+}
+
+.detail-text {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+}
+
+.detail-name {
+  display: inline-flex;
+  flex: none;
+  gap: 6px;
+  align-items: center;
+  font-weight: 600;
+}
+
+.detail-facts,
+.legend-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--space-4);
+  color: var(--vscode-descriptionForeground);
+}
+
+.detail-warning {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  min-width: 0;
+  color: var(--vscode-foreground);
+}
+
+.detail-warning span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail-warning .codicon:not(:first-child) {
+  margin-left: var(--space-2);
+}
+
+.stage .progress + .notice {
+  margin-top: var(--space-3);
+}
+
+.detail-warning .codicon {
+  color: var(--vscode-editorWarning-foreground);
+}
+
+.detail-fact,
+.legend-entry {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.detail-fact .codicon,
+.legend-entry .codicon {
+  font-size: 12px;
+}
+
+.legend-line {
+  font-size: 11px;
+}
+
+/* The one option that is a yes or no: a line of its own below the plugins. */
+.check {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin-top: var(--space-2);
+  cursor: pointer;
+}
+
+.check input {
+  flex: none;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  appearance: none;
+  cursor: pointer;
+  background: var(--vscode-checkbox-background, var(--vscode-input-background));
+  border: 1px solid var(--vscode-checkbox-border, var(--vscode-input-border, var(--vscode-contrastBorder, transparent)));
+  border-radius: 3px;
+}
+
+.check input:checked::after {
+  display: block;
+  font: normal 16px/16px codicon;
+  color: var(--vscode-checkbox-foreground, var(--vscode-foreground));
+  content: "\eab2";
+}
+
+.check input:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: 1px;
+}
+
+.check .hint {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The bar along the bottom: the whole width, opaque, and nothing scrolls under it. */
+.bar {
+  display: flex;
+  gap: var(--space-4);
+  align-items: center;
+  box-sizing: border-box;
+  min-height: var(--bar-height);
+  padding: var(--space-2) var(--space-5);
+  background: var(--vscode-sideBar-background, var(--vscode-editor-background));
+  border-top: 1px solid var(--vscode-panel-border, var(--line));
+}
+
+.bar-summary {
+  display: flex;
+  flex: 1;
+  gap: var(--space-4);
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.bar-fact {
+  display: inline-flex;
+  flex: none;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.bar-fact .codicon {
+  color: var(--vscode-descriptionForeground);
+}
+
+.bar-fact.path {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.bar-fact.path span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bar-actions {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+  align-items: center;
+  max-width: 60%;
+}
+
+.bar-status {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  min-width: 0;
+  margin-right: var(--space-2);
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.bar-status span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bar-status.error {
+  color: var(--vscode-errorForeground);
+}
+
+.button.primary {
+  min-height: 30px;
+  padding: var(--space-1) var(--space-4);
+  font-weight: 600;
+}
+
+/* Preview: what `spakky init --dry-run` lists, on tabs, in a column that scrolls by itself. */
+.preview {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  margin-bottom: var(--space-4);
+  overflow: hidden;
+  background: var(--vscode-editorWidget-background);
+  border: 1px solid var(--vscode-editorWidget-border, var(--vscode-contrastBorder, transparent));
+  border-radius: 4px;
+}
+
+.preview-title {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin: 0;
+  padding: var(--space-3) var(--space-4) var(--space-2);
+}
+
+.preview > .state,
+.preview > .notice {
+  margin: 0 var(--space-4) var(--space-4);
+}
+
+.preview > .state .codicon {
+  font-size: 28px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.preview-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.preview-body.stale {
+  opacity: 0.6;
+}
+
+.count {
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 16px;
+  letter-spacing: 0;
+  color: var(--vscode-badge-foreground);
+  background: var(--vscode-badge-background);
+  border: 1px solid var(--vscode-contrastBorder, transparent);
+  border-radius: 8px;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px var(--space-4);
+  margin: 0;
+  padding: 0 var(--space-4);
+  font-size: 12px;
+}
+
+.fact {
+  display: flex;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.fact.wide {
+  grid-column: 1 / -1;
+}
+
+.facts dt {
+  flex: none;
+  min-width: 56px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.facts dd {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tabs {
+  display: flex;
+  flex: none;
+  gap: var(--space-4);
+  margin-top: var(--space-2);
+  padding: 0 var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+
+.tab {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 0;
+  font: inherit;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--vscode-panelTitle-inactiveForeground, var(--vscode-descriptionForeground));
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+}
+
+.tab .code {
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.tab:hover {
+  color: var(--vscode-panelTitle-activeForeground, var(--vscode-foreground));
+}
+
+.tab.here {
+  color: var(--vscode-panelTitle-activeForeground, var(--vscode-foreground));
+  border-bottom-color: var(--vscode-panelTitle-activeBorder, var(--vscode-focusBorder));
+}
+
+.tab:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+
+.tab-panel {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.tab-panel > * {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The Files tab: the tree, and the text of the picked file next to it. */
+.files {
+  display: grid;
+  grid-template-columns: minmax(190px, 5fr) minmax(0, 9fr);
+}
+
+.files.tree-only {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.files-tree {
+  min-height: 0;
+  padding: var(--space-2) 0;
+  overflow: auto;
+  border-right: 1px solid var(--line);
+}
+
+.files.tree-only .files-tree {
+  border-right: 0;
+}
+
+.tree {
+  margin: 0;
+  padding: 0;
+  font-size: 12px;
+  list-style: none;
+}
+
+.tree-row {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0 var(--space-2) 0 6px;
+  font: inherit;
+  line-height: 22px;
+  color: inherit;
+  text-align: left;
+  white-space: nowrap;
+  background: none;
+  border: 0;
+}
+
+button.tree-row {
+  cursor: pointer;
+}
+
+button.tree-row:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+button.tree-row.here {
+  color: var(--vscode-list-activeSelectionForeground, var(--vscode-foreground));
+  background: var(--vscode-list-activeSelectionBackground, var(--vscode-list-hoverBackground));
+  outline: 1px solid var(--vscode-contrastActiveBorder, transparent);
+  outline-offset: -1px;
+}
+
+button.tree-row:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+
+.tree .codicon {
+  flex: none;
+  color: var(--vscode-descriptionForeground);
+}
+
+.tree .folder .codicon {
+  color: var(--vscode-symbolIcon-folderForeground, var(--vscode-descriptionForeground));
+}
+
+.tree-row.here .codicon {
+  color: inherit;
+}
+
+.tree-row span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.markers {
+  margin: var(--space-1) 0 0;
+  padding: 0 var(--space-3);
+  font-size: 12px;
+}
+
+.viewer {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.viewer-head {
+  flex: none;
+  padding: var(--space-1) var(--space-3);
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line);
+}
+
+.code-view {
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-1) 0;
+  overflow: auto;
+  font-family: var(--code-font);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: pre;
+  background: var(--vscode-editor-background);
+}
+
+.code-view:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+
+.line {
+  display: flex;
+}
+
+.line-number {
+  flex: none;
+  box-sizing: border-box;
+  width: 40px;
+  padding-right: var(--space-3);
+  color: var(--vscode-editorLineNumber-foreground, var(--vscode-descriptionForeground));
+  text-align: right;
+  user-select: none;
+}
+
+.line-text {
+  padding-right: var(--space-3);
+}
+
+/* A few kinds of token, in colours the theme has for values and symbols. */
+.tok-comment {
+  font-style: italic;
+  color: var(--vscode-descriptionForeground);
+}
+
+.tok-string {
+  color: var(--vscode-debugTokenExpression-string, inherit);
+}
+
+.tok-number {
+  color: var(--vscode-debugTokenExpression-number, inherit);
+}
+
+.tok-keyword {
+  color: var(--vscode-symbolIcon-keywordForeground, var(--vscode-debugTokenExpression-boolean, inherit));
+}
+
+.tok-decorator {
+  color: var(--vscode-symbolIcon-functionForeground, inherit);
+}
+
+.tok-name {
+  color: var(--vscode-debugTokenExpression-name, inherit);
+}
+
+/* The Dependencies tab. */
+.dependencies {
+  padding: var(--space-3) var(--space-4);
+  overflow: auto;
+}
+
+.dependency-group {
+  margin-bottom: var(--space-4);
+}
+
+.packages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.package {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 0 var(--space-2);
+  font-size: 12px;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+  background: color-mix(in srgb, var(--tone, transparent) 14%, transparent);
+  border: 1px solid var(--tone, var(--vscode-editorWidget-border, var(--vscode-contrastBorder, transparent)));
+  border-radius: 11px;
+}
+
+.dependencies .legend-line {
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--line);
+}
+
+/* The pyproject.toml tab. */
+.manifest {
+  display: flex;
+  flex-direction: column;
+}
+
+.manifest-note {
+  flex: none;
+  margin: 0;
+  padding: var(--space-1) var(--space-4);
+  font-size: 11px;
+  border-bottom: 1px solid var(--line);
+}
+
+/* What a change of the form added to the preview is lit for a moment. */
+.fresh {
+  animation: fresh 1.8s ease-out;
+}
+
+@keyframes fresh {
+  from {
+    background-color: var(--vscode-diffEditor-insertedTextBackground, var(--vscode-editor-findMatchHighlightBackground));
+    outline: 1px solid var(--vscode-contrastActiveBorder, transparent);
+  }
+
+  to {
+    outline: 1px solid transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fresh {
+    animation: none;
+  }
+}
+
+/* Creating, created, failed: the same two columns and the same bar as the form. */
+.stage-title {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.stage-title .codicon {
+  font-size: 20px;
+}
+
+.stage-title .passed {
+  color: var(--vscode-testing-iconPassed, var(--vscode-foreground));
+}
+
+.stage-title .failed {
+  color: var(--vscode-errorForeground);
+}
+
+.stage > p {
+  margin: 0 0 var(--space-3);
+}
+
+.stage h2 {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin-top: var(--space-4);
+}
+
+.stage > :first-child,
+.stage .progress h2 {
+  margin-top: 0;
+}
+
+.stage .progress {
+  margin-top: var(--space-3);
+}
+
+.stage .next-hint {
+  font-size: 12px;
+}
+
+/* The steps of `spakky init`: done, running, or not begun. */
+.steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--vscode-editorWidget-background);
+  border: 1px solid var(--vscode-editorWidget-border, var(--vscode-contrastBorder, transparent));
+  border-radius: 4px;
+}
+
+.step-row {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.step-row:first-child {
+  border-top: 0;
+}
+
+.step-row .codicon {
+  flex: none;
+  font-size: 16px;
+}
+
+.step-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.step-note {
+  flex: none;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.step-row.done .codicon {
+  color: var(--vscode-testing-iconPassed, var(--vscode-foreground));
+}
+
+.step-row.failed .codicon {
+  color: var(--vscode-errorForeground);
+}
+
+.step-row.waiting {
+  color: var(--vscode-descriptionForeground);
+}
+
+.step-row.running .step-text {
+  font-weight: 600;
+}
+
+/* What to do with the project next: one tile each, with the button that does it. */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: var(--space-2);
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  align-items: flex-start;
+  padding: var(--space-3);
+  background: var(--vscode-editorWidget-background);
+  border: 1px solid var(--vscode-editorWidget-border, var(--vscode-contrastBorder, transparent));
+  border-radius: 4px;
+}
+
+.tile-head {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  font-weight: 600;
+}
+
+.tile-head .codicon {
+  color: var(--vscode-textLink-foreground);
+}
+
+.tile-text {
+  flex: 1;
+  margin: 0 0 var(--space-2);
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-3) 0;
+}
+
+.output {
+  margin-top: var(--space-4);
+}
+
+.output summary {
+  margin-bottom: var(--space-2);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--vscode-descriptionForeground);
+  cursor: pointer;
+}
+
+.output summary:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+}
+
+.log {
+  box-sizing: border-box;
+  min-height: 96px;
+  max-height: 280px;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  overflow: auto;
+  font-size: 12px;
+  line-height: 18px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--vscode-textCodeBlock-background, var(--vscode-editorWidget-background));
+  border: 1px solid var(--vscode-editorWidget-border, var(--vscode-contrastBorder, transparent));
+  border-radius: 4px;
+}
+
+.log:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+}
+
+.stage .notice {
+  overflow-wrap: anywhere;
+}
+
+/* High contrast: a border says what a tint says elsewhere. */
+.vscode-high-contrast .chip[aria-pressed="true"],
+.vscode-high-contrast-light .chip[aria-pressed="true"] {
+  padding: 0 7px;
+  background: transparent;
+  border-color: var(--vscode-contrastActiveBorder);
+  border-width: 2px;
+}
+
+.vscode-high-contrast .diagram,
+.vscode-high-contrast-light .diagram,
+.vscode-high-contrast .package,
+.vscode-high-contrast-light .package {
+  background: transparent;
+}
+
+.vscode-high-contrast .package,
+.vscode-high-contrast-light .package {
+  border-color: var(--vscode-contrastBorder);
+}
+
+/* A narrow editor group: the preview goes below the form and the page scrolls as one; the bar stays. */
+@media (max-width: 900px) {
+  .body {
+    display: block;
+    overflow-y: auto;
+  }
+
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .form {
+    padding-right: 0;
+    overflow: visible;
+  }
+
+  .tab-panel {
+    height: 420px;
+  }
+
+  .bar {
+    padding: var(--space-2) var(--space-4);
+  }
+
+  .bar-summary .bar-fact:not(.path) {
+    display: none;
+  }
+}
+
+@media (max-width: 700px) {
+  .names {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 76px;
+  }
+
+  .location {
+    grid-column: 1 / -1;
+    margin-top: var(--space-2);
+  }
+}
+
+@media (max-width: 520px) {
+
+  .section-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .search {
+    width: 100%;
+  }
+
+  .files {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 160px minmax(0, 1fr);
+  }
+
+  .files-tree {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+}

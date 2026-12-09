@@ -55,8 +55,18 @@ def test_extensions_changed_core_package_source_expect_true() -> None:
     )
 
 
+def test_extensions_changed_plugin_metadata_file_expect_true() -> None:
+    """The catalog test compares the built-in plugin list with each package's metadata file."""
+    assert detect_ci_changes.extensions_changed(
+        {"plugins/spakky-fastapi/src/spakky/plugins/fastapi/spakky-plugin.toml"}
+    )
+    assert detect_ci_changes.extensions_changed(
+        {"core/spakky-data/src/spakky/data/spakky-plugin.toml"}
+    )
+
+
 def test_extensions_changed_non_python_file_in_package_source_expect_false() -> None:
-    """The catalog test reads only the Python files of a package's source."""
+    """The catalog test reads only the Python files and the metadata file of a package's source."""
     assert not detect_ci_changes.extensions_changed(
         {"plugins/spakky-fastapi/src/spakky/plugins/fastapi/py.typed"}
     )
