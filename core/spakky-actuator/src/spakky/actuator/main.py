@@ -8,6 +8,7 @@ from spakky.core.pod.annotations.pod import Pod
 from spakky.actuator.config import ActuatorConfig
 from spakky.actuator.contributors import StartupReportInfoContributor
 from spakky.actuator.interfaces.contributor import IInfoContributor
+from spakky.actuator.pods import ActuatorPodsService
 from spakky.actuator.post_processor import ActuatorExtensionPostProcessor
 from spakky.actuator.registry import ActuatorExtensionRegistry
 from spakky.actuator.service import ActuatorAggregationService
@@ -24,6 +25,7 @@ def initialize(app: SpakkyApplication) -> None:
     app.add(_startup_report_info_contributor(app))
     app.add(ActuatorExtensionPostProcessor)
     app.add(ActuatorAggregationService)
+    app.add(ActuatorPodsService)
 
 
 def _startup_report_info_contributor(

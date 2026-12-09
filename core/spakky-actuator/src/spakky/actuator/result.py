@@ -108,6 +108,58 @@ class ActuatorInfoResult(Immutable):
         return cls(info=_sorted_mapping(info))
 
 
+type PodName = str
+type PodModuleName = str
+type PodQualifiedName = str
+type DependencyParameterName = str
+
+
+class PodScopeName(StrEnum):
+    """Scope of a Pod as the actuator reports it."""
+
+    SINGLETON = "singleton"
+    PROTOTYPE = "prototype"
+    CONTEXT = "context"
+
+
+class PodDependencyResult(Immutable):
+    """The Pods one constructor parameter received in the running container."""
+
+    parameter: DependencyParameterName
+    pods: tuple[PodName, ...]
+    """Names of the injected Pods; empty when an optional dependency had none."""
+
+
+class PodResult(Immutable):
+    """One registered Pod and what the running container did with it."""
+
+    name: PodName
+    module: PodModuleName
+    """Module that declares the decorated class or function."""
+    qualname: PodQualifiedName
+    """Qualified name of the decorated class or function within its module."""
+    scope: PodScopeName
+    instantiated: bool
+    """Whether the container has created an instance of this Pod."""
+    elapsed_seconds: float | None = None
+    """Seconds the latest instantiation took; None while not instantiated."""
+    instantiation_count: int = 0
+    dependencies: tuple[PodDependencyResult, ...] = field(default_factory=tuple)
+    """What each parameter received in the latest instantiation; empty while
+    not instantiated."""
+
+
+class ActuatorPodsResult(Immutable):
+    """Every Pod of the running container, ordered by name."""
+
+    pods: tuple[PodResult, ...] = field(default_factory=tuple)
+
+    @classmethod
+    def from_pods(cls, pods: tuple[PodResult, ...]) -> Self:
+        """Create a deterministic result ordered by Pod name."""
+        return cls(pods=tuple(sorted(pods, key=lambda pod: pod.name)))
+
+
 def _sorted_mapping(values: Mapping[str, object] | None) -> dict[str, object]:
     if values is None:
         return {}
