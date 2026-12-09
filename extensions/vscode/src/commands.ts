@@ -4,13 +4,13 @@ import { Cli, CliError } from "./cli";
 import { CatalogKind, GenerateReport } from "./cliModel";
 import { CATEGORY_TITLES, fileToOpen, groupKinds, missingPlugins, pathArgument, pluginToAdd } from "./generateKinds";
 import { isImageTag, NAME_PROBLEMS, nameProblem } from "./names";
-import { categoryTitle } from "./pluginGroups";
+import { categoryOf, isCommunity } from "./pluginGroups";
 import { Project, ProjectStore } from "./projects";
 import { curlOf, urlOf } from "./routeGroups";
 import { Runner } from "./runner";
 import { INSTALL_COMMAND } from "./server";
 import { localized, t } from "./text";
-import { checkSummary, ViewRow } from "./views";
+import { checkSummary, COMMUNITY_ICON, ViewRow } from "./views";
 
 const SHOW_OUTPUT = "Show Output";
 const COPY_INSTALL_COMMAND = "Copy Install Command";
@@ -142,6 +142,11 @@ async function addPlugins(tools: Tools, project: Project, names: readonly string
     const added = report.added.length > 0 ? t("Added {0}.", report.added.join(", ")) : t("Nothing to add: {0} already there.", report.unchanged.join(", "));
     const env = report.env.length > 0 ? " " + t("{0} variables were written to .env.example.", report.env.length) : "";
     void vscode.window.showInformationMessage(`Spakky: ${added}${env}`);
+    if (report.community && report.community.length > 0) {
+      void vscode.window.showWarningMessage(
+        t("Spakky: {0} is a community plugin. The Spakky project has not verified it.", report.community.join(", ")),
+      );
+    }
     return true;
   } catch (error) {
     await showFailure(tools, error);
@@ -172,11 +177,15 @@ async function chooseAndAddPlugins(tools: Tools, row?: ViewRow): Promise<void> {
     }
     if (item.category !== category) {
       category = item.category;
-      items.push({ label: t(categoryTitle(category)), kind: vscode.QuickPickItemKind.Separator });
+      items.push({ label: categoryOf(catalog, category).title, kind: vscode.QuickPickItemKind.Separator });
     }
+    const notes = [
+      isCommunity(item) ? `$(${COMMUNITY_ICON}) ${t("community, not verified by the Spakky project")}` : "",
+      item.needs_service ? `$(server) ${t("needs a running {0}", item.needs_service)}` : "",
+    ].filter(Boolean);
     items.push({
       label: item.name,
-      description: item.needs_service ? `$(server) ${t("needs a running {0}", item.needs_service)}` : undefined,
+      description: notes.length > 0 ? notes.join("  ") : undefined,
       detail: localized(item.description),
       name: item.name,
     });

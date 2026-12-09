@@ -1,7 +1,7 @@
 import * as path from "path";
 import * as vscode from "vscode";
 import { Cli, CliError } from "./cli";
-import { Catalog, CheckReport, InfoProject, InfoReport, Route } from "./cliModel";
+import { Catalog, CatalogPackage, CheckReport, InfoProject, InfoReport, Route } from "./cliModel";
 import { isSpakkyProject } from "./runState";
 
 const MANIFEST = "pyproject.toml";
@@ -22,6 +22,8 @@ export interface Project {
   /** Version of the `spakky` executable that answered. */
   cliVersion: string;
   routes: Route[];
+  /** Plugins installed in the project's environment that the plugin list does not have. */
+  installed: CatalogPackage[];
   /** Why the routes could not be read, in the command's words. */
   routesError?: string;
 }
@@ -119,6 +121,15 @@ export class ProjectStore implements vscode.Disposable {
     }
   }
 
+  /** The plugins in the project's environment that no list knows; none when the command cannot say. */
+  private async installedOf(directory: string): Promise<CatalogPackage[]> {
+    try {
+      return await this.cli.installedPlugins(directory);
+    } catch {
+      return [];
+    }
+  }
+
   /** Finds the projects and asks the command about each. */
   async refresh(): Promise<void> {
     const turn = ++this.reading;
@@ -141,6 +152,7 @@ export class ProjectStore implements vscode.Disposable {
           info: report.project,
           cliVersion: report.cli.version,
           routes: [],
+          installed: await this.installedOf(directory),
         };
         await this.readRoutes(project);
         projects.push(project);

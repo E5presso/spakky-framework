@@ -1,4 +1,5 @@
 import { Catalog, CatalogPackage, InfoProject } from "./cliModel";
+import { localized } from "./text";
 
 /** One package of the Plugins view. */
 export interface PluginRow {
@@ -40,24 +41,30 @@ function byCategory(rows: PluginRow[]): PluginCategory[] {
 /**
  * Sorts the packages of the catalog into what the project has and what it can add, in the
  * order of the catalog: the plugins first, the core packages last. What it can add is by category.
+ *
+ * `installed` are the plugins found in the project's environment that no list knows; they are
+ * part of what the project has.
  */
-export function pluginSections(catalog: Catalog, project: InfoProject): PluginSections {
+export function pluginSections(catalog: Catalog, project: InfoProject, installed: readonly CatalogPackage[] = []): PluginSections {
   const packages = new Map(project.packages.map((item) => [item.name, item]));
-  const rows = [...catalog.plugins, ...catalog.core].map((item): PluginRow => {
+  const listed = new Set([...catalog.plugins, ...catalog.core].map((item) => item.package));
+  const unlisted = installed.filter((item) => !listed.has(item.package));
+  const rows = [...catalog.plugins, ...unlisted, ...catalog.core].map((item): PluginRow => {
     const found = packages.get(item.package);
+    const present = found !== undefined || unlisted.includes(item);
     return {
       package: item,
-      version: found ? (found.version ?? found.requirement) : null,
-      installed: found !== undefined,
+      version: found ? (found.version ?? found.requirement ?? item.version ?? null) : present ? (item.version ?? null) : null,
+      installed: present,
       transitive: found !== undefined && found.requirement === null,
     };
   });
-  const installed = rows.filter((row) => row.installed);
+  const has = rows.filter((row) => row.installed);
   const available = rows.filter((row) => !row.installed);
   return {
-    installed,
+    installed: has,
     available: byCategory(available),
-    installedCount: installed.length,
+    installedCount: has.length,
     availableCount: available.length,
   };
 }
@@ -108,25 +115,47 @@ export function frameworkVersion(project: InfoProject): string | null {
   return framework ? (framework.version ?? framework.requirement) : null;
 }
 
-/** How the editor shows each category of the catalog; one it does not know keeps its own name. */
-const CATEGORIES: Record<string, { title: string; icon: string }> = {
-  web: { title: "Web", icon: "globe" },
-  cli: { title: "CLI", icon: "terminal" },
-  data: { title: "Data", icon: "database" },
-  messaging: { title: "Messaging", icon: "mail" },
-  security: { title: "Security", icon: "shield" },
-  observability: { title: "Observability", icon: "pulse" },
-  agent: { title: "AI Agents", icon: "hubot" },
-  core: { title: "Core", icon: "package" },
-};
+const UNKNOWN_CATEGORY_ICON = "extensions";
+const COMMUNITY = "community";
 
-export const CATEGORY_NAMES: readonly string[] = Object.values(CATEGORIES).map((category) => category.title);
-
-/** English title of a plugin category; callers hand it to `t`. */
-export function categoryTitle(category: string): string {
-  return CATEGORIES[category]?.title ?? category;
+/**
+ * How a plugin category is shown: the title and icon `spakky catalog` gives it. A category
+ * the catalog does not list (a plugin installed in the project may name its own) keeps its name.
+ */
+export function categoryOf(catalog: Catalog, name: string): { title: string; icon: string } {
+  const category = catalog.categories?.find((candidate) => candidate.name === name);
+  return category ? { title: localized(category.title), icon: category.icon } : { title: name, icon: UNKNOWN_CATEGORY_ICON };
 }
 
-export function categoryIcon(category: string): string {
-  return CATEGORIES[category]?.icon ?? "extensions";
+/** Whether a package was published outside the Spakky repository, which the project does not verify. */
+export function isCommunity(item: CatalogPackage): boolean {
+  return item.publisher === COMMUNITY;
 }
+
+/** Which plugin list the catalog was read from, as words for `t` with their values. */
+export function listSource(catalog: Catalog): { text: string; values: string[] }[] {
+  const list = catalog.list;
+  if (!list) {
+    return [];
+  }
+  const lines: { text: string; values: string[] }[] = [];
+  if (list.source === "online") {
+    lines.push({ text: "The plugin list was downloaded from {0}.", values: [list.url ?? ""] });
+  } else if (list.source === "cache") {
+    lines.push({ text: "The plugin list is the copy downloaded earlier from {0}.", values: [list.url ?? ""] });
+  } else {
+    lines.push({ text: "The plugin list is the one built into spakky.", values: [] });
+  }
+  if (list.problem) {
+    lines.push({ text: "It could not be downloaded: {0}", values: [list.problem] });
+  }
+  return lines;
+}
+
+/** English words of `listSource`; `t` receives them through the Plugins view. */
+export const LIST_SOURCE_TEXTS = [
+  "The plugin list was downloaded from {0}.",
+  "The plugin list is the copy downloaded earlier from {0}.",
+  "The plugin list is the one built into spakky.",
+  "It could not be downloaded: {0}",
+];

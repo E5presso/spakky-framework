@@ -1,5 +1,6 @@
 import { Catalog, CatalogPackage, InitReport } from "./cliModel";
 import { NameProblem, nameProblem } from "./names";
+import { categoryOf, isCommunity } from "./pluginGroups";
 import { localized } from "./text";
 
 /** One plugin of the new-project form. */
@@ -12,11 +13,15 @@ export interface PluginChoice {
   core: string[];
   /** The server an application with it needs running, if any. */
   needsService?: string;
+  /** Published outside the Spakky repository; the project has not verified it. */
+  community: boolean;
 }
 
 /** The plugins of one category, in the order of the catalog. */
 export interface PluginGroup {
   category: string;
+  /** The name of the category in the display language, as the catalog has it. */
+  title: string;
   /** Which colour of the page's palette marks the category: its place among the categories. */
   tone: number;
   plugins: PluginChoice[];
@@ -53,7 +58,7 @@ export function formModel(catalog: Catalog): FormModel {
   for (const plugin of catalog.plugins) {
     let group = groups.find((candidate) => candidate.category === plugin.category);
     if (!group) {
-      group = { category: plugin.category, tone: groups.length, plugins: [] };
+      group = { category: plugin.category, title: categoryOf(catalog, plugin.category).title, tone: groups.length, plugins: [] };
       groups.push(group);
     }
     group.plugins.push(choice(plugin));
@@ -63,7 +68,8 @@ export function formModel(catalog: Catalog): FormModel {
     const first = catalog.plugins.find((plugin) => plugin.name === template.plugins[0]);
     // A catalog older than these words still has a description of the template and of the run kind.
     return {
-      steps: stereotypesOf(template.example ?? template.description),
+      // The English sentence is read; every language names the same decorators.
+      steps: stereotypesOf((template.example ?? template.description).en),
       tone: groups.find((group) => group.category === first?.category)?.tone,
       name: template.name,
       title: localized(template.title ?? template.description),
@@ -89,6 +95,7 @@ function choice(plugin: CatalogPackage): PluginChoice {
     package: plugin.package,
     core: plugin.core,
     needsService: plugin.needs_service,
+    community: isCommunity(plugin),
   };
 }
 

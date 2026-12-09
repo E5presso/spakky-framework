@@ -328,12 +328,15 @@
     const node = element("button", `chip ${tone(group.tone)}`);
     node.type = "button";
     node.dataset.name = plugin.name;
-    node.dataset.search = `${plugin.name} ${plugin.package} ${plugin.description} ${plugin.needsService ?? ""}`.toLowerCase();
+    node.dataset.search = `${plugin.name} ${plugin.package} ${plugin.description} ${plugin.needsService ?? ""} ${plugin.community ? "community" : ""}`.toLowerCase();
     node.setAttribute("aria-describedby", "plugin-detail");
     node.append(icon("check"), element("span", "code", plugin.name));
     node.firstChild.classList.add("mark");
     if (plugin.needsService) {
       node.append(icon("server"));
+    }
+    if (plugin.community) {
+      node.append(icon("unverified"));
     }
     node.addEventListener("click", () => {
       if (locked(plugin.name)) {
@@ -362,6 +365,11 @@
     return allPlugins().filter((item) => selected(item.name));
   }
 
+  /** What is said of chosen plugins that were published outside the Spakky repository. */
+  function communityNotice(names) {
+    return t("Community plugins, not verified by the Spakky project: {0}", names.join(", "));
+  }
+
   /** One fact of a plugin below its description: an icon and a few words. */
   function detailFact(iconName, ...parts) {
     const fact = element("span", "detail-fact");
@@ -377,13 +385,19 @@
     if (!plugin) {
       // With a plugin that needs a server chosen, that is what there is to say; else how to read about one.
       const services = [...new Set(chosenPlugins().map((item) => item.needsService).filter(Boolean))];
-      const how = element("span", services.length > 0 ? "detail-warning" : "");
+      const unverified = chosenPlugins().filter((item) => item.community).map((item) => item.name);
+      const how = element("span", services.length + unverified.length > 0 ? "detail-warning" : "");
       if (services.length > 0) {
         how.append(
           icon("warning"),
           element("span", "", t("The application connects to {0} when it starts, so it needs it running.", services.join(", "))),
         );
-      } else {
+      }
+      if (unverified.length > 0) {
+        how.append(icon("unverified"), element("span", "", communityNotice(unverified)));
+      }
+      how.title = how.textContent;
+      if (services.length + unverified.length === 0) {
         how.textContent = t("Point at a plugin, or move to it with the arrow keys, to read what it adds.");
       }
       const legend = element("span", "legend-line");
@@ -391,6 +405,8 @@
         ["check", t("Selected")],
         ["lock", t("Required by the template")],
         ["server", t("Needs a running server")],
+        // Said only when the list has such a plugin.
+        ...(allPlugins().some((item) => item.community) ? [["unverified", t("Community, not verified")]] : []),
       ]) {
         const entry = element("span", "legend-entry");
         entry.append(icon(name), words);
@@ -414,6 +430,9 @@
     }
     if (locked(plugin.name)) {
       facts.append(detailFact("lock", t("Required by the {0} template", state.values.template)));
+    }
+    if (plugin.community) {
+      facts.append(detailFact("unverified", t("Community plugin, not verified by the Spakky project")));
     }
     form.detail.append(first, facts);
   }
@@ -1222,9 +1241,16 @@
       nextCard("extensions", t("Add plugins"), t("A database, messaging, security, tracing."), t("Open Plugins"), "plugins"),
     );
     const open = button(t("Open in New Window"), "button primary", () => send({ type: "open", how: "new" }), "empty-window");
+    const parts = [progress, nextTitle, nextHint, next, output(false)];
+    const unverified = chosenPlugins().filter((item) => item.community).map((item) => item.name);
+    if (unverified.length > 0) {
+      const notice = element("div", "notice warning");
+      notice.append(icon("unverified"), element("span", "", communityNotice(unverified)));
+      parts.splice(1, 0, notice);
+    }
     shell(
       stageHead("pass-filled", "passed", t("{0} is ready", report.project)),
-      stageMain(progress, nextTitle, nextHint, next, output(false)),
+      stageMain(...parts),
       previewAside(preview),
       actionBar(
         barSummary(report.preview),

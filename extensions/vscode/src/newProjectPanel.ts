@@ -6,7 +6,6 @@ import { Catalog, InitReport } from "./cliModel";
 import { CONFIGURATION_SECTION, SERVER_SETTING } from "./locate";
 import { NAME_PROBLEMS } from "./names";
 import { NEXT_STEPS, NextStep, PendingStep } from "./nextStep";
-import { categoryTitle } from "./pluginGroups";
 import { formModel, formProblem, FormValues, preview, readFormValues } from "./projectForm";
 import { t } from "./text";
 import { pageOptions, pageShell } from "./webview";
@@ -24,14 +23,17 @@ const PAGE_WORDS = [
   "{0} plugins",
   "{0} file",
   "{0} files",
+  "Community plugins, not verified by the Spakky project: {0}",
   "The application connects to {0} when it starts, so it needs it running.",
   "Point at a plugin, or move to it with the arrow keys, to read what it adds.",
   "Selected",
   "Required by the template",
   "Needs a running server",
+  "Community, not verified",
   "Comes with {0}",
   "Needs a running {0}",
   "Required by the {0} template",
+  "Community plugin, not verified by the Spakky project",
   "New Spakky Project",
   "The preview shows what spakky init will write.",
   "Basics",
@@ -250,10 +252,7 @@ export class NewProjectPanel implements vscode.Disposable {
     this.post({
       type: "catalog",
       directory: this.directory,
-      model: {
-        templates: model.templates,
-        groups: model.groups.map((group) => ({ ...group, title: t(categoryTitle(group.category)) })),
-      },
+      model,
     });
   }
 

@@ -383,6 +383,8 @@ h1 {
 .template-title {
   font-weight: 600;
   line-height: 18px;
+  /* Korean breaks between words, not inside one. */
+  word-break: keep-all;
 }
 
 /* The name `spakky init --template` takes, after the title and quieter than it. */
@@ -540,10 +542,25 @@ h1 {
 }
 
 .detail-warning {
-  display: inline-flex;
+  display: flex;
   gap: var(--space-1);
   align-items: center;
+  min-width: 0;
   color: var(--vscode-foreground);
+}
+
+.detail-warning span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail-warning .codicon:not(:first-child) {
+  margin-left: var(--space-2);
+}
+
+.stage .progress + .notice {
+  margin-top: var(--space-3);
 }
 
 .detail-warning .codicon {

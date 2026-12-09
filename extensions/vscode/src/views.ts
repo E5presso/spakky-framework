@@ -1,7 +1,7 @@
 import * as path from "path";
 import * as vscode from "vscode";
-import { CheckReport, Route, configuredRun } from "./cliModel";
-import { categoryIcon, categoryTitle, frameworkVersion, PluginRow, pluginSections, versionWarnings } from "./pluginGroups";
+import { Catalog, CheckReport, Route, configuredRun } from "./cliModel";
+import { categoryOf, frameworkVersion, isCommunity, listSource, PluginRow, pluginSections, versionWarnings } from "./pluginGroups";
 import { findingWords } from "./findings";
 import { Project, ProjectsState } from "./projects";
 import { groupRoutes, handlerOf, hasRequest, opensInBrowser, titleOf } from "./routeGroups";
@@ -25,6 +25,8 @@ const MUTED_COLOR = "descriptionForeground";
 const FOCUS_PLUGINS_COMMAND = "spakky.plugins.focus";
 const PYPI_PROJECT = "https://pypi.org/project/";
 const CORE_CATEGORY = "core";
+/** Codicon of a plugin published outside the Spakky repository. */
+export const COMMUNITY_ICON = "unverified";
 
 function plugins(count: number): string {
   return count === 1 ? t("{0} plugin", count) : t("{0} plugins", count);
@@ -404,18 +406,22 @@ export function endpointRows(
   return several ? rows.filter((row) => row.children.length > 0 || !filter) : (rows[0]?.children ?? []);
 }
 
-function pluginRow(project: Project, row: PluginRow): ViewRow {
+function pluginRow(project: Project, row: PluginRow, catalog: Catalog): ViewRow {
   const item = row.package;
   const core = item.category === CORE_CATEGORY;
+  const community = isCommunity(item);
   // A row of what the project has says its version; a row of what it can add says what it is.
   const description = row.installed
-    ? [row.version ?? "", row.transitive ? t("transitive") : ""].filter(Boolean).join(" · ")
-    : localized(item.description);
+    ? [row.version ?? "", row.transitive ? t("transitive") : "", community ? t("community") : ""].filter(Boolean).join(" · ")
+    : [community ? t("community") : "", localized(item.description)].filter(Boolean).join(" · ");
   const lines = [
     `**${item.name}**${row.version ? ` \`${row.version}\`` : ""}`,
     localized(item.description),
     `$(package) [${item.package}](${PYPI_PROJECT}${item.package}/)`,
   ];
+  if (community) {
+    lines.push(`$(${COMMUNITY_ICON}) ${t("Community plugin: the Spakky project has not verified it.")}`);
+  }
   if (row.transitive) {
     lines.push(`$(indent) ${t("Installed because another package needs it; pyproject.toml does not name it.")}`);
   }
@@ -435,7 +441,7 @@ function pluginRow(project: Project, row: PluginRow): ViewRow {
     [],
     {
       description,
-      icon: row.transitive ? "indent" : item.needs_service ? "server" : categoryIcon(item.category),
+      icon: row.transitive ? "indent" : community ? COMMUNITY_ICON : item.needs_service ? "server" : categoryOf(catalog, item.category).icon,
       // The plugins the project chose stand out; what came along with them, and what it does not have, is dimmed.
       color: row.installed && !core && !row.transitive ? undefined : MUTED_COLOR,
       context,
@@ -446,15 +452,17 @@ function pluginRow(project: Project, row: PluginRow): ViewRow {
 }
 
 /** Rows of the Plugins view: what a project has in one list, and what it can add by category. */
-export function pluginRows(projects: readonly Project[], catalog: Parameters<typeof pluginSections>[0]): ViewRow[] {
+export function pluginRows(projects: readonly Project[], catalog: Catalog): ViewRow[] {
   const several = projects.length > 1;
+  // Where the list of what can be added came from, and why not from the network when it did not.
+  const source = listSource(catalog).map((line) => t(line.text, ...line.values));
   const rows = projects.map((project) => {
-    const sections = pluginSections(catalog, project.info);
+    const sections = pluginSections(catalog, project.info, project.installed);
     const base = `plugins:${project.directory}`;
     const installed = new Row<RowData>(
       `${base}/installed`,
       t("Installed"),
-      sections.installed.map((row) => pluginRow(project, row)),
+      sections.installed.map((row) => pluginRow(project, row, catalog)),
       { description: `${sections.installedCount}`, icon: "pass", expanded: true, context: "spakky.plugins.installed" },
       { project },
     );
@@ -465,13 +473,19 @@ export function pluginRows(projects: readonly Project[], catalog: Parameters<typ
         (category) =>
           new Row<RowData>(
             `${base}/available/category:${category.category}`,
-            t(categoryTitle(category.category)),
-            category.rows.map((row) => pluginRow(project, row)),
-            { description: `${category.rows.length}`, icon: categoryIcon(category.category), expanded: false },
+            categoryOf(catalog, category.category).title,
+            category.rows.map((row) => pluginRow(project, row, catalog)),
+            { description: `${category.rows.length}`, icon: categoryOf(catalog, category.category).icon, expanded: false },
             { project },
           ),
       ),
-      { description: `${sections.availableCount}`, icon: "cloud-download", expanded: true, context: "spakky.plugins.available" },
+      {
+        description: `${sections.availableCount}`,
+        icon: "cloud-download",
+        expanded: true,
+        context: "spakky.plugins.available",
+        tooltip: source.length > 0 ? new vscode.MarkdownString(source.join("\n\n")) : undefined,
+      },
       { project },
     );
     return new Row<RowData>(

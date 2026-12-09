@@ -2,6 +2,7 @@ import { spawn } from "child_process";
 import {
   AddReport,
   Catalog,
+  CatalogPackage,
   CheckReport,
   GenerateReport,
   InfoReport,
@@ -135,6 +136,8 @@ export interface Progress {
 }
 
 const CONTENTS_FLAG = "--contents";
+/** `source` of a catalog package that was found in the project's environment only. */
+const INSTALLED_SOURCE = "installed";
 
 /** What the form of a new project holds; `initArguments` turns it into the command line. */
 export interface InitRequest {
@@ -262,13 +265,22 @@ export class Cli {
     });
   }
 
-  /** The catalog is compiled into the executable, so it is read once per executable. */
+  /** The catalog is read once per executable; `reset` and a refresh of the views read it again. */
   catalog(): Promise<Catalog> {
     this.catalogRead ??= this.run<Catalog>(["catalog", "--json"]).catch((error) => {
       this.catalogRead = undefined;
       throw error;
     });
     return this.catalogRead;
+  }
+
+  /**
+   * The plugins installed in a project's environment that no plugin list has: `spakky catalog
+   * --project` marks them with the source `installed`.
+   */
+  async installedPlugins(project: string): Promise<CatalogPackage[]> {
+    const catalog = await this.run<Catalog>(["catalog", "--project", project, "--json"]);
+    return catalog.plugins.filter((item) => item.source === INSTALLED_SOURCE);
   }
 
   /** Forgets the catalog, for when another executable is used from now on. */
