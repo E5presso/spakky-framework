@@ -285,7 +285,13 @@
     picture.append(top);
     for (const name of inner) {
       const row = element("div", "diagram-row inner");
-      row.append(element("span", "elbow"), diagramNode(name));
+      row.append(element("span", "elbow"));
+      if (choice.eventDriven.includes(name)) {
+        // An event goes this way, not a call: a dashed line with the mark of an event on it.
+        row.classList.add("by-event");
+        row.append(icon("zap"));
+      }
+      row.append(diagramNode(name));
       picture.append(row);
     }
     return picture;

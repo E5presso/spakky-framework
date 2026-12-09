@@ -42,6 +42,8 @@ export interface TemplateChoice {
   runSummary: string;
   /** The stereotypes the example code is made of, outermost first (`ApiController`, `UseCase`). */
   steps: string[];
+  /** Those of `steps` an event reaches instead of a call (`EventHandler`). */
+  eventDriven: string[];
   /** The tone of the category of the template's first plugin; undefined for a template without one. */
   tone?: number;
 }
@@ -70,6 +72,7 @@ export function formModel(catalog: Catalog): FormModel {
     return {
       // The English sentence is read; every language names the same decorators.
       steps: stereotypesOf((template.example ?? template.description).en),
+      eventDriven: template.event_driven ?? [],
       tone: groups.find((group) => group.category === first?.category)?.tone,
       name: template.name,
       title: localized(template.title ?? template.description),

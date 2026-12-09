@@ -15,6 +15,8 @@ export interface CatalogTemplate {
   title?: LocalizedText;
   /** The code the project starts with, as one sentence. */
   example?: LocalizedText;
+  /** The classes `example` names that an event reaches instead of a call (`EventHandler`). */
+  event_driven?: string[];
   /** Codicon name. */
   icon: string;
   plugins: string[];

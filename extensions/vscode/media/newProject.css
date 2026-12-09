@@ -226,10 +226,15 @@ h1 {
 }
 
 /* Templates: one card each, chosen like a radio button; the picture on the left, the words on the right. */
+/* Cards wrap, and those of the last line share its width: an odd one out is not left beside a gap. */
 .templates {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
+}
+
+.template {
+  flex: 1 1 250px;
 }
 
 .template {
@@ -343,6 +348,22 @@ h1 {
   border-left: 1px solid var(--vscode-descriptionForeground);
   border-bottom-left-radius: 4px;
   transform: translateY(-4px);
+}
+
+/* The dashed line, the mark of an event and the longest name fit the width of the picture. */
+.diagram-row.by-event {
+  padding-left: 10px;
+}
+
+.diagram-row.by-event .elbow {
+  border-bottom-style: dashed;
+  border-left-style: dashed;
+}
+
+.diagram-row.by-event .codicon {
+  margin-right: 2px;
+  font-size: 11px;
+  color: var(--tone, var(--vscode-descriptionForeground));
 }
 
 .node {

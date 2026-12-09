@@ -6,7 +6,7 @@ import { Catalog, InitReport } from "./cliModel";
 import { CONFIGURATION_SECTION, SERVER_SETTING } from "./locate";
 import { NAME_PROBLEMS } from "./names";
 import { NEXT_STEPS, NextStep, PendingStep } from "./nextStep";
-import { formModel, formProblem, FormValues, preview, readFormValues } from "./projectForm";
+import { FormModel, formModel, formProblem, FormValues, preview, readFormValues } from "./projectForm";
 import { t } from "./text";
 import { pageOptions, pageShell } from "./webview";
 
@@ -136,6 +136,8 @@ function messageOf(error: unknown): string {
 export class NewProjectPanel implements vscode.Disposable {
   private panel: vscode.WebviewPanel | undefined;
   private catalog: Catalog | undefined;
+  /** What the page was last drawn from; the extension's tests read it. */
+  catalogModel: FormModel | undefined;
   private directory: string;
   private running: AbortController | undefined;
   private readonly createdEmitter = new vscode.EventEmitter<InitReport>();
@@ -249,6 +251,7 @@ export class NewProjectPanel implements vscode.Disposable {
       return;
     }
     const model = formModel(this.catalog);
+    this.catalogModel = model;
     this.post({
       type: "catalog",
       directory: this.directory,
