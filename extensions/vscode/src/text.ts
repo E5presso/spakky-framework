@@ -31,8 +31,20 @@ export function language(): Language {
 export type LocalizedText = { en: string } & Partial<Record<Language, string>>;
 
 /** Returns the text in the chosen language, or in English when it is not written in that one. */
-export function localized(text: LocalizedText): string {
-  return text[current] ?? text.en;
+export function localized(text: LocalizedText | string): string {
+  // A command line older than the localized catalog prints the English text alone.
+  if (typeof text === "string") {
+    return text;
+  }
+  return text[current] || text.en;
+}
+
+/**
+ * Escapes text for a Markdown tooltip, so that a description written by the author of a
+ * third-party plugin shows as written: no links, images, emphasis or `$(icon)`.
+ */
+export function plainMarkdown(text: string): string {
+  return text.replace(/[\\`*_{}[\]()#+\-.!|<>~$]/g, (character) => `\\${character}`);
 }
 
 /**

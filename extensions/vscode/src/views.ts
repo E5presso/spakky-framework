@@ -6,7 +6,7 @@ import { findingWords } from "./findings";
 import { Project, ProjectsState } from "./projects";
 import { groupRoutes, handlerOf, hasRequest, opensInBrowser, titleOf } from "./routeGroups";
 import { AppStatus } from "./runState";
-import { localized, t } from "./text";
+import { localized, plainMarkdown, t } from "./text";
 import { Row } from "./tree";
 
 /** What the commands of a row work on. */
@@ -374,7 +374,7 @@ function pluginRow(project: Project, row: PluginRow, catalog: Catalog): ViewRow 
     : [community ? t("community") : "", localized(item.description)].filter(Boolean).join(" · ");
   const lines = [
     `**${item.name}**${row.version ? ` \`${row.version}\`` : ""}`,
-    localized(item.description),
+    plainMarkdown(localized(item.description)),
     `$(package) [${item.package}](${PYPI_PROJECT}${item.package}/)`,
   ];
   if (community) {

@@ -9,7 +9,7 @@ import { NAME_PROBLEMS } from "../names";
 import { LIST_SOURCE_TEXTS } from "../pluginGroups";
 import { POD_KINDS } from "../podGroups";
 import { ROUTE_KINDS } from "../routeGroups";
-import { chooseLanguage, localized, setLanguage, t } from "../text";
+import { chooseLanguage, localized, plainMarkdown, setLanguage, t } from "../text";
 
 const SOURCE = path.resolve(__dirname, "..", "..", "src");
 const MEDIA = path.resolve(__dirname, "..", "..", "media");
@@ -104,6 +104,22 @@ test("a text of the command line is shown in the chosen language, or in English 
   setLanguage("ko");
   assert.strictEqual(localized(both), "uvicorn으로 실행");
   assert.strictEqual(localized(english), "Acme storage");
+});
+
+test("an empty translation falls back to English, and a plain string from an older command line is shown as is", () => {
+  setLanguage("ko");
+
+  assert.strictEqual(localized({ en: "Acme storage", ko: "" }), "Acme storage");
+  assert.strictEqual(localized("Acme storage"), "Acme storage");
+});
+
+test("a third-party description shows in a Markdown tooltip as written, without links, images or icons", () => {
+  const description = "Fast ![x](https://example.com/a.png) [docs](https://example.com) $(alert) *bold* <b>";
+
+  const escaped = plainMarkdown(description);
+
+  assert.ok(!/(^|[^\\])[[\]()*$<]/.test(escaped), escaped);
+  assert.strictEqual(escaped.replace(/\\(.)/g, "$1"), description);
 });
 
 test("every text the extension and the panel translate is in the Korean bundle", () => {

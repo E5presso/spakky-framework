@@ -242,14 +242,16 @@ export class NewProjectPanel implements vscode.Disposable {
   }
 
   private async sendCatalog(): Promise<void> {
+    let model: FormModel;
     try {
       this.catalog = await this.cli.catalog();
+      // A catalog of a shape this extension does not read fails here, not on the page.
+      model = formModel(this.catalog);
     } catch (error) {
       const missing = error instanceof CliError && error.kind === "missing";
       this.post({ type: "unavailable", reason: missing ? "missing" : "failed", message: messageOf(error) });
       return;
     }
-    const model = formModel(this.catalog);
     this.catalogModel = model;
     this.post({
       type: "catalog",

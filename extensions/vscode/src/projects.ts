@@ -1,6 +1,9 @@
 import * as path from "path";
 import * as vscode from "vscode";
 import { Cli, CliError } from "./cli";
+import { ProjectsState, stateOf } from "./projectsState";
+
+export { ProjectsState } from "./projectsState";
 import { Catalog, CatalogPackage, CheckReport, InfoProject, InfoReport, Route } from "./cliModel";
 import { isSpakkyProject } from "./runState";
 
@@ -29,7 +32,7 @@ export interface Project {
 }
 
 /** `missing`: no executable. `none`: no project in the workspace. */
-export type ProjectsState = "loading" | "missing" | "none" | "some";
+
 
 /**
  * The Spakky projects of the workspace and what the `spakky` command says about each.
@@ -114,7 +117,7 @@ export class ProjectStore implements vscode.Disposable {
     try {
       return await this.cli.info(directory);
     } catch (error) {
-      if (error instanceof CliError && error.kind === "missing") {
+      if (error instanceof CliError && (error.kind === "missing" || error.kind === "usage")) {
         throw error;
       }
       return undefined;
@@ -159,7 +162,7 @@ export class ProjectStore implements vscode.Disposable {
       }
       state = projects.length > 0 ? "some" : "none";
     } catch (error) {
-      state = error instanceof CliError && error.kind === "missing" ? "missing" : "none";
+      state = stateOf(error);
     }
     if (turn !== this.reading) {
       return;
@@ -192,3 +195,4 @@ export class ProjectStore implements vscode.Disposable {
     this.changed.fire();
   }
 }
+

@@ -458,7 +458,7 @@
       {
         "view": "spakky.dashboard",
         "contents": "%view.dashboard.loading%",
-        "when": "spakky.projects != none && spakky.projects != missing && spakky.projects != some"
+        "when": "spakky.projects != none && spakky.projects != missing && spakky.projects != outdated && spakky.projects != some"
       },
       {
         "view": "spakky.dashboard",
@@ -469,6 +469,11 @@
         "view": "spakky.dashboard",
         "contents": "%view.projects.missing%",
         "when": "spakky.projects == missing"
+      },
+      {
+        "view": "spakky.dashboard",
+        "contents": "%view.projects.outdated%",
+        "when": "spakky.projects == outdated"
       },
       {
         "view": "spakky.endpoints",
@@ -492,12 +497,17 @@
       {
         "view": "spakky.plugins",
         "contents": "%view.plugins.none%",
-        "when": "spakky.projects != some && spakky.projects != missing"
+        "when": "spakky.projects != some && spakky.projects != missing && spakky.projects != outdated"
       },
       {
         "view": "spakky.plugins",
         "contents": "%view.projects.missing%",
         "when": "spakky.projects == missing"
+      },
+      {
+        "view": "spakky.plugins",
+        "contents": "%view.projects.outdated%",
+        "when": "spakky.projects == outdated"
       },
       {
         "view": "workbench.explorer.emptyView",
