@@ -22,7 +22,6 @@ const WARNING_COLOR = "list.warningForeground";
 const ERROR_COLOR = "list.errorForeground";
 const RUNNING_COLOR = "testing.iconPassed";
 const MUTED_COLOR = "descriptionForeground";
-const FOCUS_PLUGINS_COMMAND = "spakky.plugins.focus";
 const PYPI_PROJECT = "https://pypi.org/project/";
 const CORE_CATEGORY = "core";
 /** Codicon of a plugin published outside the Spakky repository. */
@@ -195,57 +194,18 @@ function checkRow(project: Project, report: CheckReport | undefined, checking: b
   );
 }
 
-/** What the project is built on, one fact a row: next to the project's name they would be cut off. */
-function factRows(id: string, project: Project): ViewRow[] {
-  const info = project.info;
-  const python = info.python.pinned ?? info.python.requires;
-  const spakky = frameworkVersion(info);
-  const rows: ViewRow[] = [];
-  if (python) {
-    rows.push(
-      new Row<RowData>(`${id}/python`, "Python", [], {
-        description: python,
-        icon: "code",
-        color: MUTED_COLOR,
-        tooltip: info.python.pinned ? t("Pinned by .python-version") : t("requires-python of pyproject.toml"),
-      }),
-    );
-  }
-  if (spakky) {
-    rows.push(
-      new Row<RowData>(`${id}/spakky`, "Spakky", [], {
-        description: spakky,
-        icon: "versions",
-        color: MUTED_COLOR,
-        tooltip: info.packages_from ? t("Version from {0}", info.packages_from) : undefined,
-      }),
-    );
-  }
-  rows.push(
-    new Row<RowData>(
-      `${id}/plugins`,
-      t("Plugins"),
-      [],
-      {
-        description: info.plugins.length > 0 ? info.plugins.join(", ") : t("none"),
-        icon: "extensions",
-        color: MUTED_COLOR,
-        tooltip: t("Open the Plugins view"),
-      },
-      { project },
-    ).runs(FOCUS_PLUGINS_COMMAND, t("Open the Plugins view")),
-  );
-  return rows;
-}
-
 function projectRow(project: Project, status: AppStatus, report: CheckReport | undefined, checking: boolean): ViewRow {
   const id = `project:${project.directory}`;
   const info = project.info;
   const python = info.python.pinned ?? info.python.requires;
   const spakky = frameworkVersion(info);
-  const summary = [python ? `Python ${python}` : "", spakky ? `Spakky ${spakky}` : "", plugins(info.plugins.length)]
-    .filter(Boolean)
-    .join(" · ");
+  // The versions the project is built on are said beside its name; where they come from is in the tooltip.
+  const summary = [python ? `Python ${python}` : "", spakky ? `Spakky ${spakky}` : ""].filter(Boolean).join(" · ");
+  const facts = [
+    python ? `$(code) Python ${python}: ${info.python.pinned ? t("Pinned by .python-version") : t("requires-python of pyproject.toml")}` : "",
+    spakky ? `$(versions) Spakky ${spakky}${info.packages_from ? `: ${t("Version from {0}", info.packages_from)}` : ""}` : "",
+    `$(extensions) ${t("Plugins")}: ${info.plugins.length > 0 ? info.plugins.join(", ") : t("none")}`,
+  ];
   const warnings = versionWarnings(project.cliVersion, info).map(
     (warning, index) =>
       new Row<RowData>(`${id}/warning:${index}`, t(warning.text, ...warning.values), [], {
@@ -278,18 +238,16 @@ function projectRow(project: Project, status: AppStatus, report: CheckReport | u
       },
       { project },
     ),
-    ...factRows(id, project),
   ];
   const tooltip = new vscode.MarkdownString(
-    [`**${project.name}**${info.version ? ` ${info.version}` : ""}`, `\`${project.directory}\``, summary]
-      .filter(Boolean)
-      .join("\n\n"),
+    [`**${project.name}**${info.version ? ` ${info.version}` : ""}`, `\`${project.directory}\``, ...facts].filter(Boolean).join("\n\n"),
+    true,
   );
   return new Row<RowData>(
     id,
     project.name,
     children,
-    { description: info.version ?? undefined, icon: "folder-library", context: "spakky.project", expanded: true, tooltip },
+    { description: summary || undefined, icon: "folder-library", context: "spakky.project", expanded: true, tooltip },
     { project },
   );
 }

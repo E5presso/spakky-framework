@@ -33,7 +33,6 @@ const PAGE_WORDS = [
   "Comes with {0}",
   "Needs a running {0}",
   "Required by the {0} template",
-  "Community plugin, not verified by the Spakky project",
   "New Spakky Project",
   "The preview shows what spakky init will write.",
   "Basics",

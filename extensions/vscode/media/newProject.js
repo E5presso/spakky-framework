@@ -260,36 +260,39 @@
   }
 
   /**
-   * The picture of a template: what calls into the application, and the classes of its example
-   * code from the outside in. A template of one class is drawn as that class inside the container.
+   * The picture of a template, from the top down: what calls into the application with the name
+   * `spakky init --template` takes, then the classes of its example code from the outside in.
+   * A template of one class is drawn as that class inside the container.
    */
   function diagram(choice) {
     const picture = element("div", `diagram ${tone(choice.tone)}`.trim());
     picture.setAttribute("aria-hidden", "true");
     const entry = element("span", "entry");
     entry.append(icon(choice.icon));
+    const head = element("div", "diagram-head");
+    head.append(entry, element("span", "template-name code", choice.name));
+    picture.append(head);
     const [first, ...inner] = choice.steps;
     if (!first) {
-      picture.append(entry);
       return picture;
     }
     if (inner.length === 0) {
       const container = element("div", "container");
-      container.append(entry, diagramNode(first));
+      container.append(diagramNode(first));
       picture.append(container);
       return picture;
     }
-    const top = element("div", "diagram-row");
-    top.append(entry, element("span", "wire"), diagramNode(first));
-    top.lastChild.classList.add("outer");
+    const top = diagramNode(first);
+    top.classList.add("outer");
     picture.append(top);
     for (const name of inner) {
       const row = element("div", "diagram-row inner");
-      row.append(element("span", "elbow"));
       if (choice.eventDriven.includes(name)) {
-        // An event goes this way, not a call: a dashed line with the mark of an event on it.
+        // An event goes this way, not a call: the mark of an event stands where the line would.
         row.classList.add("by-event");
         row.append(icon("zap"));
+      } else {
+        row.append(element("span", "elbow"));
       }
       row.append(diagramNode(name));
       picture.append(row);
@@ -305,10 +308,9 @@
     const mark = element("span", "mark");
     mark.append(icon("check"));
     const run = element("div", "template-run");
-    run.append(icon("play"), element("span", "", choice.runSummary));
+    run.append(choice.runSummary);
     const words = element("div", "template-words");
     const title = element("div", "template-title", choice.title);
-    title.append(" ", element("span", "template-name code", choice.name));
     words.append(title, run);
     card.append(mark, diagram(choice), words);
     // The example sentence names what the picture draws; it is read out and shown on hover.
@@ -438,7 +440,7 @@
       facts.append(detailFact("lock", t("Required by the {0} template", state.values.template)));
     }
     if (plugin.community) {
-      facts.append(detailFact("unverified", t("Community plugin, not verified by the Spakky project")));
+      facts.append(detailFact("unverified", t("Community, not verified")));
     }
     form.detail.append(first, facts);
   }

@@ -118,16 +118,15 @@ export async function run(): Promise<void> {
   assert.strictEqual(project.directory, root);
   const [projectRow] = spakky.dashboard.getChildren();
   assert.strictEqual(labelOf(projectRow), "shop");
-  assert.strictEqual(projectRow.description, "0.1.0");
   assert.deepStrictEqual(
     projectRow.children.map((row) => row.contextValue).filter(Boolean),
     ["spakky.app.stopped", "spakky.check", "spakky.tests", "spakky.image"],
   );
-  // What the project is built on is one row a fact, so a narrow side bar does not cut it off.
-  assert.deepStrictEqual(
-    projectRow.children.filter((row) => !row.contextValue).map((row) => `${labelOf(row)} ${row.description}`),
-    ["Python 3.12", "Spakky 16.0.0", "Plugins fastapi, sqlalchemy"],
-  );
+  // What the project is built on is said beside its name, and with the plugins in its tooltip.
+  assert.strictEqual(projectRow.description, "Python 3.12 · Spakky 16.0.0");
+  const built = (projectRow.tooltip as vscode.MarkdownString).value;
+  assert.ok(built.includes("Plugins: fastapi, sqlalchemy"), built);
+  assert.ok(built.includes("Python 3.12: Pinned by .python-version"), built);
   assert.strictEqual(labelOf(find(projectRow.children, "spakky.app.stopped")), "shop.main:api");
 
   // The explorer's submenu has one command per kind of `spakky generate`, in the layer the catalog names.
