@@ -9,7 +9,7 @@ core = ["spakky-tracing"]
 
 [description]
 en = "OpenTelemetry SDK bridge for distributed tracing"
-ko = "분산 추적용 OpenTelemetry SDK 브리지"
+ko = "분산 추적을 OpenTelemetry SDK로 내보내는 브리지"
 
 # Variables written to `.env.example`, each with a value to start from. `set`
 # writes a variable that has a default without commenting it out. Fields of the

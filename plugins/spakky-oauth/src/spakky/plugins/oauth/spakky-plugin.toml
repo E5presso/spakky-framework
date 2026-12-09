@@ -8,7 +8,7 @@ category = "security"
 
 [description]
 en = "OAuth 2.0 client for outbound API calls (authorization code + PKCE)"
-ko = "외부 API 호출용 OAuth 2.0 클라이언트 (authorization code + PKCE)"
+ko = "외부 API를 호출할 때 쓰는 OAuth 2.0 클라이언트 (authorization code + PKCE)"
 
 # Variables written to `.env.example`, each with a value to start from. `set`
 # writes a variable that has a default without commenting it out. Fields of the

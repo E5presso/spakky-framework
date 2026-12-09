@@ -20,7 +20,7 @@
 [[template]]
 name = "web"
 icon = "globe"
-description = { en = "HTTP API served by FastAPI: one @ApiController and one @UseCase", ko = "FastAPI로 제공하는 HTTP API: @ApiController 하나와 @UseCase 하나" }
+description = { en = "HTTP API served by FastAPI: one @ApiController and one @UseCase", ko = "FastAPI로 만드는 HTTP API: @ApiController 하나와 @UseCase 하나" }
 title = { en = "HTTP API with FastAPI", ko = "FastAPI로 만드는 HTTP API" }
 example = { en = "One @ApiController and one @UseCase.", ko = "@ApiController 하나와 @UseCase 하나." }
 plugins = ["fastapi"]
@@ -29,7 +29,7 @@ run = { kind = "asgi", target = "{package}.main:api" }
 [[template]]
 name = "cli"
 icon = "terminal"
-description = { en = "Command line application built on Typer: one @CliController and one @UseCase", ko = "Typer 기반 명령줄 애플리케이션: @CliController 하나와 @UseCase 하나" }
+description = { en = "Command line application built on Typer: one @CliController and one @UseCase", ko = "Typer로 만드는 명령줄 애플리케이션: @CliController 하나와 @UseCase 하나" }
 title = { en = "Command line with Typer", ko = "Typer로 만드는 명령줄 도구" }
 example = { en = "One @CliController and one @UseCase.", ko = "@CliController 하나와 @UseCase 하나." }
 plugins = ["typer"]
@@ -48,8 +48,8 @@ run = { kind = "celery", target = "{package}.main:celery" }
 [[template]]
 name = "minimal"
 icon = "symbol-class"
-description = { en = "Core container only: one @UseCase resolved from the container", ko = "core 컨테이너만: 컨테이너에서 꺼내 쓰는 @UseCase 하나" }
-title = { en = "Core container only", ko = "core 컨테이너만" }
+description = { en = "Core container only: one @UseCase resolved from the container", ko = "core 컨테이너만 쓰는 최소 구성: 컨테이너에서 꺼내 쓰는 @UseCase 하나" }
+title = { en = "Core container only", ko = "core 컨테이너만 쓰는 최소 구성" }
 example = { en = "One @UseCase resolved from the container.", ko = "컨테이너에서 꺼내 쓰는 @UseCase 하나." }
 plugins = []
 run = { kind = "module", target = "{package}.main" }

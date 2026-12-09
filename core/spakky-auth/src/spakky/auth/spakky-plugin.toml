@@ -8,7 +8,7 @@ category = "core"
 
 [description]
 en = "Provider-neutral authentication and authorization model with AOP enforcement"
-ko = "특정 provider에 묶이지 않는 인증·인가 모델과 AOP 기반 검사"
+ko = "특정 provider에 묶이지 않는 인증·인가 모델과 AOP로 하는 검사"
 
 # Variables written to `.env.example`, each with a value to start from. `set`
 # writes a variable that has a default without commenting it out. Fields of the

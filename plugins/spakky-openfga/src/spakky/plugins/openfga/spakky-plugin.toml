@@ -9,7 +9,7 @@ core = ["spakky-auth"]
 
 [description]
 en = "Relationship checks backed by OpenFGA"
-ko = "OpenFGA 기반 관계 검사"
+ko = "OpenFGA로 하는 관계 검사"
 
 # Variables written to `.env.example`, each with a value to start from. `set`
 # writes a variable that has a default without commenting it out. Fields of the

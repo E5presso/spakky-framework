@@ -63,7 +63,7 @@
       "category": "agent",
       "description": {
         "en": "AG-UI protocol adapter for agent streams",
-        "ko": "에이전트 스트림용 AG-UI 프로토콜 어댑터"
+        "ko": "에이전트 스트림을 AG-UI 프로토콜로 내보내는 어댑터"
       },
       "core": [
         "spakky-agent"
@@ -91,7 +91,7 @@
       "category": "core",
       "description": {
         "en": "Provider-neutral authentication and authorization model with AOP enforcement",
-        "ko": "특정 provider에 묶이지 않는 인증·인가 모델과 AOP 기반 검사"
+        "ko": "특정 provider에 묶이지 않는 인증·인가 모델과 AOP로 하는 검사"
       },
       "core": [],
       "dependencies": [],
@@ -363,7 +363,7 @@
       "category": "agent",
       "description": {
         "en": "IAgentModel adapters for OpenAI-compatible, Anthropic and Google APIs",
-        "ko": "OpenAI 호환, Anthropic, Google API용 IAgentModel 어댑터"
+        "ko": "OpenAI 호환, Anthropic, Google API를 쓰는 IAgentModel 어댑터"
       },
       "core": [
         "spakky-agent"
@@ -455,7 +455,7 @@
       "category": "security",
       "description": {
         "en": "OAuth 2.0 client for outbound API calls (authorization code + PKCE)",
-        "ko": "외부 API 호출용 OAuth 2.0 클라이언트 (authorization code + PKCE)"
+        "ko": "외부 API를 호출할 때 쓰는 OAuth 2.0 클라이언트 (authorization code + PKCE)"
       },
       "core": [],
       "dependencies": [],
@@ -509,7 +509,7 @@
       "category": "security",
       "description": {
         "en": "Relationship checks backed by OpenFGA",
-        "ko": "OpenFGA 기반 관계 검사"
+        "ko": "OpenFGA로 하는 관계 검사"
       },
       "core": [
         "spakky-auth"
@@ -537,7 +537,7 @@
       "category": "observability",
       "description": {
         "en": "OpenTelemetry SDK bridge for distributed tracing",
-        "ko": "분산 추적용 OpenTelemetry SDK 브리지"
+        "ko": "분산 추적을 OpenTelemetry SDK로 내보내는 브리지"
       },
       "core": [
         "spakky-tracing"
@@ -691,7 +691,7 @@
       "category": "data",
       "description": {
         "en": "Redis backend for the application data cache",
-        "ko": "애플리케이션 데이터 캐시의 Redis 백엔드"
+        "ko": "애플리케이션 데이터 캐시를 Redis에 저장"
       },
       "core": [
         "spakky-cache"
@@ -751,7 +751,7 @@
       "category": "data",
       "description": {
         "en": "SQLAlchemy ORM repositories and transactions",
-        "ko": "SQLAlchemy ORM 기반 repository와 트랜잭션"
+        "ko": "SQLAlchemy ORM으로 만드는 repository와 트랜잭션"
       },
       "core": [
         "spakky-domain",

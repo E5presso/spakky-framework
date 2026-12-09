@@ -9,7 +9,7 @@ core = ["spakky-agent"]
 
 [description]
 en = "IAgentModel adapters for OpenAI-compatible, Anthropic and Google APIs"
-ko = "OpenAI 호환, Anthropic, Google API용 IAgentModel 어댑터"
+ko = "OpenAI 호환, Anthropic, Google API를 쓰는 IAgentModel 어댑터"
 
 # Variables written to `.env.example`, each with a value to start from. `set`
 # writes a variable that has a default without commenting it out. Fields of the

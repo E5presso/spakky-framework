@@ -9,7 +9,7 @@ core = ["spakky-agent"]
 
 [description]
 en = "AG-UI protocol adapter for agent streams"
-ko = "에이전트 스트림용 AG-UI 프로토콜 어댑터"
+ko = "에이전트 스트림을 AG-UI 프로토콜로 내보내는 어댑터"
 
 # Variables written to `.env.example`, each with a value to start from. `set`
 # writes a variable that has a default without commenting it out. Fields of the

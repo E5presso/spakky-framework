@@ -10,7 +10,7 @@ dependencies = ["aiosqlite"]
 
 [description]
 en = "SQLAlchemy ORM repositories and transactions"
-ko = "SQLAlchemy ORM 기반 repository와 트랜잭션"
+ko = "SQLAlchemy ORM으로 만드는 repository와 트랜잭션"
 
 # Written as comments above the variables in `.env.example`.
 [env_note]
