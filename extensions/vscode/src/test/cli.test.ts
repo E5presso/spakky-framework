@@ -68,6 +68,16 @@ test("init arguments name the package, the Python version and the Dockerfile onl
   ]);
 });
 
+test("init arguments ask for the text of the files only in a dry run that wants it", () => {
+  const request = { name: "shop", package: "", template: "web", plugins: [], python: "", docker: false, directory: "/work" };
+
+  assert.deepStrictEqual(initArguments(request, true, true), [
+    "init", "shop", "--template", "web", "--dir", "/work", "--dry-run", "--contents", "--json",
+  ]);
+  assert.ok(!initArguments(request, false, true).includes("--contents"));
+  assert.ok(!initArguments(request, true).includes("--contents"));
+});
+
 test("generate arguments name the folder only when one was picked", () => {
   assert.deepStrictEqual(generateArguments({ kind: "entity", name: "Order", project: "/work/shop" }, true), [
     "generate", "entity", "Order", "--project", "/work/shop", "--dry-run", "--json",

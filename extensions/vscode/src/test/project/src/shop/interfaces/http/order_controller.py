@@ -1,6 +1,15 @@
 """HTTP routes under `/orders`."""
 
-from spakky.plugins.fastapi.routes import delete, get, post, websocket
+from spakky.plugins.fastapi.routes import (
+    delete,
+    get,
+    head,
+    options,
+    patch,
+    post,
+    put,
+    websocket,
+)
 from spakky.plugins.fastapi.stereotypes.api_controller import ApiController
 
 
@@ -22,6 +31,25 @@ class OrderController:
     async def show(self, order_id: str) -> str:
         """Show one order."""
         return order_id
+
+    @put("/{order_id}")
+    async def replace(self, order_id: str) -> str:
+        """Replace an order."""
+        return order_id
+
+    @patch("/{order_id}")
+    async def amend(self, order_id: str) -> str:
+        """Change part of an order."""
+        return order_id
+
+    @head("/{order_id}")
+    async def exists(self, order_id: str) -> None:
+        """Tell whether an order exists."""
+
+    @options("")
+    async def allowed(self) -> list[str]:
+        """List what can be done with orders."""
+        return []
 
     @delete("/{order_id}")
     async def cancel(self, order_id: str) -> None:

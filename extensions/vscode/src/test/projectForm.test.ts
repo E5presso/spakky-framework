@@ -1,6 +1,6 @@
 import * as assert from "node:assert";
 import { test } from "node:test";
-import { fileRows, formModel, formProblem, preview, readFormValues } from "../projectForm";
+import { fileRows, formModel, formProblem, preview, readFormValues, stereotypesOf } from "../projectForm";
 import { CATALOG } from "./fixtures";
 
 const VALUES = { name: "shop", package: "", template: "web", plugins: ["redis"], python: "", docker: false };
@@ -18,6 +18,19 @@ test("templates carry the words of the catalog, and its older words when it has 
       ["odd", "Unknown kind", "", "wsgi", []],
     ],
   );
+});
+
+test("the picture of a template is drawn from the decorators its example names", () => {
+  assert.deepStrictEqual(stereotypesOf("One @ApiController and one @UseCase."), ["ApiController", "UseCase"]);
+  assert.deepStrictEqual(stereotypesOf("One @UseCase resolved from the container, and one more @UseCase."), ["UseCase"]);
+  assert.deepStrictEqual(stereotypesOf("Starts with one controller."), []);
+});
+
+test("a category has the tone of its place, and a template the tone of its first plugin", () => {
+  const model = formModel(CATALOG);
+
+  assert.deepStrictEqual(model.groups.map((group) => [group.category, group.tone]), [["web", 0], ["data", 1]]);
+  assert.deepStrictEqual(model.templates.map((template) => template.tone), [0, undefined, undefined]);
 });
 
 test("plugins are grouped by category in the order of the catalog, without the core packages", () => {
@@ -73,10 +86,49 @@ test("the preview is what the dry run reported", () => {
 
   assert.strictEqual(shown.run, "asgi · shop.main:api");
   assert.strictEqual(shown.fileCount, 2);
-  assert.deepStrictEqual(shown.dependencies, ["spakky", "spakky-fastapi"]);
-  assert.deepStrictEqual(shown.devDependencies, ["pytest"]);
+  assert.deepStrictEqual(shown.dependencies, [{ name: "spakky" }, { name: "spakky-fastapi" }]);
+  assert.deepStrictEqual(shown.devDependencies, [{ name: "pytest" }]);
   assert.strictEqual(shown.files[0].name, "src/shop");
+  assert.strictEqual(shown.files[1].path, "src/shop/main.py");
   assert.strictEqual(shown.markerCount, 0);
+  assert.deepStrictEqual(shown.contents, {});
+  assert.strictEqual(shown.entry, undefined);
+});
+
+test("the preview carries the text of the files, opens the entry module and tints the plugins", () => {
+  const shown = preview(
+    {
+      project: "shop",
+      package: "shop",
+      template: "web",
+      plugins: ["fastapi", "redis"],
+      core: [],
+      python: "3.12",
+      directory: "/work/shop",
+      run: { kind: "asgi", target: "shop.main:api" },
+      synced: false,
+      files: ["pyproject.toml", "src/shop/main.py"],
+      dry_run: true,
+      dependencies: ["spakky", "spakky-fastapi", "spakky-redis", "spakky-data"],
+      dev_dependencies: ["pytest"],
+      contents: [
+        { path: "pyproject.toml", content: "[project]\n" },
+        { path: "src/shop/main.py", content: "api = 1\n" },
+      ],
+    },
+    CATALOG,
+  );
+
+  assert.deepStrictEqual(shown.dependencies, [
+    { name: "spakky" },
+    { name: "spakky-fastapi", tone: 0 },
+    { name: "spakky-redis", tone: 1 },
+    { name: "spakky-data" },
+  ]);
+  assert.strictEqual(shown.contents["src/shop/main.py"], "api = 1\n");
+  assert.strictEqual(shown.entry, "src/shop/main.py");
+  assert.strictEqual(shown.pluginCount, 2);
+  assert.strictEqual(shown.template, "web");
 });
 
 test("the preview leaves the package markers out of the tree and keeps their folders", () => {

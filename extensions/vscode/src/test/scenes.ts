@@ -119,8 +119,14 @@ async function projectScenes(): Promise<void> {
   await until(() => said("plan"), "the preview");
   await shoot("new-project");
   await shoot("feature-new-project");
-  // Further down, with the pointer on a plugin: what it adds is written below the chips.
-  page.fill({}, undefined, undefined, "redis");
+  // The other tabs of the preview, then the pointer on a plugin: what it adds is written below the chips.
+  for (const [tab, scene] of [["dependencies", "new-project-dependencies"], ["manifest", "new-project-manifest"]] as const) {
+    page.fill({}, undefined, undefined, undefined, tab);
+    await until(() => said("plan"), "the preview");
+    await pause(SETTLE_MS);
+    await shoot(scene);
+  }
+  page.fill({}, undefined, undefined, "redis", "files");
   await until(() => said("plan"), "the preview");
   await pause(SETTLE_MS);
   await shoot("new-project-plugin");
@@ -160,6 +166,9 @@ async function projectScenes(): Promise<void> {
   fs.writeFileSync(path.join(root, "src", "shop", "application", "usecases", "refund_order_use_case.py"), BROKEN_USE_CASE);
   await open(root, "src/shop/interfaces/http/order_controller.py", "class OrderController");
   await vscode.commands.executeCommand("workbench.view.extension.spakky");
+  // The four views as the side bar first lays them out, before any is hidden for a closer picture.
+  await pause(SETTLE_MS);
+  await shoot("sidebar");
   const hide = async (...views: string[]) => {
     for (const view of views) {
       await vscode.commands.executeCommand(`${view}.removeView`);

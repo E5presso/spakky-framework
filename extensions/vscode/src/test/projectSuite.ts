@@ -147,22 +147,26 @@ export async function run(): Promise<void> {
   const groups = () => spakky.endpoints.getChildren();
   assert.deepStrictEqual(
     groups().map((group) => `${labelOf(group)} ${group.description}`),
-    ["HTTP 5", "WebSocket 1", "Events 1", "Tasks 1", "Schedules 1"],
+    ["HTTP 9", "WebSocket 1", "Events 1", "Tasks 1", "Schedules 1"],
   );
   // The routes of the actuator are below the project's own, under the plugin that registers them.
   const provided = groups()[0].children[groups()[0].children.length - 1];
   assert.strictEqual(`${labelOf(provided)} ${provided.description}`, "Provided by spakky-fastapi 4");
-  assert.ok(provided.children.every((row) => labelOf(row).startsWith("GET /actuator/")));
-  const place = groups()[0].children.find((row) => labelOf(row) === "POST /orders");
+  assert.ok(provided.children.every((row) => labelOf(row).startsWith("/actuator/") && `${row.description}`.startsWith("GET")));
+  // The path is the label, so the paths of a group start in one column; the method leads the words after it.
+  const described = (words: string) => groups()[0].children.find((row) => `${labelOf(row)} ${row.description}` === words);
+  const place = described("/orders POST · place");
   assert.ok(place, "POST /orders missing");
-  assert.strictEqual(place.description, "place");
+  for (const words of ["/orders/{order_id} PUT · replace", "/orders/{order_id} PATCH · amend", "/orders/{order_id} HEAD · exists", "/orders OPTIONS · allowed"]) {
+    assert.ok(described(words), `${words} missing`);
+  }
   assert.ok((place.tooltip as vscode.MarkdownString).value.includes("OrderController.place"));
   assert.strictEqual(place.contextValue, "spakky.route.path");
   assert.strictEqual((place.command?.arguments?.[0] as vscode.Uri).fsPath, path.join(root, "src/shop/interfaces/http/order_controller.py"));
   spakky.filterEndpoints("orders post");
   assert.deepStrictEqual(
-    groups().flatMap((group) => group.children.map(labelOf)),
-    ["POST /orders"],
+    groups().flatMap((group) => group.children.map((row) => `${labelOf(row)} ${row.description}`)),
+    ["/orders POST · place"],
   );
   await vscode.commands.executeCommand("spakky.clearEndpointFilter");
   assert.strictEqual(groups().length, 5);
@@ -228,7 +232,7 @@ export async function run(): Promise<void> {
   const address = find(spakky.dashboard.getChildren()[0].children, "spakky.app.address");
   assert.strictEqual(labelOf(address), `http://127.0.0.1:${port}`);
   assert.strictEqual(address.command?.command, "vscode.open");
-  const orders = spakky.endpoints.getChildren()[0].children.find((row) => labelOf(row) === "GET /orders");
+  const orders = spakky.endpoints.getChildren()[0].children.find((row) => `${labelOf(row)} ${row.description}`.startsWith("/orders GET"));
   assert.strictEqual(orders?.contextValue, "spakky.route.browser.request.path");
   await vscode.commands.executeCommand("spakky.copyRouteCurl", orders);
   assert.strictEqual(await vscode.env.clipboard.readText(), `curl -i 'http://127.0.0.1:${port}/orders'`);
@@ -243,10 +247,13 @@ export async function run(): Promise<void> {
   await until(() => spakky.newProject.lastMessage?.type === "catalog", "the catalog on the page");
   spakky.newProject.fill(values, scratch);
   await spakky.newProject.handle({ type: "plan", turn: 1, values });
-  const plan = spakky.newProject.lastMessage as { type: string; preview?: { directory: string; dependencies: string[] } };
+  const plan = spakky.newProject.lastMessage as { type: string; preview?: { directory: string; dependencies: { name: string }[]; contents: Record<string, string> } };
   assert.strictEqual(plan.type, "plan");
   assert.strictEqual(plan.preview?.directory, path.join(scratch, "ledger"));
-  assert.ok(plan.preview.dependencies.includes("spakky-typer"), plan.preview.dependencies.join(", "));
+  const planned = plan.preview.dependencies.map((dependency) => dependency.name);
+  assert.ok(planned.includes("spakky-typer"), planned.join(", "));
+  // The preview carries the text of the files the command would write.
+  assert.ok(plan.preview.contents["pyproject.toml"].includes('name = "'), "pyproject.toml is not in the preview");
   assert.ok(!fs.existsSync(path.join(scratch, "ledger")), "the preview wrote the project");
 
   await spakky.newProject.handle({ type: "plan", turn: 2, values: { ...values, name: "--force" } });

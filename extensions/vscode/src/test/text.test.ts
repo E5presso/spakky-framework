@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { afterEach, test } from "node:test";
 import korean from "../l10n/ko.json";
+import { FINDING_TEXTS } from "../findings";
 import { CATEGORY_TITLES } from "../generateKinds";
 import { NAME_PROBLEMS } from "../names";
 import { CATEGORY_NAMES } from "../pluginGroups";
@@ -40,6 +41,7 @@ const INDIRECT = [
   ...Object.values(CATEGORY_TITLES),
   ...Object.values(NAME_PROBLEMS),
   ...ROUTE_KINDS.map((kind) => kind.label),
+  ...FINDING_TEXTS,
   "Other",
   "The editor runs spakky {0}, and the project pins spakky-cli {1}.",
   "Spakky packages are on different versions: spakky {0}, but {1}.",
