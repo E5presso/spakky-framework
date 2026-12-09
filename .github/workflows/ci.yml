@@ -27,6 +27,9 @@ jobs:
       - name: Validate Python harness rules
         run: uv run python scripts/validate_python_harness.py core plugins .agents scripts
 
+      - name: Check that the built-in plugin list of spakky-cli is up to date
+        run: uv run python scripts/build_plugin_catalog.py --check
+
       - name: Validate AI review approval trust gate
         run: .github/scripts/test_ai_review_auto_approve.sh
 
