@@ -401,6 +401,8 @@ h1 {
   font-size: 11px;
   line-height: 15px;
   color: var(--vscode-descriptionForeground);
+  /* Korean breaks between words, not inside one. */
+  word-break: keep-all;
 }
 
 .template-run .codicon {
