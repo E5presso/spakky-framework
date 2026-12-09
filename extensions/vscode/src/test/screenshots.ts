@@ -47,6 +47,8 @@ const SETTINGS = {
   "editor.fontSize": 13,
   "breadcrumbs.enabled": false,
   "git.enabled": false,
+  // The virtualenv of the fixture project holds one installed plugin; it is not part of the pictures.
+  "files.exclude": { "**/.venv": true },
   "telemetry.telemetryLevel": "off",
   "update.mode": "none",
   "extensions.ignoreRecommendations": true,
@@ -174,6 +176,12 @@ async function main(): Promise<void> {
   ].filter((editor) => !only || editor.set === only);
   try {
     for (const editor of editors) {
+      // The editor shows `package.nls.<language>.json` only for a language whose pack it knows. `languagepacks.json`
+      // of an editor that has the pack installed says where the pack is. The second editor showed English again
+      // when the file was copied once, so each editor gets a fresh copy.
+      if (process.env.SPAKKY_LANGUAGE_PACKS) {
+        fs.copyFileSync(process.env.SPAKKY_LANGUAGE_PACKS, path.join(user, "languagepacks.json"));
+      }
       await runTests({
         vscodeExecutablePath: process.env.SPAKKY_TEST_EDITOR,
         extensionDevelopmentPath: extension,
@@ -190,6 +198,8 @@ async function main(): Promise<void> {
           `--remote-debugging-port=${DEBUG_PORT}`,
           `--user-data-dir=${user}`,
           `--extensions-dir=${path.join(scratch, "extensions")}`,
+          // The names of the views and commands come from `package.nls.<language>.json`, which the editor picks.
+          ...(process.env.SPAKKY_LANGUAGE ? [`--locale=${process.env.SPAKKY_LANGUAGE}`] : []),
         ],
       });
     }
