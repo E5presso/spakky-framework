@@ -1,6 +1,6 @@
 [package]
 name = "spakky-cli"
-version = "0.5.0"
+version = "0.5.1"
 edition = "2024"
 description = "Command line of the Spakky framework: project scaffolding, plugins, code generation and static analysis"
 license = "MIT"

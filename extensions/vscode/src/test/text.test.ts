@@ -28,6 +28,7 @@ const INDIRECT = [
   "Enable for Python",
   "Don't Show Again",
   "Copy Install Command",
+  "Copy Update Command",
   "Open Settings",
   "Show Output",
   "Event Flow",

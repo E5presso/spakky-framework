@@ -298,7 +298,7 @@ async def test_route_metrics_middleware_expect_average_and_max_from_clock() -> N
 async def test_route_metrics_middleware_5xx_status_expect_server_error() -> None:
     """5xx 응답은 서버 오류로 센다."""
     registry = RouteMetricsRegistry()
-    route = Route("/items", lambda: None)
+    route = Route("/items", lambda: None, methods=["POST"])
     middleware = RouteMetricsMiddleware(_ScriptedApp(route, 503), registry=registry)
 
     await middleware({"type": "http", "method": "POST"}, _receive, _send)
@@ -318,6 +318,49 @@ async def test_route_metrics_middleware_raising_app_expect_counted_and_reraised(
         await middleware({"type": "http", "method": "GET"}, _receive, _send)
 
     assert registry.of(route)[0].server_errors == 1
+
+
+async def test_route_metrics_middleware_method_the_route_does_not_serve_expect_not_counted() -> (
+    None
+):
+    """라우트가 받지 않는 메서드의 요청(405)은 세지 않아, 클라이언트가 보낸 메서드마다 키가 생기지 않는다."""
+    registry = RouteMetricsRegistry()
+    route = Route("/items", lambda: None, methods=["GET"])
+    middleware = RouteMetricsMiddleware(_ScriptedApp(route, 405), registry=registry)
+
+    for method in ("FOO", "DELETE"):
+        await middleware({"type": "http", "method": method}, _receive, _send)
+    await middleware({"type": "http", "method": "GET"}, _receive, _send)
+
+    assert [metrics.method for metrics in registry.of(route)] == ["GET"]
+
+
+async def test_route_metrics_app_unsupported_method_expect_only_served_methods_listed() -> (
+    None
+):
+    """실제 FastAPI 앱에서 GET 전용 경로에 다른 메서드를 보내도 지표에는 GET만 남는다."""
+    registry = RouteMetricsRegistry()
+    app = FastAPI()
+
+    @app.get("/only-get")
+    async def only_get() -> dict[str, str]:
+        return {}
+
+    app.add_middleware(RouteMetricsMiddleware, registry=registry)
+    with TestClient(app) as client:
+        assert (
+            client.request("FOO", "/only-get").status_code
+            == HTTPStatus.METHOD_NOT_ALLOWED
+        )
+        assert client.delete("/only-get").status_code == HTTPStatus.METHOD_NOT_ALLOWED
+        assert client.get("/only-get").status_code == HTTPStatus.OK
+
+    route = next(
+        route
+        for route in app.routes
+        if isinstance(route, Route) and route.path == "/only-get"
+    )
+    assert [metrics.method for metrics in registry.of(route)] == ["GET"]
 
 
 async def test_route_metrics_middleware_non_http_scope_expect_not_counted() -> None:

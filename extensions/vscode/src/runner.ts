@@ -6,7 +6,7 @@ import { Cli, runArguments, RunRequest } from "./cli";
 import { Launch } from "./cliModel";
 import { CONFIGURATION_SECTION } from "./locate";
 import { Project } from "./projects";
-import { AppStatus, baseUrl, debugConfiguration, listenAddress, next, STOPPED } from "./runState";
+import { AppStatus, baseUrl, debugConfiguration, listenAddress, liveHoverEnv, next, STOPPED } from "./runState";
 import { t } from "./text";
 
 const TASK_TYPE = "spakky";
@@ -21,7 +21,8 @@ const PYTHON_EXTENSION = "ms-python.python";
 const INSTALL_DEBUGGER = "Install Python Debugger";
 const VIRTUALENV = ".venv";
 /**
- * Turned on only in what the Dashboard starts (the task, or the debug session), so the language server can read the
+ * Turned on only in what the Dashboard starts (the task, or the debug session) on this
+ * computer's own address (see `liveHoverEnv`), so the language server can read the
  * running application for its hovers. They stay off in `spakky run` itself, the `.env`
  * the project is created with and its image, because these endpoints show the inside of
  * the application. A variable of the task wins over the same one in the env file: `uv run`
@@ -261,7 +262,7 @@ export class Runner implements vscode.Disposable {
     }
     const { request, launch, url } = await this.plan(project, watch);
     const name = watch ? t("{0} (watch)", project.name) : project.name;
-    const task = this.task(name, project.directory, runArguments(request), true, LIVE_HOVER_ENV);
+    const task = this.task(name, project.directory, runArguments(request), true, liveHoverEnv(launch, LIVE_HOVER_ENV));
     if (!task) {
       return;
     }
@@ -335,7 +336,7 @@ export class Runner implements vscode.Disposable {
     const folder = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(project.directory));
     const started = await vscode.debug.startDebugging(
       folder,
-      debugConfiguration(launch, projectPython(project.directory), LIVE_HOVER_ENV),
+      debugConfiguration(launch, projectPython(project.directory), liveHoverEnv(launch, LIVE_HOVER_ENV)),
     );
     if (!started) {
       this.ended(project.directory, 1);

@@ -8,7 +8,7 @@
 
 ## 시작하기
 
-1. 이 확장을 설치합니다. 확장에는 `spakky` 실행 파일이 들어 있습니다(Linux x64·arm64, macOS x64·arm64, Windows x64).
+1. 이 확장을 설치합니다. 확장에는 `spakky` 실행 파일이 들어 있습니다(Linux x64·arm64, macOS x64·arm64, Windows x64). Linux arm64판의 실행 파일은 glibc 2.28 이상(Ubuntu 20.04, Debian 10 이상)에서 돕니다.
 2. 프로젝트가 없으면 명령 `Spakky: New Project...`로 만듭니다. 프로젝트를 만들고 플러그인을 넣고 빼려면 [uv](https://docs.astral.sh/uv/)가 `PATH`에 있어야 합니다.
 3. 프로젝트가 있으면 그 폴더를 엽니다. 확장은 Python 파일을 열 때와, 워크스페이스에 `pyproject.toml`이 있을 때 켜집니다.
 4. 프로젝트와 같은 버전의 `spakky`를 쓰려면 프로젝트에 설치합니다. 확장은 워크스페이스의 `.venv`에 있는 실행 파일을 먼저 씁니다. `spakky init`이 만든 프로젝트에는 이미 들어 있습니다.
@@ -41,7 +41,7 @@ uv add --dev spakky-cli
 - 디버그는 `launch.json` 없이 됩니다. 확장이 `spakky run --print --json`으로 모듈, 인자, 환경 변수 파일, 시작 폴더를 받아 debugpy 구성을 만듭니다. Python Debugger 확장(`ms-python.debugpy`)이 없으면 설치를 안내합니다.
 - **Check** 줄은 `spakky check --json`의 결과입니다(`1 warning`). 펼치면 진단이 한 줄씩 나옵니다. 줄에는 규칙과 대상(`No pod: IPaymentGateway`), 파일과 줄 번호가 적히고, 마우스를 올리면 문장 전체가 나옵니다. 누르면 그 줄로 갑니다. **Tests**는 `spakky test`를, **Container image**는 `spakky image`를 터미널에서 실행합니다. 테스트 목록은 Python 확장의 테스트 탐색기가 보여주므로 여기에는 실행 버튼만 둡니다.
 - **Endpoints** 뷰는 `spakky routes --json`을 HTTP, WebSocket, gRPC, CLI, Events, Tasks, Schedules로 묶어 보여줍니다. 줄은 경로로 시작하고 그 뒤에 HTTP 메서드와 핸들러 이름이 붙습니다(`/orders` `GET · list_orders`). 경로가 같은 칸에서 시작하므로 `/orders`와 `/orders/{order_id}`가 위아래로 맞고, 메서드는 줄 앞의 아이콘으로도 구분됩니다. 마우스를 올리면 `OrderController.list_orders`와 파일, 줄 번호가 나옵니다. 줄을 누르면 핸들러로 갑니다. 플러그인이 등록한 경로(`spakky-fastapi`의 `/actuator/health`)는 프로젝트의 경로 아래 **Provided by spakky-fastapi** 묶음에 접혀 있습니다. 애플리케이션이 실행 중이면 HTTP 줄에서 **Open in Browser**와 **Copy as curl**을 쓸 수 있습니다. 제목 줄의 필터는 메서드, 경로, 핸들러, 파일 이름으로 거릅니다(`get orders`). 파일을 저장하면 다시 읽습니다.
-- Dashboard에서 시작한 앱이 실행 중이면 hover에 **Running application** 부분이 붙습니다. `@Pod` 클래스 위에서는 만들어졌는지와 걸린 시간(`Created in 2.1 ms.`), 생성자 인자마다 실제로 주입된 Pod가, 생성자 인자 위에서는 그 자리에 주입된 Pod가, 라우트 데코레이터 위에서는 실제 등록 경로와 요청 수·5xx 수·평균·최대 응답 시간(`GET: 2 requests, 0 server errors (5xx), average 3.1 ms, max 4.2 ms`)이 나옵니다. 이를 위해 Dashboard가 시작하는 Task와 디버그 실행에만 `SPAKKY_FASTAPI_ACTUATOR_PODS_ENABLED=true`, `SPAKKY_FASTAPI_ACTUATOR_MAPPINGS_ENABLED=true`를 넣어 `spakky-fastapi`의 `/actuator/pods`, `/actuator/mappings`를 켭니다. 터미널의 `spakky run`, `.env.example`, `spakky image`의 이미지에서는 꺼져 있습니다. 앱이 멈추거나 0.5초 안에 답하지 않으면 이 부분 없이 원래 hover만 나옵니다.
+- Dashboard에서 시작한 앱이 실행 중이면 hover에 **Running application** 부분이 붙습니다. `@Pod` 클래스 위에서는 만들어졌는지와 걸린 시간(`Created in 2.1 ms.`), 생성자 인자마다 실제로 주입된 Pod가, 생성자 인자 위에서는 그 자리에 주입된 Pod가, 라우트 데코레이터 위에서는 실제 등록 경로와 요청 수·5xx 수·평균·최대 응답 시간(`GET: 2 requests, 0 server errors (5xx), average 3.1 ms, max 4.2 ms`)이 나옵니다. 이를 위해 Dashboard가 시작하는 Task와 디버그 실행에만 `SPAKKY_FASTAPI_ACTUATOR_PODS_ENABLED=true`, `SPAKKY_FASTAPI_ACTUATOR_MAPPINGS_ENABLED=true`를 넣어 `spakky-fastapi`의 `/actuator/pods`, `/actuator/mappings`를 켭니다. 터미널의 `spakky run`, `.env.example`, `spakky image`의 이미지에서는 꺼져 있습니다. 두 경로가 같은 네트워크의 다른 컴퓨터에 열리지 않도록, Dashboard는 `UVICORN_HOST=127.0.0.1`도 함께 넣습니다. 그래서 `.env`에 `UVICORN_HOST=0.0.0.0`이 있어도 Dashboard가 띄운 앱은 이 컴퓨터에서만 열립니다. 앱을 네트워크에 열어야 하면 터미널에서 `spakky run --host 0.0.0.0`으로 띄우세요. 그 앱에는 live hover가 붙지 않습니다. 앱이 멈추거나 0.5초 안에 답하지 않으면 이 부분 없이 원래 hover만 나옵니다.
 - `[tool.spakky.run]`이 없는 프로젝트는 애플리케이션 줄에 `not set up`이라고 적히고 `pyproject.toml`을 여는 버튼이 나옵니다.
 
 ## 플러그인을 넣고 뺍니다

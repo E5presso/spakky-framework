@@ -99,6 +99,31 @@ export function listenAddress(launch: Launch, defaultPort: number | undefined): 
   return { host: ANY_HOSTS.includes(host) ? DEFAULT_HOST : host, port };
 }
 
+/** Hosts that only this computer reaches. */
+const LOOPBACK_HOSTS = ["127.0.0.1", "localhost", "::1", "[::1]"];
+
+/** The variable uvicorn reads its host from when the command line has no `--host`. */
+const UVICORN_HOST = "UVICORN_HOST";
+
+/**
+ * The variables that turn on what the hovers read, when the application listens on this
+ * computer only. An application that listens on every interface (`--host 0.0.0.0`) or on
+ * another address would show its pods and routes to the whole network, so it gets none.
+ * Without `--host`, uvicorn takes its host from `UVICORN_HOST`, which the project's `.env`
+ * or the editor's environment may set to `0.0.0.0`; the variables then come with
+ * `UVICORN_HOST` set to this computer's address, which wins over both.
+ */
+export function liveHoverEnv(
+  launch: Launch,
+  env: Readonly<Record<string, string>>,
+): Readonly<Record<string, string>> | undefined {
+  const host = valueOf(launch.module_args, HOST_FLAG);
+  if (host === undefined) {
+    return launch.run.kind === ASGI ? { ...env, [UVICORN_HOST]: DEFAULT_HOST } : env;
+  }
+  return LOOPBACK_HOSTS.includes(host) ? env : undefined;
+}
+
 export function baseUrl(address: { host: string; port: number }): string {
   const host = address.host.includes(":") && !address.host.startsWith("[") ? `[${address.host}]` : address.host;
   return `http://${host}:${address.port}`;
