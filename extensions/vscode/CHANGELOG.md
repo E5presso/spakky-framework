@@ -2,6 +2,13 @@
 
 Spakky VS Code 확장과 `spakky` CLI(0.2.2까지는 `spakky-analyzer`)의 변경 내역입니다. 두 도구는 같은 버전으로 함께 릴리스하고, 프레임워크 패키지의 버전과는 따로 올립니다.
 
+## 0.5.0
+
+- 에디터에서 띄운 앱이 실행 중이면 hover에 **Running application**(한국어: **실행 중인 앱**) 부분이 붙습니다. `@Pod` 클래스 위에는 실행 중인 컨테이너가 그 Pod를 만들었는지, 만드는 데 걸린 시간, 실제로 주입된 Pod가 나옵니다. 생성자 인자 위에는 그 자리에 들어간 Pod가, 라우트 데코레이터 위에는 실제로 등록된 경로와 요청 수, 5xx 수, 평균·최대 응답 시간이 나옵니다. `spakky-fastapi` 16.3.0 이상의 `/actuator/pods`, `/actuator/mappings`를 읽습니다.
+- Dashboard가 시작하는 Task와 디버그 실행에만 `SPAKKY_FASTAPI_ACTUATOR_PODS_ENABLED=true`, `SPAKKY_FASTAPI_ACTUATOR_MAPPINGS_ENABLED=true`를 넣습니다. 터미널의 `spakky run`과 `spakky image`의 이미지에서는 두 경로가 꺼져 있습니다.
+- language server가 `spakky/runningApps` 알림으로 실행 중인 앱의 주소를 받습니다. `127.0.0.1`, `[::1]`, `localhost` 주소만 읽습니다.
+- 라우트 데코레이터 위에 경로와 핸들러를 보여 주는 hover가 생겼습니다.
+
 ## 0.4.0
 
 - `spakky init [<이름>]`이 새 프로젝트를 만듭니다. 템플릿은 `web`(FastAPI), `cli`(Typer), `worker`(Celery), `minimal`이고, `--plugin`으로 플러그인을 함께 넣습니다. `pyproject.toml`, `README.md`, `.gitignore`, `.python-version`, `.env.example`, 레이어 폴더와 동작하는 예제, 테스트를 쓰고 `uv add`로 의존성을 설치합니다. `--no-sync`면 파일만 씁니다.

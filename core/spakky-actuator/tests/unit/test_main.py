@@ -4,6 +4,7 @@ from spakky.actuator.config import ActuatorConfig
 from spakky.actuator.contributors import StartupReportInfoContributor
 from spakky.actuator.interfaces.contributor import IInfoContributor
 from spakky.actuator.main import initialize
+from spakky.actuator.pods import ActuatorPodsService
 from spakky.actuator.post_processor import ActuatorExtensionPostProcessor
 from spakky.actuator.registry import ActuatorExtensionRegistry
 from spakky.actuator.service import ActuatorAggregationService
@@ -23,6 +24,7 @@ def test_initialize_expect_registers_actuator_pods() -> None:
     assert IInfoContributor in pod_types
     assert ActuatorExtensionPostProcessor in pod_types
     assert ActuatorAggregationService in pod_types
+    assert ActuatorPodsService in pod_types
 
 
 def test_initialize_expect_startup_report_contributor_resolves_from_container() -> None:

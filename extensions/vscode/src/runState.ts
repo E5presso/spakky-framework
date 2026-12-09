@@ -45,6 +45,32 @@ export function next(status: AppStatus, event: AppEvent): AppStatus {
   }
 }
 
+/** One application the language server reads for the live part of its hovers. */
+export interface RunningApp {
+  /** `file://` URI of the project folder. */
+  folder: string;
+  /** Where the application listens, such as `http://127.0.0.1:8000`. */
+  url: string;
+}
+
+/**
+ * What the notification `spakky/runningApps` carries: the applications that run and listen
+ * on a port. A starting, failed or stopped application, or one of a kind without a port, is
+ * left out, so an empty list tells the server that none runs.
+ */
+export function runningApps(
+  statuses: Iterable<[string, AppStatus]>,
+  folderUri: (directory: string) => string,
+): { apps: RunningApp[] } {
+  const apps: RunningApp[] = [];
+  for (const [directory, status] of statuses) {
+    if (status.state === "running" && status.url) {
+      apps.push({ folder: folderUri(directory), url: status.url });
+    }
+  }
+  return { apps };
+}
+
 const HOST_FLAG = "--host";
 const PORT_FLAG = "--port";
 const DEFAULT_HOST = "127.0.0.1";
@@ -89,6 +115,8 @@ export interface DebugConfiguration {
   console: "integratedTerminal";
   justMyCode: boolean;
   envFile?: string;
+  /** Added to the environment of the debugged process. */
+  env?: Record<string, string>;
   python?: string;
   /** Project folder; the Dashboard finds the session of a project by it. */
   spakkyProject: string;
@@ -99,7 +127,11 @@ export interface DebugConfiguration {
  * interpreter of the project's virtualenv when it has one; without it the Python
  * extension uses the interpreter selected in the editor.
  */
-export function debugConfiguration(launch: Launch, python?: string): DebugConfiguration {
+export function debugConfiguration(
+  launch: Launch,
+  python?: string,
+  env?: Readonly<Record<string, string>>,
+): DebugConfiguration {
   const configuration: DebugConfiguration = {
     type: "debugpy",
     request: "launch",
@@ -116,6 +148,9 @@ export function debugConfiguration(launch: Launch, python?: string): DebugConfig
   }
   if (python) {
     configuration.python = python;
+  }
+  if (env) {
+    configuration.env = { ...env };
   }
   return configuration;
 }

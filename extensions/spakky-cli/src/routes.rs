@@ -7,7 +7,8 @@
 //! or `@schedule` method of a `@TaskHandler`. A decorator counts only when its
 //! name was imported from the framework package it belongs to.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::fmt::Write;
 use std::path::Path;
 
 use ruff_python_ast::{Decorator, Expr, ExprCall, StmtFunctionDef};
@@ -16,11 +17,14 @@ use serde::Serialize;
 
 use crate::envfile::EnvFile;
 use crate::failure::Failure;
+use crate::live::{LiveHandler, LiveMapping, LiveMappings, same_module, same_name};
 use crate::manifest::Manifest;
 use crate::places::Place;
+use crate::pods::milliseconds;
 use crate::run::DEFAULT_ENV_FILE;
 use crate::source::{Module, PROJECT_FILE, load};
 use crate::symbols::{ClassSymbol, SymbolTable, dotted_name};
+use crate::text::Language;
 
 const FASTAPI_PACKAGE: &str = "spakky.plugins.fastapi";
 const GRPC_PACKAGE: &str = "spakky.plugins.grpc";
@@ -75,8 +79,15 @@ const ACTUATOR_ENDPOINTS: [(&str, &str); 4] = [
     ("liveness", "SPAKKY_FASTAPI_ACTUATOR_LIVENESS_ENABLED"),
     ("info", "SPAKKY_FASTAPI_ACTUATOR_INFO_ENABLED"),
 ];
+/// Actuator endpoints that are off unless their variable turns them on, with that variable.
+const OPT_IN_ACTUATOR_ENDPOINTS: [(&str, &str); 2] = [
+    ("pods", "SPAKKY_FASTAPI_ACTUATOR_PODS_ENABLED"),
+    ("mappings", "SPAKKY_FASTAPI_ACTUATOR_MAPPINGS_ENABLED"),
+];
 /// The values a boolean setting reads as false.
 const FALSE_VALUES: [&str; 6] = ["0", "false", "f", "no", "n", "off"];
+/// The values a boolean setting reads as true.
+const TRUE_VALUES: [&str; 6] = ["1", "true", "t", "yes", "y", "on"];
 
 /// One entry point of an application.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -105,6 +116,10 @@ pub struct Route {
     /// The distribution that adds the entry point by itself when its plugin is
     /// loaded; None for one the project declares.
     pub provided_by: Option<&'static str>,
+    /// 1-based line of the method's first decorator, where a hover on the
+    /// route starts; None for one a plugin adds.
+    #[serde(skip)]
+    pub first_line: Option<u32>,
 }
 
 /// What `spakky routes` prints.
@@ -202,6 +217,173 @@ pub fn declared(table: &SymbolTable<'_>) -> Vec<Route> {
     routes
 }
 
+/// Markdown between the hovers of two routes of one method, and between paragraphs.
+const RULE: &str = "\n\n---\n\n";
+const PARAGRAPH: &str = "\n\n";
+/// What a hover calls the method of a WebSocket.
+const WEBSOCKET_METHOD: &str = "WebSocket";
+
+/// The HTTP routes and WebSockets of a workspace, for the hovers of the language server.
+pub struct RouteHovers {
+    /// Each route with the dotted name of the module that declares its method.
+    routes: Vec<(Route, String)>,
+    /// Language of the hovers; English unless set.
+    pub language: Language,
+}
+
+impl RouteHovers {
+    pub fn analyze(table: &SymbolTable<'_>) -> Self {
+        let modules: HashMap<&str, &str> = table
+            .modules
+            .iter()
+            .map(|module| (module.path.as_str(), module.name.as_str()))
+            .collect();
+        let routes = declared(table)
+            .into_iter()
+            .filter(|route| route.kind == HTTP_KIND || route.kind == WEBSOCKET_KIND)
+            .filter_map(|route| {
+                let module = (*modules.get(route.file.as_deref()?)?).to_owned();
+                Some((route, module))
+            })
+            .collect();
+        Self {
+            routes,
+            language: Language::default(),
+        }
+    }
+
+    /// Whether a line of a file holds a route handler: its decorators or its `def` line.
+    pub fn holds(&self, path: &str, line: u32) -> bool {
+        self.on_line(path, line).next().is_some()
+    }
+
+    fn on_line<'s>(
+        &'s self,
+        path: &'s str,
+        line: u32,
+    ) -> impl Iterator<Item = &'s (Route, String)> {
+        self.routes.iter().filter(move |(route, _)| {
+            route.file.as_deref() == Some(path)
+                && route
+                    .first_line
+                    .zip(route.line)
+                    .is_some_and(|(first, last)| (first..=last).contains(&line))
+        })
+    }
+
+    /// Describe the routes a handler at this line serves, as Markdown; with what
+    /// the running application reports after each when `live` is given.
+    pub fn hover(&self, path: &str, line: u32, live: Option<&LiveMappings>) -> Option<String> {
+        let sections: Vec<String> = self
+            .on_line(path, line)
+            .map(|(route, module)| {
+                let mut text = self.described(route);
+                if let Some(live) = live {
+                    let _ = write!(
+                        text,
+                        "{PARAGRAPH}{}{PARAGRAPH}{}",
+                        self.language.live_heading(),
+                        self.live(route, module, live)
+                    );
+                }
+                text
+            })
+            .collect();
+        (!sections.is_empty()).then(|| sections.join(RULE))
+    }
+
+    fn described(&self, route: &Route) -> String {
+        let method = match route.kind {
+            WEBSOCKET_KIND => WEBSOCKET_METHOD.to_owned(),
+            _ => route.method.clone().unwrap_or_else(|| UNKNOWN.to_owned()),
+        };
+        let handler = format!(
+            "`{}.{}`",
+            route.controller.as_deref().unwrap_or_default(),
+            route.handler.as_deref().unwrap_or_default()
+        );
+        let mut text = self.language.route_heading(
+            &method,
+            route.path.as_deref().unwrap_or(UNKNOWN),
+            &handler,
+        );
+        if !route.resolved {
+            text.push_str(PARAGRAPH);
+            text.push_str(self.language.route_unresolved());
+        }
+        text
+    }
+
+    /// Say in Markdown where the running application serves a route and how it has been used.
+    fn live(&self, route: &Route, module: &str, live: &LiveMappings) -> String {
+        let language = self.language;
+        let controller = route.controller.as_deref().unwrap_or_default();
+        let handler = route.handler.as_deref().unwrap_or_default();
+        let declared = format!("{module}.{controller}.{handler}");
+        let of_kind: Vec<&LiveMapping> = live
+            .mappings
+            .iter()
+            .filter(|mapping| mapping.kind == route.kind)
+            .collect();
+        let exact = |found: &LiveHandler| same_name(&declared, &found.module, &found.qualname);
+        // A method a controller inherits is reported under the class that declares it.
+        let inherited = |found: &LiveHandler| {
+            same_module(module, &found.module) && found.qualname.rsplit('.').next() == Some(handler)
+        };
+        let mut matched: Vec<&LiveMapping> = of_kind
+            .iter()
+            .copied()
+            .filter(|mapping| mapping.handler.as_ref().is_some_and(exact))
+            .collect();
+        if matched.is_empty() {
+            matched = of_kind
+                .iter()
+                .copied()
+                .filter(|mapping| mapping.handler.as_ref().is_some_and(inherited))
+                .collect();
+        }
+        let wanted = |method: &String| route.method.as_ref().is_none_or(|wanted| wanted == method);
+        if route.kind == HTTP_KIND {
+            matched.retain(|mapping| mapping.methods.iter().any(wanted));
+        }
+        if matched.is_empty() {
+            return language.live_route_missing();
+        }
+        let mut text = String::new();
+        for (index, mapping) in matched.iter().enumerate() {
+            if index > 0 {
+                text.push_str(PARAGRAPH);
+            }
+            if route.kind == WEBSOCKET_KIND {
+                text.push_str(&language.live_served_at(WEBSOCKET_METHOD, &mapping.path));
+                continue;
+            }
+            let methods: Vec<&String> = mapping.methods.iter().filter(|m| wanted(m)).collect();
+            let shown: Vec<&str> = methods.iter().map(|method| method.as_str()).collect();
+            text.push_str(&language.live_served_at(&shown.join(", "), &mapping.path));
+            for method in methods {
+                let line = match mapping
+                    .metrics
+                    .iter()
+                    .find(|metrics| &metrics.method == method)
+                {
+                    Some(metrics) => language.live_metrics(
+                        method,
+                        metrics.requests,
+                        metrics.server_errors,
+                        &milliseconds(metrics.average_seconds),
+                        &milliseconds(metrics.max_seconds),
+                    ),
+                    None => language.live_no_requests(method),
+                };
+                // Writing to a String cannot fail.
+                let _ = write!(text, "\n- {line}");
+            }
+        }
+        text
+    }
+}
+
 /// The entry points the framework's plugins add by themselves.
 ///
 /// `spakky-fastapi` serves the actuator endpoints when its plugin and the
@@ -212,6 +394,11 @@ pub fn provided(distributions: &[String], settings: &BTreeMap<String, String>) -
         settings
             .get(variable)
             .is_none_or(|value| !FALSE_VALUES.contains(&value.trim().to_ascii_lowercase().as_str()))
+    };
+    let turned_on = |variable: &str| {
+        settings
+            .get(variable)
+            .is_some_and(|value| TRUE_VALUES.contains(&value.trim().to_ascii_lowercase().as_str()))
     };
     if !distributions
         .iter()
@@ -229,9 +416,13 @@ pub fn provided(distributions: &[String], settings: &BTreeMap<String, String>) -
     } else {
         format!("/{base}")
     };
+    let opted_in = OPT_IN_ACTUATOR_ENDPOINTS
+        .iter()
+        .filter(|(_, variable)| turned_on(variable));
     ACTUATOR_ENDPOINTS
         .iter()
         .filter(|(_, variable)| enabled(variable))
+        .chain(opted_in)
         .map(|(endpoint, _)| Route {
             kind: HTTP_KIND,
             method: Some(DEFAULT_HTTP_METHOD.to_owned()),
@@ -243,6 +434,7 @@ pub fn provided(distributions: &[String], settings: &BTreeMap<String, String>) -
             file: None,
             line: None,
             provided_by: Some(FASTAPI_DISTRIBUTION),
+            first_line: None,
         })
         .collect()
 }
@@ -389,6 +581,14 @@ impl<'a> Reader<'_, 'a> {
                     file: Some(module.path.clone()),
                     line: Some(module.line(method.name.start())),
                     provided_by: None,
+                    first_line: Some(
+                        method
+                            .decorator_list
+                            .first()
+                            .map_or(module.line(method.name.start()), |first| {
+                                module.line(first.start())
+                            }),
+                    ),
                 };
                 match (controller, package, name.as_str()) {
                     (Controller::Api { prefix }, FASTAPI_PACKAGE, decorator_name) => {

@@ -17,6 +17,7 @@ pub mod init;
 pub mod installed;
 pub mod layout;
 pub mod listing;
+pub mod live;
 pub mod localized;
 pub mod manifest;
 pub mod naming;

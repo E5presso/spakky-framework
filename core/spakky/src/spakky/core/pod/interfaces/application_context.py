@@ -6,11 +6,13 @@ application lifecycle and service coordination.
 
 from abc import ABC, abstractmethod
 from asyncio import locks
+from collections.abc import Mapping
 from threading import Event
 from uuid import UUID
 
 from spakky.core.application.error import AbstractSpakkyApplicationError
 from spakky.core.application.startup_diagnostics import IStartupPhaseRecorder
+from spakky.core.pod.instantiation import PodInstantiationRecord
 from spakky.core.pod.interfaces.container import IContainer
 from spakky.core.pod.interfaces.tag_registry import ITagRegistry
 from spakky.core.service.interfaces.service import IAsyncService, IService
@@ -63,6 +65,19 @@ class IApplicationContext(IContainer, ITagRegistry, ABC):
 
         Returns:
             True if context has been started.
+        """
+        ...
+
+    @property
+    @abstractmethod
+    def instantiation_records(self) -> Mapping[str, PodInstantiationRecord]:
+        """Get the latest instantiation of each Pod created so far.
+
+        A Pod that has no record has not been instantiated: it is lazy and
+        nothing asked for it yet, or the context has not started.
+
+        Returns:
+            Read-only mapping from Pod name to its instantiation record.
         """
         ...
 

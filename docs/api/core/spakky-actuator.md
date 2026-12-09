@@ -14,6 +14,10 @@ Actuator 상태/정보 계약 — Health, Readiness, Liveness, Info
     options:
       show_root_heading: false
 
+::: spakky.actuator.pods
+    options:
+      show_root_heading: false
+
 ## Registry
 
 ::: spakky.actuator.registry

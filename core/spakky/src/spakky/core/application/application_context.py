@@ -8,7 +8,7 @@ from threading import RLock, Thread
 from time import perf_counter
 from types import MappingProxyType, NoneType
 from typing import cast, get_origin, overload
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from uuid import UUID, uuid4
 
 from typing import override
@@ -35,6 +35,10 @@ from spakky.core.pod.annotations.pod import (
 from spakky.core.pod.annotations.qualifier import Qualifier
 from spakky.core.pod.annotations.tag import Tag
 from spakky.core.pod.binding import PodBinding
+from spakky.core.pod.instantiation import (
+    PodInjectionRecord,
+    PodInstantiationRecord,
+)
 from spakky.core.pod.diagnostics import (
     PodCandidateDiagnostic,
     PodDependencyPathNode,
@@ -144,6 +148,9 @@ class ApplicationContext(IApplicationContext):
     __startup_metrics: _ApplicationContextStartupMetrics | None
     """Startup lifecycle metrics for the active start attempt."""
 
+    __instantiation_records: dict[str, PodInstantiationRecord]
+    """Latest instantiation of each Pod, by Pod name."""
+
     def __init__(self) -> None:
         """Initialize application context."""
         self.__forward_type_map = {}
@@ -162,6 +169,7 @@ class ApplicationContext(IApplicationContext):
         self.__event_thread = None
         self.__is_started = False
         self.__startup_metrics = None
+        self.__instantiation_records = {}
         self.task_stop_event = locks.Event()
         self.thread_stop_event = threading.Event()
 
@@ -503,6 +511,7 @@ class ApplicationContext(IApplicationContext):
             )
         new_hierarchy = dependency_hierarchy + (pod.type_,)
         dependencies: dict[str, object | None] = {}
+        injections: list[PodInjectionRecord] = []
         for name, dependency in pod.dependencies.items():
             requested_type = (
                 remove_none(dependency.type_)
@@ -516,8 +525,9 @@ class ApplicationContext(IApplicationContext):
                     requested_type=requested_type,
                 ),
             )
+            injected_pods: tuple[Pod, ...]
             if dependency.collection_kind is None:
-                resolved_dependency = self.__get_internal(
+                resolved = self.__get_internal_with_pod(
                     type_=remove_none(dependency.type_)
                     if is_optional(dependency.type_)
                     else dependency.type_,
@@ -528,11 +538,19 @@ class ApplicationContext(IApplicationContext):
                     name_is_dependency_parameter=True,
                     requester_pod=pod,
                 )
+                if resolved is None:
+                    resolved_dependency = None
+                    injected_pods = ()
+                else:
+                    injected_pod, resolved_dependency = resolved
+                    injected_pods = (injected_pod,)
             else:
-                resolved_dependency = self.__resolve_collection_dependency(
-                    dependency=dependency,
-                    dependency_hierarchy=new_hierarchy,
-                    dependency_path=current_path,
+                resolved_dependency, injected_pods = (
+                    self.__resolve_collection_dependency(
+                        dependency=dependency,
+                        dependency_hierarchy=new_hierarchy,
+                        dependency_path=current_path,
+                    )
                 )
             if (
                 resolved_dependency is None
@@ -554,14 +572,26 @@ class ApplicationContext(IApplicationContext):
                     ),
                 )
             dependencies[name] = resolved_dependency
+            injections.append(
+                PodInjectionRecord(
+                    parameter=name,
+                    pod_names=tuple(injected.name for injected in injected_pods),
+                )
+            )
         started_at = perf_counter()
         try:
             instance: object = pod.instantiate(dependencies=dependencies)
         except BaseException:
             self.__record_instantiation_attempt(perf_counter() - started_at)
             raise
-        self.__record_instantiation_attempt(perf_counter() - started_at)
-        post_processed: object = self.__post_process_pod(instance)
+        instantiation_elapsed = perf_counter() - started_at
+        self.__record_instantiation_attempt(instantiation_elapsed)
+        post_processed, post_processing_elapsed = self.__post_process_pod(instance)
+        self.__record_instantiation(
+            pod,
+            instantiation_elapsed + post_processing_elapsed,
+            tuple(injections),
+        )
         return post_processed
 
     def __get_pod_instance(
@@ -603,14 +633,19 @@ class ApplicationContext(IApplicationContext):
         dependency: DependencyInfo,
         dependency_hierarchy: tuple[type, ...],
         dependency_path: tuple[PodDependencyPathNode, ...],
-    ) -> object | None:
-        """Resolve list/tuple/dict dependency injection without single ambiguity."""
+    ) -> tuple[object | None, tuple[Pod, ...]]:
+        """Resolve list/tuple/dict dependency injection without single ambiguity.
+
+        Returns:
+            The injected collection, or None when no Pod matches, with the
+            Pods it holds.
+        """
         pods = self.__resolve_collection_candidates(
             type_=dependency.type_,
             qualifiers=dependency.qualifiers,
         )
         if not pods:
-            return None
+            return None, ()
 
         instances = [
             self.__get_pod_instance(
@@ -621,30 +656,51 @@ class ApplicationContext(IApplicationContext):
             for pod in pods
         ]
         if dependency.collection_kind is DependencyCollectionKind.LIST:
-            return instances
+            return instances, pods
         if dependency.collection_kind is DependencyCollectionKind.TUPLE:
-            return tuple(instances)
+            return tuple(instances), pods
         if dependency.collection_kind is DependencyCollectionKind.DICT:
             return {
                 pod.name: instance
                 for pod, instance in zip(pods, instances, strict=True)
-            }
-        return None  # pragma: no cover - exhaustive DependencyCollectionKind (None은 호출 지점에서 이미 분기)
+            }, pods
+        return (
+            None,
+            (),
+        )  # pragma: no cover - exhaustive DependencyCollectionKind (None은 호출 지점에서 이미 분기)
+
+    def __record_instantiation(
+        self,
+        pod: Pod,
+        elapsed_seconds: float,
+        injections: tuple[PodInjectionRecord, ...],
+    ) -> None:
+        """Keep the latest instantiation of a Pod for runtime inspection."""
+        previous = self.__instantiation_records.get(pod.name)
+        self.__instantiation_records[pod.name] = PodInstantiationRecord(
+            pod_name=pod.name,
+            elapsed_seconds=elapsed_seconds,
+            instantiation_count=1
+            if previous is None
+            else previous.instantiation_count + 1,
+            injections=injections,
+        )
 
     def __record_instantiation_attempt(self, elapsed_seconds: float) -> None:
         if self.__startup_metrics is None:
             return
         self.__startup_metrics.instantiation_elapsed_seconds += elapsed_seconds
 
-    def __post_process_pod(self, pod: object) -> object:
+    def __post_process_pod(self, pod: object) -> tuple[object, float]:
         """Apply all registered post-processors to a Pod instance.
 
         Args:
             pod: The Pod instance to process.
 
         Returns:
-            The post-processed Pod instance.
+            The post-processed Pod instance and the seconds the post-processors took.
         """
+        total_elapsed = 0.0
         for post_processor in self.__post_processors:
             started_at = perf_counter()
             try:
@@ -652,8 +708,10 @@ class ApplicationContext(IApplicationContext):
             except BaseException as e:
                 self.__record_post_processing_attempt(perf_counter() - started_at, e)
                 raise
-            self.__record_post_processing_attempt(perf_counter() - started_at)
-        return pod
+            elapsed = perf_counter() - started_at
+            self.__record_post_processing_attempt(elapsed)
+            total_elapsed += elapsed
+        return pod, total_elapsed
 
     def __record_post_processing_attempt(
         self,
@@ -716,6 +774,7 @@ class ApplicationContext(IApplicationContext):
         self.__forward_type_map.clear()
         with self.__singleton_lock:
             self.__singleton_cache.clear()
+        self.__instantiation_records.clear()
         self.__post_processors.clear()
         self.__services.clear()
         self.__async_services.clear()
@@ -746,6 +805,7 @@ class ApplicationContext(IApplicationContext):
         self.__event_thread = None
         with self.__singleton_lock:
             self.__singleton_cache.clear()
+        self.__instantiation_records.clear()
         self.clear_context()
         self.__post_processors.clear()
         del self.__services[original_service_count:]
@@ -789,6 +849,34 @@ class ApplicationContext(IApplicationContext):
         Returns:
             The resolved Pod instance or None if not found.
         """
+        resolved = self.__get_internal_with_pod(
+            type_=type_,
+            name=name,
+            dependency_hierarchy=dependency_hierarchy,
+            dependency_path=dependency_path,
+            qualifiers=qualifiers,
+            name_is_dependency_parameter=name_is_dependency_parameter,
+            requester_pod=requester_pod,
+        )
+        if resolved is None:
+            return None
+        return cast(T, resolved[1])
+
+    def __get_internal_with_pod(
+        self,
+        type_: type,
+        name: str | None,
+        dependency_hierarchy: tuple[type, ...] | None = None,
+        dependency_path: tuple[PodDependencyPathNode, ...] | None = None,
+        qualifiers: list[Qualifier] | None = None,
+        name_is_dependency_parameter: bool = False,
+        requester_pod: Pod | None = None,
+    ) -> tuple[Pod, object] | None:
+        """Resolve a Pod and get or create its instance.
+
+        Returns:
+            The resolved Pod with its instance, or None if not found.
+        """
         if dependency_hierarchy is None:
             # If dependency_hierarchy is None
             # it means that this is the first call on recursive cycle
@@ -820,13 +908,10 @@ class ApplicationContext(IApplicationContext):
         if pod is None:
             return None
 
-        return cast(
-            T,
-            self.__get_pod_instance(
-                pod=pod,
-                dependency_hierarchy=dependency_hierarchy,
-                dependency_path=dependency_path,
-            ),
+        return pod, self.__get_pod_instance(
+            pod=pod,
+            dependency_hierarchy=dependency_hierarchy,
+            dependency_path=dependency_path,
         )
 
     def __add_post_processor(self, post_processor: IPostProcessor) -> None:
@@ -922,6 +1007,16 @@ class ApplicationContext(IApplicationContext):
             Read-only frozenset of Tag registry (O(1) operation).
         """
         return frozenset(self.__tags)
+
+    @property
+    @override
+    def instantiation_records(self) -> Mapping[str, PodInstantiationRecord]:
+        """Get a snapshot of the latest instantiation of each Pod.
+
+        Returns:
+            Read-only mapping from Pod name to its instantiation record.
+        """
+        return MappingProxyType(dict(self.__instantiation_records))
 
     @property
     @override

@@ -251,6 +251,30 @@ export async function run(): Promise<void> {
   assert.strictEqual(spakky.runner.status(root).url, `http://127.0.0.1:${port}`);
   assert.strictEqual(application().contextValue, "spakky.app.running");
   assert.strictEqual(application().description, "Running · asgi");
+  // Live hover: the task turned on the actuator's pods and mappings, and the hovers read them.
+  const controller = vscode.Uri.file(path.join(root, "src", "shop", "interfaces", "http", "greeting_controller.py"));
+  const controllerText = (await vscode.workspace.openTextDocument(controller)).getText().split("\n");
+  const hoverAt = async (text: string, character: number) => {
+    const line = controllerText.findIndex((candidate) => candidate.includes(text));
+    const hovers = await vscode.commands.executeCommand<vscode.Hover[]>(
+      "vscode.executeHoverProvider",
+      controller,
+      new vscode.Position(line, character),
+    );
+    return hovers
+      .flatMap((hover) => hover.contents)
+      .map((content) => (typeof content === "string" ? content : content.value))
+      .join("\n");
+  };
+  const onClass = await until(async () => {
+    const text = await hoverAt("class GreetingController", 6);
+    return text.includes("Running application") && text;
+  }, "the live part of the hover on the controller");
+  assert.ok(onClass.includes("Created in 2.1 ms."), onClass);
+  assert.ok(onClass.includes("- `greet` ← **GreetUseCase**"), onClass);
+  const onRoute = await hoverAt('@get("/{name}")', 5);
+  assert.ok(onRoute.includes("Served at GET `/greetings/{name}`."), onRoute);
+  assert.ok(onRoute.includes("- GET: 2 requests, 0 server errors (5xx), average 3.1 ms, max 4.2 ms"), onRoute);
   const address = find(spakky.dashboard.getChildren()[0].children, "spakky.app.address");
   assert.strictEqual(labelOf(address), `http://127.0.0.1:${port}`);
   assert.strictEqual(address.command?.command, "vscode.open");
@@ -261,6 +285,7 @@ export async function run(): Promise<void> {
   await vscode.commands.executeCommand("spakky.stop", application());
   assert.strictEqual(spakky.runner.status(root).state, "stopped");
   assert.strictEqual(application().contextValue, "spakky.app.stopped");
+  await until(async () => !(await hoverAt("class GreetingController", 6)).includes("Running application"), "the hover without its live part");
 
   // New project: the page is drawn from the catalog, previews with a dry run, and creates.
   const scratch = process.env.SPAKKY_TEST_SCRATCH!;

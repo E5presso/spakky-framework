@@ -564,7 +564,7 @@ http  GET     /actuator/info       (spakky-fastapi)          -
 - prefix나 경로가 문자열 리터럴 하나가 아니면(상수 이름, f-string, 더하기) 값을 짐작하지 않습니다. 그 자리에 `<dynamic>`을 적고 `resolved`를 `false`로 둡니다. `@route(methods=ALLOWED)`처럼 메서드를 읽을 수 없으면 `method`가 `null`입니다.
 - 프로젝트가 프레임워크의 스테레오타입을 상속해 만든 데코레이터(`class AdminController(ApiController)`)도 같은 종류로 읽습니다. 컨트롤러가 프로젝트의 다른 클래스에서 물려받은 메서드도 냅니다.
 - 테스트 파일의 컨트롤러는 내지 않습니다(`spakky pods`가 테스트 코드를 가리는 규칙과 같습니다).
-- `<root>`에 `pyproject.toml`이 있고 그 의존성이나 `uv.lock`에 `spakky-fastapi`가 있으면, 플러그인이 스스로 등록하는 actuator 경로 `GET /actuator/health`, `/readiness`, `/liveness`, `/info`를 `provided_by: "spakky-fastapi"`로 덧붙입니다. 환경 변수와 `<root>/.env`의 `SPAKKY_FASTAPI_ACTUATOR_ENABLED`, `SPAKKY_FASTAPI_ACTUATOR_BASE_PATH`, `SPAKKY_FASTAPI_ACTUATOR_<HEALTH|READINESS|LIVENESS|INFO>_ENABLED`를 읽어 경로와 켜짐 여부를 맞춥니다. 이 경로는 실행할 때 `spakky-fastapi`와 `spakky-actuator` 플러그인이 로드돼야 생깁니다. `load_plugins(include=...)`로 뺐는지는 소스에서 읽지 않습니다.
+- `<root>`에 `pyproject.toml`이 있고 그 의존성이나 `uv.lock`에 `spakky-fastapi`가 있으면, 플러그인이 스스로 등록하는 actuator 경로 `GET /actuator/health`, `/readiness`, `/liveness`, `/info`를 `provided_by: "spakky-fastapi"`로 덧붙입니다. `SPAKKY_FASTAPI_ACTUATOR_PODS_ENABLED`, `SPAKKY_FASTAPI_ACTUATOR_MAPPINGS_ENABLED`가 `true`(또는 `1`, `t`, `yes`, `y`, `on`)이면 기본으로 꺼진 `GET /actuator/pods`, `/mappings`도 덧붙입니다. 환경 변수와 `<root>/.env`의 `SPAKKY_FASTAPI_ACTUATOR_ENABLED`, `SPAKKY_FASTAPI_ACTUATOR_BASE_PATH`, `SPAKKY_FASTAPI_ACTUATOR_<HEALTH|READINESS|LIVENESS|INFO>_ENABLED`를 읽어 경로와 켜짐 여부를 맞춥니다. 이 경로는 실행할 때 `spakky-fastapi`와 `spakky-actuator` 플러그인이 로드돼야 생깁니다. `load_plugins(include=...)`로 뺐는지는 소스에서 읽지 않습니다.
 
 `--json`은 `{"root": ".", "routes": [...]}`이고 항목은 다음과 같습니다. 플러그인이 등록하는 경로는 `controller`, `handler`, `file`, `line`이 `null`입니다.
 
@@ -804,12 +804,13 @@ spakky serve
 | `textDocument/implementation`, `textDocument/references` | 생성자 인자에서 주입될 Pod, Pod 선언에서 주입되는 곳, 발행 줄에서 받는 핸들러, 핸들러에서 발행 줄 |
 | `textDocument/inlayHint` | 생성자 인자 끝에 `← <주입될 Pod>`. Pod 하나가 주입되면 label에 그 선언의 `location`이 붙고, `tooltip`은 hover와 같은 설명입니다. 타입이 워크스페이스 밖에 있는 인자에는 내지 않습니다. Pod가 물려받은 생성자의 힌트는 그 생성자가 적힌 파일에 한 번만 냅니다. 열은 UTF-16 단위입니다. |
 | `textDocument/codeLens` | Pod, 생성자 인자, 발행 줄, 핸들러, 이벤트 클래스 위의 한 줄. 갈 곳이 있는 lens의 명령은 `spakky.showLocations(uri, line, locations)`, 핸들러와 유스케이스의 `Show event flow`는 `spakky.showEventFlow(uri, line)`(줄은 0부터)입니다. 갈 곳이 없는 lens는 `command`가 빈 문자열이라 글자만 보입니다. |
-| `textDocument/hover` | 주입될 Pod와 그 Pod를 고른 규칙, Pod가 주입되는 곳. 위치는 그 줄로 가는 `file://` 링크입니다. |
+| `textDocument/hover` | 주입될 Pod와 그 Pod를 고른 규칙, Pod가 주입되는 곳. 라우트 데코레이터와 핸들러의 `def` 줄에서는 메서드, 경로, 핸들러. 위치는 그 줄로 가는 `file://` 링크입니다. 그 파일을 담은 앱이 실행 중이라고 `spakky/runningApps`로 알려졌으면 아래의 "실행 중인 앱" 부분이 붙습니다. |
 | `workspace/symbol` | 이름에 검색어가 든 Pod |
 | `textDocument/codeAction` | 모호한 주입 진단에 후보마다 "`@Primary` 표시" |
 | `textDocument/publishDiagnostics` | 모호한 주입, 제공하는 Pod가 없는 인자, Pod 순환, 이벤트 순환, 읽을 수 없는 발행. 모호한 주입에는 후보 Pod가, 순환에는 다른 구성원이 `relatedInformation`으로 붙습니다. |
 | `spakky/pods` | `{root, pods}`. Pod마다 `service`와 `test`(테스트나 예제의 Pod인지)가 있습니다. |
 | `spakky/eventflow/focus` `{uri, line}` | 그 줄의 핸들러 앞뒤 흐름과 실패 시 되돌리는 순서 |
+| `spakky/runningApps` (에디터가 보내는 알림) | `{"apps": [{"folder": "file:///…/shop", "url": "http://127.0.0.1:8000"}]}`. 지금 실행 중인 앱 전체입니다. 앱이 하나도 없으면 빈 목록을 보냅니다. 받을 때마다 앞의 목록과 읽어 둔 답을 버립니다. |
 | `spakky/analyzed` (서버가 보내는 알림) | 분석이 끝날 때마다 `{"current": true}`. 파싱되지 않는 파일 때문에 분석을 건너뛰면 `{"current": false}`이고, 그동안의 답은 직전 분석 결과입니다. |
 
 `initialize`에서 읽는 것은 다음과 같습니다.
@@ -821,6 +822,23 @@ spakky serve
 | `initializationOptions.parameterHints` | `false`면 인레이 힌트를 내지 않습니다. 기본 `true`. |
 | `initializationOptions.parameterLenses` | `false`면 생성자 인자 위의 lens(`loans ← SqlLoanStore`)를 내지 않습니다. 기본 `true`. |
 | `capabilities.workspace.codeLens.refreshSupport`, `capabilities.workspace.inlayHint.refreshSupport` | `true`면 저장 뒤에 `workspace/codeLens/refresh`, `workspace/inlayHint/refresh`를 보냅니다. |
+
+### 실행 중인 앱의 hover
+
+Spring Tools의 Live Hover처럼, 실행 중인 앱이 실제로 한 일을 hover에 붙입니다. 앱이 `spakky-fastapi`의 `GET {base_path}/pods`, `GET {base_path}/mappings`를 켜고 있어야 합니다(`SPAKKY_FASTAPI_ACTUATOR_PODS_ENABLED`, `SPAKKY_FASTAPI_ACTUATOR_MAPPINGS_ENABLED`, 기본 꺼짐). VS Code 확장은 Dashboard에서 시작한 앱에만 두 값을 켭니다.
+
+- Pod 위: `Created in 2.1 ms.`처럼 만들어졌는지와 걸린 시간, 생성자 인자마다 실제로 주입된 Pod. lazy Pod를 아직 쓰지 않았으면 `Not created yet: it is lazy, or nothing has asked for it.`입니다.
+- 생성자 인자 위: 그 자리에 실제로 주입된 Pod.
+- 라우트 위: `Served at GET /greetings/{name}.`처럼 실제 등록 경로(prefix 포함)와 메서드마다 `GET: 3 requests, 1 server error (5xx), average 2.5 ms, max 4.0 ms`.
+
+파일은 그 파일을 담은 가장 긴 `folder`의 앱에 맞춥니다. 정적 분석의 이름과 실행 중인 앱의 이름은 모듈과 qualname으로 맞추고, 분석은 루트에서 본 모듈 이름(`src.shop.app`)을 쓰므로 점 경계의 뒷부분이 같으면 같은 모듈로 봅니다. 맞는 것이 없으면 "실행 중인 앱에는 GreetingController 선언으로 만든 Pod가 없습니다. 앱을 시작한 뒤 이 파일을 고쳤다면 앱을 다시 시작하세요."처럼 적습니다.
+
+읽는 규칙은 다음과 같습니다.
+
+- `url`이 `http://127.0.0.1`, `http://[::1]`, `http://localhost`(포트는 있어도 됨)이 아니면 읽지 않습니다. 경로, 쿼리, 사용자 정보가 붙은 주소도 읽지 않습니다. 프록시와 redirect는 따르지 않습니다.
+- `base_path`는 `<folder>/.env`의 `SPAKKY_FASTAPI_ACTUATOR_BASE_PATH`이고, 없으면 `/actuator`입니다.
+- 500ms 안에 답이 끝나지 않거나, 200이 아니거나, 4 MiB가 넘거나, JSON이 맞지 않으면 그 부분을 빼고 정적 hover만 냅니다.
+- 답(실패 포함)은 2초 동안 다시 씁니다. hover를 여러 번 해도 2초에 한 번만 읽습니다.
 
 서비스는 그 파일에서 위로 올라가며 처음 만나는 `pyproject.toml`이 있는 폴더의 경로입니다(`apps/billing`). 분석하는 루트의 `pyproject.toml`은 세지 않습니다. 그런 폴더가 없으면 루트 바로 아래 폴더이고, 루트에 있는 파일은 `(shared)`입니다.
 
@@ -856,6 +874,7 @@ spakky events <root>
 | `src/places.rs` | 에디터에 알려 주는 것의 모양입니다: 줄, 진단, lens, 인레이 힌트, 삽입할 텍스트. |
 | `src/text.rs` | 에디터에 보이는 문구입니다. 영어와 한국어가 한 함수에 나란히 있습니다. |
 | `src/server.rs` | LSP 서버입니다. 요청을 받아 위 분석 결과로 답합니다. |
+| `src/live.rs` | 실행 중인 앱의 `pods`, `mappings`를 loopback 주소에서만 읽고 2초 동안 담아 둡니다(`ureq`). |
 | `src/main.rs` | 명령과 옵션(clap)입니다. 명령마다 아래 모듈을 부르고 결과를 글이나 JSON으로 냅니다. |
 | `src/check.rs` | `check`입니다. `pods.rs`와 `events.rs`의 진단을 줄로 적고 종료 코드를 정합니다. |
 | `src/routes.rs` | `routes`입니다. `symbols.rs`로 데코레이터가 어느 패키지에서 왔는지 확인하고 엔드포인트를 모읍니다. |
@@ -903,7 +922,8 @@ cargo test --locked
 | `tests/run.rs` | 23 | `run --print`가 실행 종류와 옵션마다 내는 명령, `[tool.spakky.run]`이 없을 때의 오류, 가짜 `uv`로 본 `run`·`test`의 인자와 종료 코드, `SIGTERM`·`SIGINT` 전달, `--watch`의 종료, 표준 입력이 터미널일 때 `--watch`로 띄운 프로그램이 `SIGINT`를 한 번 받는지, `SIGTERM`을 무시하는 프로그램과 그 자식이 다시 띄우기 전에 모두 끝나는지 |
 | `tests/watch.rs` | 5 | 다시 띄우는 파일과 무시하는 경로(`.venv`, `__pycache__`, `.git`, 에디터 임시 파일), 실행 중에 생기면 감시를 더하는 폴더 |
 | `tests/check.rs` | 9 | `check`의 줄 형식, 요약, 종료 코드, `--strict`, `--json`, 진단마다 `code`와 `arguments`가 있는지, 진단이 `pods`의 `findings`와 이벤트 흐름의 진단과 같은지 |
-| `tests/routes.rs` | 16 | `tests/routes/`의 Python 파일에서 읽은 HTTP·WebSocket·gRPC·CLI·이벤트·태스크 엔드포인트, 이름만 같은 데코레이터, `<dynamic>`, actuator 경로 |
+| `tests/routes.rs` | 18 | `tests/routes/`의 Python 파일에서 읽은 HTTP·WebSocket·gRPC·CLI·이벤트·태스크 엔드포인트, 이름만 같은 데코레이터, `<dynamic>`, actuator 경로, 켰을 때만 나오는 `pods`·`mappings` |
+| `tests/live_hover.rs` | 19 | 테스트가 띄운 가짜 actuator로 본 실행 중인 앱의 hover: Pod의 생성 시간과 주입, 아직 만들지 않은 Pod, 생성자 인자, 라우트의 요청 지표와 WebSocket, 이름이 맞지 않을 때의 문구, 한국어, 2초 안에 한 번만 읽는지, loopback이 아닌 주소와 닫힌 포트, 앱이 멈춘 뒤, `.env`의 base path |
 | `tests/info.rs` | 8 | `uv.lock`이 있을 때와 없을 때의 패키지와 버전, 프로젝트 밖에서의 출력, `uv` 버전 |
 | `tests/image.rs` | 17 | `image --no-build`와 `init --docker`가 쓰는 파일, `.dockerignore`가 `.env.*`를 빼고 `.env.example`을 남기는지, 이미 있는 `Dockerfile`, 가짜 엔진으로 본 `build`·`push`의 인자와 실패, 빈 `--tag`의 거부 |
 | `tests/manifest.rs` | 7 | `remove --no-sync`가 뺀 줄과 그 줄의 주석만 지우는지(가운데·첫·마지막 원소, 한 줄 배열, 빈 줄로 떨어진 주석, 위아래가 빈 줄인 주석) |

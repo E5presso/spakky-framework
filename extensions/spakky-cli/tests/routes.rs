@@ -323,6 +323,36 @@ fn provided_with_actuator_settings_expect_base_path_and_switches_applied() {
 }
 
 #[test]
+fn provided_with_pods_and_mappings_turned_on_expect_them_after_the_others() {
+    assert_eq!(
+        paths(
+            &["spakky-fastapi"],
+            &[
+                ("SPAKKY_FASTAPI_ACTUATOR_PODS_ENABLED", "true"),
+                ("SPAKKY_FASTAPI_ACTUATOR_MAPPINGS_ENABLED", "On"),
+                ("SPAKKY_FASTAPI_ACTUATOR_INFO_ENABLED", "false"),
+            ]
+        ),
+        [
+            "/actuator/health",
+            "/actuator/readiness",
+            "/actuator/liveness",
+            "/actuator/pods",
+            "/actuator/mappings",
+        ]
+    );
+}
+
+#[test]
+fn provided_with_pods_set_to_a_false_value_expect_pods_left_out() {
+    let paths = paths(
+        &["spakky-fastapi"],
+        &[("SPAKKY_FASTAPI_ACTUATOR_PODS_ENABLED", "no")],
+    );
+    assert!(!paths.contains(&"/actuator/pods".to_owned()));
+}
+
+#[test]
 fn routes_of_a_project_with_fastapi_expect_actuator_endpoints_marked_as_provided() {
     let scratch = Scratch::new("routes-provided");
     scratch.write(

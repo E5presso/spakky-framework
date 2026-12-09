@@ -14,6 +14,7 @@ import { iconOf, kindOf } from "./podGroups";
 import { PodItem, PodTree } from "./podTree";
 import { ProjectStore } from "./projects";
 import { Runner } from "./runner";
+import { runningApps } from "./runState";
 import { INSTALL_COMMAND, SERVER_EXECUTABLE, SERVER_NOT_FOUND_MESSAGE } from "./server";
 import { RowTree } from "./tree";
 import { dashboardRows, endpointRows, pluginRows, RowData, ViewRow } from "./views";
@@ -63,6 +64,20 @@ const ENABLE_FOR_PYTHON = "Enable for Python";
 const DO_NOT_SHOW_AGAIN = "Don't Show Again";
 
 let client: LanguageClient | undefined;
+/** Notification that tells the server where the applications the Dashboard started listen. */
+const RUNNING_APPS_NOTIFICATION = "spakky/runningApps";
+
+/** Set once the runner exists: tells a server that (re)started which applications run. */
+let announceToServer: () => void = () => undefined;
+
+/** Tells the language server which applications run, for the live part of its hovers. */
+function announceRunningApps(runner: Runner): void {
+  if (client?.state !== State.Running) {
+    return;
+  }
+  const params = runningApps(runner.statusEntries(), (directory) => vscode.Uri.file(directory).toString());
+  void client.sendNotification(RUNNING_APPS_NOTIFICATION, params);
+}
 let output: vscode.OutputChannel;
 let status: vscode.LanguageStatusItem;
 let summary: vscode.StatusBarItem;
@@ -267,6 +282,8 @@ async function startServer(extensionPath: string, tree: PodTree, panel: FlowPane
       return;
     }
     if (event.newState === State.Running) {
+      // A server the client restarted after a crash knows of no application.
+      announceToServer();
       report("Spakky", `${server.command} (${server.source})`, vscode.LanguageStatusSeverity.Information);
     }
     if (event.newState === State.Stopped) {
@@ -384,6 +401,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Spakky
   );
   const store = new ProjectStore(cli);
   const runner = new Runner(cli);
+  announceToServer = () => announceRunningApps(runner);
   const newProject = new NewProjectPanel(context, cli, output);
   const dashboard = new RowTree<RowData>();
   const endpoints = new RowTree<RowData>();
@@ -452,6 +470,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<Spakky
     // Another executable may answer from now on, with another catalog.
     cli.reset();
     await startServer(context.extensionPath, tree, panel, () => void store.refreshRoutes());
+    // A new server knows of no application until it is told.
+    announceRunningApps(runner);
     await store.refresh();
   };
   const showTestPods = async (shown: boolean) => {
@@ -477,6 +497,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Spakky
     store.onDidChange(draw),
     store.onDidChange(() => void doPendingStep()),
     runner.onDidChange(draw),
+    runner.onDidChange(() => announceRunningApps(runner)),
     vscode.commands.registerCommand("spakky.newProject", () => newProject.show()),
     vscode.commands.registerCommand("spakky.refreshPods", async () => showPods(tree, await readPods())),
     vscode.commands.registerCommand("spakky.findPod", () => findPod(tree)),

@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 // Stands in for `uv` in the extension's own tests and pictures, so they need no network and
 // no Python. It does to `pyproject.toml` what `uv add` and `uv remove` do, and for `uv run
-// uvicorn` it listens on the port, which is all the editor looks at.
+// uvicorn` it listens on the port, which is all the editor looks at. When the environment turns
+// on the actuator's `pods` and `mappings`, as the Dashboard's task does, it answers them with
+// what the project of the tests (`spakky init --template web`) would report.
 //
 // SPAKKY_FAKE_UV_CONTROL names a JSON file `{"delayMs": number, "fail": boolean, "exit": number}`
 // that a test writes to make `uv add` slow, make it fail, or make `uv run` end with a code.
 const fs = require("fs");
-const net = require("net");
+const http = require("http");
 const path = require("path");
 
 const MANIFEST = "pyproject.toml";
@@ -109,12 +111,53 @@ function valueOf(args, flag) {
   return at >= 0 ? args[at + 1] : undefined;
 }
 
+const GREETING_CONTROLLER = "shop.interfaces.http.greeting_controller";
+const GREET_USE_CASE = "shop.application.usecases.greet_use_case";
+
+/** What `spakky-fastapi` answers on `/actuator/pods` and `/actuator/mappings` when they are on. */
+function actuator(url) {
+  if (url === "/actuator/pods" && process.env.SPAKKY_FASTAPI_ACTUATOR_PODS_ENABLED === "true") {
+    const pod = (name, module, qualname, elapsed, dependencies) => ({
+      name, module, qualname, scope: "singleton", instantiated: true,
+      elapsed_seconds: elapsed, instantiation_count: 1, dependencies,
+    });
+    return {
+      pods: [
+        pod("greet_use_case", GREET_USE_CASE, "GreetUseCase", 0.0004, []),
+        pod("greeting_controller", GREETING_CONTROLLER, "GreetingController", 0.0021, [
+          { parameter: "greet", pods: ["greet_use_case"] },
+        ]),
+      ],
+    };
+  }
+  if (url === "/actuator/mappings" && process.env.SPAKKY_FASTAPI_ACTUATOR_MAPPINGS_ENABLED === "true") {
+    return {
+      mappings: [
+        {
+          kind: "http", path: "/greetings/{name}", methods: ["GET"], name: "Greet",
+          handler: { module: GREETING_CONTROLLER, qualname: "GreetingController.greet", file: null, line: null },
+          metrics: [{ method: "GET", requests: 2, server_errors: 0, average_seconds: 0.0031, max_seconds: 0.0042 }],
+        },
+      ],
+    };
+  }
+  return undefined;
+}
+
 function serve(args) {
   const port = Number(valueOf(args, "--port") ?? DEFAULT_PORT);
-  const server = net.createServer((socket) => {
-    // The editor only connects to see whether the port answers, and hangs up.
-    socket.on("error", () => {});
-    socket.end("HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok");
+  // The editor connects to see whether the port answers, and the language server reads the actuator.
+  const server = http.createServer((request, response) => {
+    const body = actuator(request.url);
+    if (body) {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify(body));
+    } else if (request.url.startsWith("/actuator/")) {
+      response.writeHead(404);
+      response.end();
+    } else {
+      response.end("ok");
+    }
   });
   server.listen(port, "127.0.0.1", () => {
     console.log(`INFO:     Started server process [${process.pid}]`);
