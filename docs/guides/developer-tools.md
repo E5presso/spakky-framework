@@ -42,7 +42,10 @@ uv run spakky run --watch
 | `web` | `fastapi` | `src/<패키지>/main.py`의 `api` | `uv run uvicorn <패키지>.main:api` |
 | `cli` | `typer` | `main()` | `uv run python -m <패키지>.main` |
 | `worker` | `celery` | `src/<패키지>/main.py`의 `celery` | `uv run celery -A <패키지>.main:celery worker` |
+| `event` | `mediator`, `fastapi` | `src/<패키지>/main.py`의 `api` | `uv run uvicorn <패키지>.main:api` |
 | `minimal` | 없음 | `main()` | `uv run python -m <패키지>.main` |
+
+`event`는 Aggregate `Order`가 적어 둔 도메인 이벤트 `OrderPlaced`를 `@UseCase`가 발행하고 `@EventHandler`가 같은 프로세스에서 받는 예제로 시작합니다. 브로커 없이 뜹니다.
 
 - 이름이나 `--template`을 빼면 터미널에서는 물어봅니다. CI처럼 터미널이 아닌 곳에서는 묻지 않고 빠진 값을 알려 주며 종료 코드 2로 끝납니다.
 - `--no-sync`를 주면 `uv`를 실행하지 않고 파일만 씁니다. 이때 의존성은 버전 없이 적힙니다(`spakky-cli`만 하한이 붙습니다).
