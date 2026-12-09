@@ -1,3 +1,13 @@
+## v16.3.0 (2026-12-09)
+
+### Feat
+
+- 에디터에서 띄운 앱의 Pod·라우트 정보와 요청 지표를 hover에 보입니다 (#608)
+
+### Fix
+
+- **extensions**: spakky-cli의 Linux aarch64 wheel을 manylinux_2_28에서 빌드합니다 (#607)
+
 ## v16.2.0 (2026-12-09)
 
 ### Feat
