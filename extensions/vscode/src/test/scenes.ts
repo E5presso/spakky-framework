@@ -207,6 +207,26 @@ async function projectScenes(): Promise<void> {
   spakky.filterEndpoints("no-such-route");
   await shoot("endpoints-none");
   spakky.filterEndpoints("");
+  // The hovers of a running application: what it created and the requests a route served.
+  for (const [scene, text, column] of [
+    ["live-hover-pod", "class GreetingController", 6],
+    ["live-hover-route", '@get("/{name}")', 5],
+  ] as const) {
+    const editor = await open(root, "src/shop/interfaces/http/greeting_controller.py", text, column);
+    await until(async () => {
+      const hovers = await vscode.commands.executeCommand<vscode.Hover[]>(
+        "vscode.executeHoverProvider",
+        editor.document.uri,
+        editor.selection.active,
+      );
+      // The live part has a heading of its own, in the language of the pictures.
+      const text = hovers.flatMap((hover) => hover.contents).map((part) => (typeof part === "string" ? part : part.value));
+      return text.some((value) => value.includes("**Running application**") || value.includes("**실행 중인 앱**"));
+    }, "the live part of the hover");
+    await vscode.commands.executeCommand("workbench.action.closeSidebar");
+    await vscode.commands.executeCommand("editor.action.showHover");
+    await shoot(scene);
+  }
   await vscode.commands.executeCommand("spakky.stop");
   control({ exit: 3 });
   await vscode.commands.executeCommand("spakky.run");
