@@ -2,6 +2,7 @@ import * as path from "path";
 import * as vscode from "vscode";
 import { CheckReport, Route, configuredRun } from "./cliModel";
 import { categoryIcon, categoryTitle, frameworkVersion, PluginRow, pluginSections, versionWarnings } from "./pluginGroups";
+import { findingWords } from "./findings";
 import { Project, ProjectsState } from "./projects";
 import { groupRoutes, handlerOf, hasRequest, opensInBrowser, titleOf } from "./routeGroups";
 import { AppStatus } from "./runState";
@@ -145,11 +146,15 @@ function checkRow(project: Project, report: CheckReport | undefined, checking: b
   const id = report && report.diagnostics.length > 0 ? `${base}/found` : base;
   const diagnostics = (report?.diagnostics ?? []).map((diagnostic, index) => {
     const look = SEVERITY_ICONS[diagnostic.severity] ?? SEVERITY_ICONS.information;
-    const row = new Row<RowData>(`${id}/${index}:${diagnostic.path}:${diagnostic.line}`, diagnostic.message, [], {
-      description: `${diagnostic.path}:${diagnostic.line}`,
+    // The row has room for the rule and what it is about; the sentence and the whole path are in the tooltip.
+    const words = findingWords(diagnostic);
+    const row = new Row<RowData>(`${id}/${index}:${diagnostic.path}:${diagnostic.line}`, words.title, [], {
+      description: `${path.posix.basename(diagnostic.path)}:${diagnostic.line}`,
       icon: look.icon,
       color: look.color,
-      tooltip: `${diagnostic.message}\n${diagnostic.path}:${diagnostic.line}:${diagnostic.column}`,
+      tooltip: new vscode.MarkdownString(
+        [words.sentence, `\`${diagnostic.path}:${diagnostic.line}:${diagnostic.column}\``].join("\n\n"),
+      ),
     });
     return fileCommand(row, project.directory, diagnostic.path, diagnostic.line);
   });
@@ -316,9 +321,11 @@ function routeRow(project: Project, route: Route, index: number, running: boolea
   const method = route.method ?? "";
   // A row without a path is named by its method, with its class after it: the two together would be cut off.
   const named = !route.path && route.controller && route.handler ? route.handler : title;
-  const label = method && route.path ? `${method} ${title}` : named;
-  // The whole handler is in the tooltip; the row has room for the method's name.
+  // The path is the label, so every path starts in the same column; the icon and the first
+  // word after it say the method. The whole handler is in the tooltip.
+  const label = route.path ? title : named;
   const notes = [
+    route.path ? method : "",
     route.path ? (route.handler ?? "") : named === title ? "" : (route.controller ?? ""),
     route.detail ?? "",
     route.resolved ? "" : t("path not a literal"),

@@ -81,6 +81,8 @@ export interface InitReport {
   dry_run: boolean;
   dependencies: string[];
   dev_dependencies: string[];
+  /** The text of every file of `files`; only from `--dry-run --contents`. */
+  contents?: { path: string; content: string }[];
 }
 
 /** `spakky add --json`. */
@@ -178,6 +180,11 @@ export interface CheckDiagnostic {
   /** `error`, `warning` or `information`. */
   severity: string;
   source: string;
+  /** The rule that found it (`missing-pod`); a command older than the codes leaves it out. */
+  code?: string;
+  /** The names `message` is worded with (`type`, `event`, `chain`). */
+  arguments?: Record<string, unknown>;
+  /** The finding in the command's own English words. */
   message: string;
   related: { path: string; line: number; message: string }[];
 }

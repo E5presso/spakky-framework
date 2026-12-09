@@ -16,6 +16,8 @@ export interface PluginChoice {
 /** The plugins of one category, in the order of the catalog. */
 export interface PluginGroup {
   category: string;
+  /** Which colour of the page's palette marks the category: its place among the categories. */
+  tone: number;
   plugins: PluginChoice[];
 }
 
@@ -32,6 +34,10 @@ export interface TemplateChoice {
   runKind: string;
   /** How a project of that kind runs, in the words of the catalog (`Served by uvicorn`). */
   runSummary: string;
+  /** The stereotypes the example code is made of, outermost first (`ApiController`, `UseCase`). */
+  steps: string[];
+  /** The tone of the category of the template's first plugin; undefined for a template without one. */
+  tone?: number;
 }
 
 /** What the new-project page draws its choices from. */
@@ -46,15 +52,18 @@ export function formModel(catalog: Catalog): FormModel {
   for (const plugin of catalog.plugins) {
     let group = groups.find((candidate) => candidate.category === plugin.category);
     if (!group) {
-      group = { category: plugin.category, plugins: [] };
+      group = { category: plugin.category, tone: groups.length, plugins: [] };
       groups.push(group);
     }
     group.plugins.push(choice(plugin));
   }
   const templates = catalog.templates.map((template) => {
     const kind = catalog.run.find((candidate) => candidate.kind === template.run.kind);
+    const first = catalog.plugins.find((plugin) => plugin.name === template.plugins[0]);
     // A catalog older than these words still has a description of the template and of the run kind.
     return {
+      steps: stereotypesOf(template.example ?? template.description),
+      tone: groups.find((group) => group.category === first?.category)?.tone,
       name: template.name,
       title: template.title ?? template.description,
       example: template.example ?? "",
@@ -65,6 +74,11 @@ export function formModel(catalog: Catalog): FormModel {
     };
   });
   return { templates, groups };
+}
+
+/** The decorators a sentence of the catalog names (`One @ApiController and one @UseCase.`), each once, in order. */
+export function stereotypesOf(sentence: string): string[] {
+  return [...new Set([...sentence.matchAll(/@([A-Za-z_]\w*)/g)].map((match) => match[1]))];
 }
 
 function choice(plugin: CatalogPackage): PluginChoice {
@@ -80,6 +94,8 @@ function choice(plugin: CatalogPackage): PluginChoice {
 /** One row of the preview of the files a project will hold. */
 export interface FileRow {
   name: string;
+  /** From the project folder (`src/shop/main.py`). */
+  path: string;
   /** How many folders deep the row is. */
   depth: number;
   folder: boolean;
@@ -123,7 +139,7 @@ export function fileRows(files: readonly string[]): FileRow[] {
     }
   }
   const rows: FileRow[] = [];
-  const walk = (folder: Folder, depth: number): void => {
+  const walk = (folder: Folder, depth: number, above: string): void => {
     for (const name of [...folder.folders.keys()].sort()) {
       let label = name;
       let inner = folder.folders.get(name)!;
@@ -132,14 +148,14 @@ export function fileRows(files: readonly string[]): FileRow[] {
         label += `/${only}`;
         inner = inner.folders.get(only)!;
       }
-      rows.push({ name: label, depth, folder: true });
-      walk(inner, depth + 1);
+      rows.push({ name: label, path: above + label, depth, folder: true });
+      walk(inner, depth + 1, `${above}${label}/`);
     }
     for (const name of [...folder.files].sort()) {
-      rows.push({ name, depth, folder: false });
+      rows.push({ name, path: above + name, depth, folder: false });
     }
   };
-  walk(root, 0);
+  walk(root, 0, "");
   return rows;
 }
 
@@ -155,11 +171,46 @@ export interface Preview {
   fileCount: number;
   /** How many `__init__.py` files the tree leaves out. */
   markerCount: number;
-  dependencies: string[];
-  devDependencies: string[];
+  dependencies: Dependency[];
+  devDependencies: Dependency[];
+  template: string;
+  /** How many plugins the project has, the template's own included. */
+  pluginCount: number;
+  /** The text of each file by its path; empty when the command does not say. */
+  contents: Record<string, string>;
+  /** The file the page opens first: where the application starts, if its text is known. */
+  entry?: string;
 }
 
-export function preview(plan: InitReport): Preview {
+/** One distribution the project depends on. */
+export interface Dependency {
+  name: string;
+  /** The tone of its plugin's category; undefined for anything that is not a plugin. */
+  tone?: number;
+}
+
+/** The file that lists the dependencies; the preview shows it on a tab of its own. */
+export const MANIFEST_FILE = "pyproject.toml";
+const SOURCE_FOLDER = "src";
+const MODULE_SUFFIX = ".py";
+
+/** The file of the module `[tool.spakky.run] target` names (`shop.main:api` is `src/shop/main.py`). */
+function entryFile(target: string): string {
+  return `${SOURCE_FOLDER}/${target.split(":")[0].split(".").join("/")}${MODULE_SUFFIX}`;
+}
+
+/**
+ * What the page shows of a plan. `catalog` says which category a dependency belongs to;
+ * without it no dependency has a tone.
+ */
+export function preview(plan: InitReport, catalog?: Catalog): Preview {
+  const tones = new Map((catalog ? formModel(catalog).groups : []).flatMap((group) => group.plugins.map((plugin) => [plugin.package, group.tone])));
+  const dependency = (name: string): Dependency => {
+    const tone = tones.get(name);
+    return tone === undefined ? { name } : { name, tone };
+  };
+  const contents = Object.fromEntries((plan.contents ?? []).map((file) => [file.path, file.content]));
+  const entry = entryFile(plan.run.target);
   const shown = withoutMarkers(plan.files);
   // A folder that held nothing but its marker is still a folder of the project.
   const folders = plan.files
@@ -174,8 +225,12 @@ export function preview(plan: InitReport): Preview {
     files: fileRows([...shown.files, ...folders]),
     fileCount: plan.files.length,
     markerCount: shown.markers,
-    dependencies: plan.dependencies,
-    devDependencies: plan.dev_dependencies,
+    dependencies: plan.dependencies.map(dependency),
+    devDependencies: plan.dev_dependencies.map(dependency),
+    template: plan.template,
+    pluginCount: plan.plugins.length,
+    contents,
+    entry: entry in contents ? entry : MANIFEST_FILE in contents ? MANIFEST_FILE : undefined,
   };
 }
 

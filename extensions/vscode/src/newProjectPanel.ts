@@ -20,65 +20,71 @@ const SELECT = "Select Folder";
 export const PENDING_STEP_STATE = "spakky.pendingStep";
 /** English words of `media/newProject.js`; the page receives them in the editor's display language. */
 const PAGE_WORDS = [
-  "New Spakky Project",
-  "Choose a template and plugins. The preview shows what spakky init will write.",
-  "Basics",
-  "Project name",
-  "Python package",
-  "Template",
-  "Plugins and options",
-  "Plugins",
-  "Filter plugins",
-  "No plugin matches the filter.",
-  "{0} plugin selected",
-  "{0} plugins selected",
+  "{0} plugin",
+  "{0} plugins",
+  "{0} file",
+  "{0} files",
+  "The application connects to {0} when it starts, so it needs it running.",
   "Point at a plugin, or move to it with the arrow keys, to read what it adds.",
-  "Comes with {0}",
-  "Needs a running {0}",
-  "Required by the {0} template",
   "Selected",
   "Required by the template",
   "Needs a running server",
-  "{0} connects to {1} when the application starts, so it needs one running.",
-  "Options",
+  "Comes with {0}",
+  "Needs a running {0}",
+  "Required by the {0} template",
+  "New Spakky Project",
+  "The preview shows what spakky init will write.",
+  "Basics",
+  "Project name",
+  "Python package",
+  "Folder under src/. Empty: the project name in snake_case.",
+  "Python",
   "Python version",
-  "Dockerfile",
-  "Also write a Dockerfile and a .dockerignore for spakky image.",
   "Location",
   "Browse…",
-  "Create Project",
-  "Checking…",
-  "Enter a project name first.",
-  "Fix what the preview reports first.",
-  "Folder under src/. Empty: the project name in snake_case.",
+  "Template",
+  "Plugins and options",
+  "Filter plugins",
+  "No plugin matches the filter.",
+  "Dockerfile",
+  "Also write a Dockerfile and a .dockerignore for spakky image.",
   "Preview",
-  "Nothing to preview yet",
-  "Enter a project name. The files and dependencies of the project are listed here before anything is written.",
-  "This project cannot be created",
-  "Folder",
-  "Package",
-  "Starts",
+  "Create Project",
+  "{0} plugin selected",
+  "{0} plugins selected",
   "Files",
   "+ {0} __init__.py",
   "+ {0} __init__.py files",
   "Runtime dependencies",
   "Development dependencies",
+  "Core packages and tools",
+  "uv writes the version of each dependency when the project is created.",
+  "Folder",
+  "Package",
+  "Starts",
+  "Packages",
+  "Checking…",
+  "Enter a project name first.",
+  "Nothing to preview yet",
+  "Enter a project name. The files and dependencies of the project are listed here before anything is written.",
+  "This project cannot be created",
+  "{0} s",
+  "{0} package",
+  "{0} packages",
+  "Write the files",
+  "Install the dependencies",
+  "Install the development dependencies",
+  "Sort the imports and format the code with ruff",
+  "Done",
+  "Running",
+  "Failed",
+  "Not started",
   "Output of spakky init and uv",
-  "Reading the templates and plugins from spakky catalog…",
-  "The spakky executable was not found",
-  "spakky catalog failed",
-  "The templates and plugins of this form come from the spakky executable. Set spakky.languageServer.command to its path, or install spakky-cli.",
-  "Try Again",
-  "Open Settings",
-  "Show Output",
+  "Progress",
+  "Cancel",
   "Creating {0}…",
   "spakky init writes the files, then uv resolves and installs the dependencies. This can take a minute the first time.",
-  "Cancel",
-  "{0} file in",
-  "{0} files in",
-  "Open in New Window",
-  "Open in This Window",
-  "Add to Workspace",
+  "What was done",
   "Next steps",
   "Each of these opens the project in this window first.",
   "Run it",
@@ -90,12 +96,25 @@ const PAGE_WORDS = [
   "Add plugins",
   "A database, messaging, security, tracing.",
   "Open Plugins",
+  "Open in New Window",
   "{0} is ready",
+  "Add to Workspace",
+  "Open in This Window",
+  "The command was stopped. Files it had already written may remain in the project folder.",
   "Back to the Form",
   "Creating {0} was cancelled",
   "Could not create {0}",
-  "The command was stopped. Files it had already written may remain in the project folder.",
+  "Show Output",
+  "Reading the templates and plugins from spakky catalog…",
+  "The spakky executable was not found",
+  "spakky catalog failed",
+  "The templates and plugins of this form come from the spakky executable. Set spakky.languageServer.command to its path, or install spakky-cli.",
+  "Try Again",
+  "Open Settings",
 ];
+
+/** The tabs of the preview. */
+export type PreviewTab = "files" | "dependencies" | "manifest";
 
 /** How a created project is opened. */
 export type OpenHow = "new" | "current" | "add";
@@ -169,14 +188,15 @@ export class NewProjectPanel implements vscode.Disposable {
 
   /**
    * Sets values of the form and the folder; the extension's own tests and pictures use it.
-   * `point` names the plugin the page describes as if the pointer were on its chip.
+   * `point` names the plugin the page describes as if the pointer were on its chip, `tab` the
+   * tab of the preview that is open and `file` the file the Files tab shows.
    */
-  fill(values: Partial<FormValues>, directory?: string, filter?: string, point?: string): void {
+  fill(values: Partial<FormValues>, directory?: string, filter?: string, point?: string, tab?: PreviewTab, file?: string): void {
     if (directory) {
       this.directory = directory;
       this.post({ type: "directory", directory });
     }
-    this.post({ type: "fill", values, filter, point });
+    this.post({ type: "fill", values, filter, point, tab, file });
   }
 
   private post(message: { type: string; [key: string]: unknown }): void {
@@ -258,8 +278,8 @@ export class NewProjectPanel implements vscode.Disposable {
       return;
     }
     try {
-      const plan = await this.cli.init(this.request(values), true);
-      this.post({ type: "plan", turn, preview: preview(plan) });
+      const plan = await this.cli.plan(this.request(values));
+      this.post({ type: "plan", turn, preview: preview(plan, this.catalog) });
     } catch (error) {
       this.post({ type: "planError", turn, message: messageOf(error) });
     }
@@ -292,7 +312,9 @@ export class NewProjectPanel implements vscode.Disposable {
           directory: report.directory,
           fileCount: report.files.length,
           target: report.run.target,
-          preview: preview(report),
+          preview: preview(report, this.catalog),
+          dependencyCount: report.dependencies.length,
+          devDependencyCount: report.dev_dependencies.length,
         },
       });
       this.createdEmitter.fire(report);

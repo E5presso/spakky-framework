@@ -134,6 +134,8 @@ export interface Progress {
   signal?: AbortSignal;
 }
 
+const CONTENTS_FLAG = "--contents";
+
 /** What the form of a new project holds; `initArguments` turns it into the command line. */
 export interface InitRequest {
   name: string;
@@ -148,8 +150,11 @@ export interface InitRequest {
   directory: string;
 }
 
-/** Arguments of `spakky init` for a request; `dryRun` only asks what would be created. */
-export function initArguments(request: InitRequest, dryRun: boolean): string[] {
+/**
+ * Arguments of `spakky init` for a request; `dryRun` only asks what would be created, and
+ * with `contents` also for the text of every file.
+ */
+export function initArguments(request: InitRequest, dryRun: boolean, contents = false): string[] {
   const args = ["init", request.name, "--template", request.template, "--dir", request.directory];
   for (const plugin of request.plugins) {
     args.push("--plugin", plugin);
@@ -165,6 +170,9 @@ export function initArguments(request: InitRequest, dryRun: boolean): string[] {
   }
   if (dryRun) {
     args.push("--dry-run");
+    if (contents) {
+      args.push(CONTENTS_FLAG);
+    }
   }
   args.push("--json");
   return args;
@@ -223,6 +231,8 @@ export function runArguments(request: RunRequest): string[] {
  */
 export class Cli {
   private catalogRead: Promise<Catalog> | undefined;
+  /** Whether the executable takes `init --dry-run --contents`; assumed until it refuses. */
+  private contents = true;
 
   constructor(
     private readonly locate: () => string | undefined,
@@ -264,6 +274,7 @@ export class Cli {
   /** Forgets the catalog, for when another executable is used from now on. */
   reset(): void {
     this.catalogRead = undefined;
+    this.contents = true;
   }
 
   info(project: string): Promise<InfoReport> {
@@ -284,6 +295,24 @@ export class Cli {
 
   init(request: InitRequest, dryRun: boolean, progress?: Progress): Promise<InitReport> {
     return this.run(initArguments(request, dryRun), progress);
+  }
+
+  /**
+   * What `spakky init` would create, with the text of every file. An executable older than
+   * `--contents` refuses the flag; it is then asked without, from that run on.
+   */
+  async plan(request: InitRequest): Promise<InitReport> {
+    if (this.contents) {
+      try {
+        return await this.run(initArguments(request, true, true));
+      } catch (error) {
+        if (!(error instanceof CliError && error.kind === "usage" && error.message.includes(CONTENTS_FLAG))) {
+          throw error;
+        }
+        this.contents = false;
+      }
+    }
+    return this.run(initArguments(request, true));
   }
 
   add(project: string, plugins: readonly string[], progress?: Progress): Promise<AddReport> {
