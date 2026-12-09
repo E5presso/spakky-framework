@@ -31,6 +31,7 @@ Spakky VS Code 확장과 `spakky` CLI(0.2.2까지는 `spakky-analyzer`)의 변�
 - 표시 언어가 한국어면 템플릿, 플러그인, `generate` 종류의 설명과 플러그인 분류의 이름도 한국어로 나옵니다. `spakky catalog --json`이 낸 `{"en", "ko"}` 가운데 표시 언어의 것을 고르고, 분류의 이름과 아이콘도 `catalog.categories`에서 읽습니다.
 - Plugins 뷰와 New Spakky Project 화면이 커뮤니티 플러그인(`publisher`가 `community`)을 아이콘과 `community`라는 말로 표시하고, 넣으면 Spakky 프로젝트가 검증하지 않았다고 알립니다. Plugins 뷰의 **Available** 줄 툴팁에는 플러그인 목록을 어디서 읽었는지(내려받은 것, 전에 받아 둔 것, `spakky`에 든 것)와 내려받지 못한 이유가 나옵니다. 목록에 없어도 프로젝트의 가상 환경에 설치된 플러그인은 **Installed**에 나옵니다.
 - `spakky init --template event`가 생겼습니다. Aggregate `Order`가 적어 둔 도메인 이벤트 `OrderPlaced`를 `@UseCase`가 발행하고 `@EventHandler`가 받는 FastAPI 앱이고, 플러그인은 `mediator`와 `fastapi`입니다. New Spakky Project 화면의 템플릿 카드도 다섯 장이 됩니다.
+- New Spakky Project 화면의 템플릿 카드가 그림이 위, 제목과 실행 방식이 아래인 모양이 되고 다섯 장이 한 줄에 놓입니다. Dashboard는 Python, Spakky, Plugins 줄을 없애고 프로젝트 줄에 `Python 3.12 · Spakky 16.0.0`으로 적습니다. 플러그인 이름은 프로젝트 줄의 툴팁에 나옵니다.
 - `spakky events`와 `spakky check`가 `@UseCase`의 `execute` 메서드도 이벤트 흐름이 시작하는 곳으로 봅니다(전에는 `run`만). `for event in order.events:` 안의 `publish(event)`에는 이벤트 타입을 읽을 수 없다는 경고를 내지 않습니다.
 - Dashboard의 Check 줄이 진단을 `No pod: IPaymentGateway`처럼 짧게 적고 문장 전체는 툴팁에 둡니다. 표시 언어가 한국어면 한국어로 나옵니다. Endpoints 뷰의 줄은 경로로 시작하고 메서드가 그 뒤에 옵니다.
 - 설정 `spakky.run.envFile`과 `spakky.run.port`가 생겼습니다.
