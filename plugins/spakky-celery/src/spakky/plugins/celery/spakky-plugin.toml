@@ -1,0 +1,32 @@
+# What the `spakky` command line knows about this package: `spakky catalog`,
+# `spakky add` and `.env.example`. It sits next to the module the
+# `spakky.plugins` entry point names, so it is installed with the package.
+# `required` of a variable is read off the settings classes, not written here.
+
+schema = 1
+category = "messaging"
+core = ["spakky-task"]
+
+[description]
+en = "Celery task dispatch and schedules for @TaskHandler"
+ko = "@TaskHandler의 태스크를 Celery로 실행하고 예약"
+
+# Variables written to `.env.example`, each with a value to start from. `set`
+# writes a variable that has a default without commenting it out. Fields of the
+# settings classes that are not listed stay out of `.env.example`.
+
+[[env]]
+name = "SPAKKY_CELERY__BROKER_URL"
+example = "amqp://guest:guest@localhost:5672//"
+
+[[env]]
+name = "SPAKKY_CELERY__APP_NAME"
+example = "spakky-celery"
+
+[[env]]
+name = "SPAKKY_CELERY__RESULT_BACKEND"
+example = ""
+
+[[env]]
+name = "SPAKKY_CELERY__TIMEZONE"
+example = "UTC"

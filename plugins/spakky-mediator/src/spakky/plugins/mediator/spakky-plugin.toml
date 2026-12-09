@@ -1,0 +1,12 @@
+# What the `spakky` command line knows about this package: `spakky catalog`,
+# `spakky add` and `.env.example`. It sits next to the module the
+# `spakky.plugins` entry point names, so it is installed with the package.
+# `required` of a variable is read off the settings classes, not written here.
+
+schema = 1
+category = "messaging"
+core = ["spakky-domain", "spakky-event"]
+
+[description]
+en = "In-process domain event consumer and dispatcher"
+ko = "프로세스 안에서 도메인 이벤트를 받아 전달하는 consumer와 dispatcher"

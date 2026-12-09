@@ -1,0 +1,11 @@
+# What the `spakky` command line knows about this package: `spakky catalog`,
+# `spakky add` and `.env.example`. It sits next to the module the
+# `spakky.plugins` entry point names, so it is installed with the package.
+# `required` of a variable is read off the settings classes, not written here.
+
+schema = 1
+category = "core"
+
+[description]
+en = "DDD building blocks: Entity, AggregateRoot, ValueObject, events, CQRS contracts"
+ko = "DDD 빌딩 블록: Entity, AggregateRoot, ValueObject, 이벤트, CQRS 계약"

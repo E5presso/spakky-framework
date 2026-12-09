@@ -1,0 +1,39 @@
+# What the `spakky` command line knows about this package: `spakky catalog`,
+# `spakky add` and `.env.example`. It sits next to the module the
+# `spakky.plugins` entry point names, so it is installed with the package.
+# `required` of a variable is read off the settings classes, not written here.
+
+schema = 1
+category = "web"
+
+[description]
+en = "REST API with FastAPI and @ApiController"
+ko = "FastAPI와 @ApiController로 만드는 REST API"
+
+# Variables written to `.env.example`, each with a value to start from. `set`
+# writes a variable that has a default without commenting it out. Fields of the
+# settings classes that are not listed stay out of `.env.example`.
+
+[[env]]
+name = "SPAKKY_FASTAPI_TITLE"
+example = "Spakky API"
+
+[[env]]
+name = "SPAKKY_FASTAPI_DESCRIPTION"
+example = ""
+
+[[env]]
+name = "SPAKKY_FASTAPI_VERSION"
+example = "0.1.0"
+
+[[env]]
+name = "SPAKKY_FASTAPI_DEBUG"
+example = "false"
+
+[[env]]
+name = "SPAKKY_FASTAPI_ACTUATOR_ENABLED"
+example = "true"
+
+[[env]]
+name = "SPAKKY_FASTAPI_ACTUATOR_BASE_PATH"
+example = "/actuator"
