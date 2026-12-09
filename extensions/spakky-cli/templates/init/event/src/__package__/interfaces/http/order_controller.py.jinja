@@ -1,0 +1,60 @@
+"""HTTP routes under `/orders`."""
+
+from uuid import UUID
+
+from pydantic import BaseModel
+from spakky.plugins.fastapi.routes import get, post
+from spakky.plugins.fastapi.stereotypes.api_controller import ApiController
+
+from {{ package }}.application.services.placed_orders import (
+    PlacedOrders,
+)
+from {{ package }}.application.usecases.place_order_use_case import (
+    PlaceOrderUseCase,
+)
+
+HTTP_CREATED = 201
+
+
+class PlaceOrderRequest(BaseModel):
+    """Body of a request that places an order."""
+
+    item: str
+
+
+class OrderResponse(BaseModel):
+    """Body of the answer to a placed order."""
+
+    order_id: UUID
+
+
+class PlacedOrdersResponse(BaseModel):
+    """The orders the event handler was told about."""
+
+    order_ids: list[UUID]
+
+
+@ApiController("/orders")
+class OrderController:
+    """Places orders over HTTP and lists the ones that were handled."""
+
+    _place_order: PlaceOrderUseCase
+    _placed_orders: PlacedOrders
+
+    def __init__(
+        self,
+        place_order: PlaceOrderUseCase,
+        placed_orders: PlacedOrders,
+    ) -> None:
+        self._place_order = place_order
+        self._placed_orders = placed_orders
+
+    @post("", status_code=HTTP_CREATED)
+    async def place(self, request: PlaceOrderRequest) -> OrderResponse:
+        """Place an order of the given item."""
+        return OrderResponse(order_id=await self._place_order.execute(request.item))
+
+    @get("")
+    async def placed(self) -> PlacedOrdersResponse:
+        """List the orders OrderPlacedHandler handled."""
+        return PlacedOrdersResponse(order_ids=self._placed_orders.all())

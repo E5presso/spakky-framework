@@ -14,7 +14,10 @@
 #
 # `icon` is the name of the codicon an editor draws next to the template.
 # `title` says in a few words what the template makes, and `example` what code
-# it starts with; an editor shows the two on separate lines.
+# it starts with; an editor shows the two on separate lines. An editor may draw
+# the classes `example` names with `@`; `event_driven` lists the ones among them
+# that an event reaches instead of a call. `omit` lists the files of
+# `templates/init/common` the template does not want.
 # ---------------------------------------------------------------------------
 
 [[template]]
@@ -44,6 +47,20 @@ example = { en = "One @TaskHandler and one @UseCase.", ko = "@TaskHandler 하나
 plugins = ["celery"]
 dev = ["celery-types"]
 run = { kind = "celery", target = "{package}.main:celery" }
+
+[[template]]
+name = "event"
+icon = "broadcast"
+description = { en = "Event-driven HTTP API: one @UseCase that publishes a domain event and the @EventHandler that receives it", ko = "이벤트 기반 HTTP API: 도메인 이벤트를 발행하는 @UseCase 하나와 그 이벤트를 받는 @EventHandler 하나" }
+title = { en = "Event-driven API with FastAPI", ko = "FastAPI로 만드는 이벤트 기반 API" }
+example = { en = "One @UseCase that publishes a domain event and the @EventHandler that receives it.", ko = "도메인 이벤트를 발행하는 @UseCase 하나와 그 이벤트를 받는 @EventHandler 하나." }
+event_driven = ["EventHandler"]
+plugins = ["mediator", "fastapi"]
+omit = [
+    "src/__package__/application/usecases/greet_use_case.py.jinja",
+    "tests/application/usecases/test_greet_use_case.py.jinja",
+]
+run = { kind = "asgi", target = "{package}.main:api" }
 
 [[template]]
 name = "minimal"

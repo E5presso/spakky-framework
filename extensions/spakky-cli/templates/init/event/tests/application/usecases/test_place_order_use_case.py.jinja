@@ -1,0 +1,39 @@
+"""Tests of PlaceOrderUseCase."""
+
+from typing import override
+
+from spakky.domain.models.event import AbstractEvent
+from spakky.event.event_publisher import IAsyncEventPublisher
+
+from {{ package }}.application.usecases.place_order_use_case import (
+    PlaceOrderUseCase,
+)
+from {{ package }}.domain.events.order_placed import (
+    OrderPlaced,
+)
+
+
+class RecordingPublisher(IAsyncEventPublisher):
+    """Keeps what was published instead of delivering it."""
+
+    published: list[AbstractEvent]
+
+    def __init__(self) -> None:
+        self.published = []
+
+    @override
+    async def publish(self, event: AbstractEvent) -> None:
+        self.published.append(event)
+
+
+async def test_execute_with_item_expect_order_placed_published_once() -> None:
+    """Placing an order publishes the OrderPlaced event of that order."""
+    publisher = RecordingPublisher()
+
+    order_id = await PlaceOrderUseCase(publisher).execute("book")
+
+    assert len(publisher.published) == 1
+    event = publisher.published[0]
+    assert isinstance(event, OrderPlaced)
+    assert event.order_id == order_id
+    assert event.item == "book"

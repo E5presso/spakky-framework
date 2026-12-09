@@ -186,7 +186,10 @@ fn catalog_as_json_expect_templates_plugins_core_and_kinds() {
             .map(|item| item["name"].as_str().expect("a name").to_owned())
             .collect()
     };
-    assert_eq!(names("templates"), ["web", "cli", "worker", "minimal"]);
+    assert_eq!(
+        names("templates"),
+        ["web", "cli", "worker", "event", "minimal"]
+    );
     assert!(names("plugins").contains(&"fastapi".to_owned()));
     assert!(names("core").contains(&"domain".to_owned()));
     assert!(names("generate").contains(&"usecase".to_owned()));

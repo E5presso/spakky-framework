@@ -1,0 +1,50 @@
+"""Order aggregate."""
+
+from typing import Self, override
+from uuid import UUID
+
+from spakky.core.utils.uuid import uuid7
+from spakky.domain.error import AbstractDomainValidationError
+from spakky.domain.models.aggregate_root import AbstractAggregateRoot
+
+from {{ package }}.domain.events.order_placed import (
+    OrderPlaced,
+)
+
+
+class OrderItemEmptyError(AbstractDomainValidationError):
+    """Raised when an order names no item."""
+
+    message = "Order item must not be empty."
+
+
+class Order(AbstractAggregateRoot[UUID]):
+    """An order, the root of its aggregate."""
+
+    item: str
+
+    @classmethod
+    @override
+    def next_id(cls) -> UUID:
+        """Generate the uid of a new order."""
+        return uuid7()
+
+    @classmethod
+    def place(cls, item: str) -> Self:
+        """Place an order and record that it was placed.
+
+        Args:
+            item: What is ordered.
+
+        Returns:
+            The new order, holding an `OrderPlaced` event.
+        """
+        order = cls(uid=cls.next_id(), item=item)
+        order.add_event(OrderPlaced(order_id=order.uid, item=item))
+        return order
+
+    @override
+    def validate(self) -> None:
+        """Check the invariants; runs on creation and on every change."""
+        if not self.item:
+            raise OrderItemEmptyError

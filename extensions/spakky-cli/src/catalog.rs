@@ -128,8 +128,14 @@ pub struct Template {
     pub example: Text,
     /// Name of the codicon an editor draws next to the template (`globe`).
     pub icon: String,
+    /// The classes `example` names that an event reaches instead of a call (`EventHandler`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub event_driven: Vec<String>,
     /// Plugins the example code of the template needs.
     pub plugins: Vec<String>,
+    /// Templates of `templates/init/common` this template does not write, by their names below it.
+    #[serde(default, skip_serializing)]
+    pub omit: Vec<String>,
     /// Development dependencies the example code needs beyond the common tools.
     #[serde(default)]
     pub dev: Vec<String>,

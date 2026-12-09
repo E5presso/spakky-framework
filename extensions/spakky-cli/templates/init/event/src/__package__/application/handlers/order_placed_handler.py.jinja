@@ -1,0 +1,34 @@
+"""Handler of OrderPlaced."""
+
+from logging import getLogger
+
+from spakky.event.stereotype.event_handler import EventHandler, on_event
+
+from {{ package }}.application.services.placed_orders import (
+    PlacedOrders,
+)
+from {{ package }}.domain.events.order_placed import (
+    OrderPlaced,
+)
+
+logger = getLogger(__name__)
+
+
+@EventHandler()
+class OrderPlacedHandler:
+    """Reacts to OrderPlaced."""
+
+    _placed_orders: PlacedOrders
+
+    def __init__(self, placed_orders: PlacedOrders) -> None:
+        self._placed_orders = placed_orders
+
+    @on_event(OrderPlaced)
+    async def handle(self, event: OrderPlaced) -> None:
+        """Remember the order that was placed.
+
+        Args:
+            event: The event that happened.
+        """
+        self._placed_orders.record(event.order_id)
+        logger.info("Handled %s of order %s", event.event_name, event.order_id)

@@ -35,9 +35,12 @@ const PUBLISHER_TYPES: [&str; 4] = [
 ];
 const PUBLISH_METHODS: [&str; 2] = ["send", "publish"];
 const AGGREGATE_EMIT_METHOD: &str = "add_event";
+/// The property of an aggregate that holds the events `add_event` recorded.
+const AGGREGATE_EVENTS: &str = "events";
 const HANDLER_DECORATORS: [&str; 2] = ["EventHandler", "event_handler"];
 const USE_CASE_DECORATORS: [&str; 2] = ["UseCase", "use_case"];
-const USE_CASE_METHOD: &str = "run";
+/// Methods a use case is entered through: `execute` is what `spakky generate usecase` writes.
+const USE_CASE_METHODS: [&str; 2] = ["run", "execute"];
 /// Title of the lens that opens the event flow around a handler or use case.
 const LENS_RANK_EMITTED: u8 = 0;
 const LENS_RANK_RECEIVED: u8 = 1;
@@ -198,6 +201,23 @@ impl<'a> Body<'a> {
             Expr::Name(name) => Some(name.id.as_str()),
             _ => None,
         }
+    }
+
+    /// Whether the call hands on an event an aggregate recorded: its argument is
+    /// the variable of a loop over `<aggregate>.events`. Those events are read
+    /// where `add_event` records them, so the call itself names no new one.
+    fn forwards_recorded_events(&self, call: &ExprCall) -> bool {
+        let Some(Expr::Name(argument)) = call.arguments.args.first() else {
+            return false;
+        };
+        let argument = argument.id.as_str();
+        self.binds.iter().any(|bind| match bind {
+            Bind::Iterated { name, iterable } => {
+                *name == argument
+                    && matches!(iterable, Expr::Attribute(attribute) if attribute.attr.as_str() == AGGREGATE_EVENTS)
+            }
+            _ => false,
+        })
     }
 }
 
@@ -1229,7 +1249,7 @@ impl<'t, 'a> Analysis<'t, 'a> {
         let body = Body::of(definition.function.node);
         let scope = self.inference.scope_of(definition, &body);
         for call in &body.calls {
-            if self.record_emission(call, definition, &scope, reached) {
+            if self.record_emission(call, definition, &scope, &body, reached) {
                 continue;
             }
             for callee in self.callees(call, &scope) {
@@ -1244,6 +1264,7 @@ impl<'t, 'a> Analysis<'t, 'a> {
         call: &ExprCall,
         definition: &Definition<'a>,
         scope: &Scope,
+        body: &Body<'a>,
         reached: &mut Reached,
     ) -> bool {
         let Expr::Attribute(target) = call.func.as_ref() else {
@@ -1278,7 +1299,7 @@ impl<'t, 'a> Analysis<'t, 'a> {
                 .infer(&target.value, scope)
                 .iter()
                 .any(|value| PUBLISHER_TYPES.contains(&value.name.as_str()));
-        if hands_to_publisher {
+        if hands_to_publisher && !body.forwards_recorded_events(call) {
             reached.unresolved.insert(source);
         }
         hands_to_publisher
@@ -1387,18 +1408,20 @@ impl<'t, 'a> Analysis<'t, 'a> {
     fn entry_nodes(&mut self, emitted_by_handlers: &HashSet<String>) -> Vec<FlowNode> {
         let mut nodes = Vec::new();
         for symbol in &self.table.classes {
-            let Some(method) = symbol.methods.get(USE_CASE_METHOD) else {
-                continue;
-            };
             if !self.is_decorated(symbol, &USE_CASE_DECORATORS) {
                 continue;
             }
-            let mut reached = self.reach(symbol, USE_CASE_METHOD);
-            reached
-                .emissions
-                .retain(|emission| !emitted_by_handlers.contains(&emission.event));
-            if !reached.emissions.is_empty() {
-                nodes.push(self.node(NodeKind::Entry, symbol, method, None, reached));
+            for name in USE_CASE_METHODS {
+                let Some(method) = symbol.methods.get(name) else {
+                    continue;
+                };
+                let mut reached = self.reach(symbol, name);
+                reached
+                    .emissions
+                    .retain(|emission| !emitted_by_handlers.contains(&emission.event));
+                if !reached.emissions.is_empty() {
+                    nodes.push(self.node(NodeKind::Entry, symbol, method, None, reached));
+                }
             }
         }
         nodes

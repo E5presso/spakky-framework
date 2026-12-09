@@ -1,0 +1,15 @@
+"""OrderPlaced domain event."""
+
+from uuid import UUID
+
+from spakky.domain.models.event import AbstractDomainEvent
+
+
+class OrderPlaced(AbstractDomainEvent):
+    """An order was placed. Handled inside this application, in the same process."""
+
+    order_id: UUID
+    """The order that was placed."""
+
+    item: str
+    """What was ordered."""

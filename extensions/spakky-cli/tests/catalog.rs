@@ -478,9 +478,28 @@ fn kinds_and_templates_expect_a_layer_and_an_icon_for_an_editor() {
 fn templates_and_run_kinds_expect_the_words_an_editor_shows() {
     let catalog = Catalog::load().expect("load the catalog");
 
+    let templates = Templates::load().expect("load the templates");
+    let common = templates.under("init/common");
     for template in &catalog.templates {
         assert!(template.example.en.ends_with('.'), "{}", template.name);
+        // A class an event reaches is one the example names, in every language.
+        for class in &template.event_driven {
+            let named = format!("@{class}");
+            assert!(template.example.en.contains(&named), "{}", template.name);
+            let korean = template.example.ko.as_deref().expect("Korean example");
+            assert!(korean.contains(&named), "{}", template.name);
+        }
+        for omitted in &template.omit {
+            assert!(
+                common.contains(&format!("init/common/{omitted}")),
+                "{}: {omitted} is not a common template",
+                template.name
+            );
+        }
     }
+    let event = catalog.template("event").expect("the event template");
+    assert_eq!(event.event_driven, ["EventHandler"]);
+    assert_eq!(event.plugins, ["mediator", "fastapi"]);
     let summaries: Vec<(&str, Option<&str>)> = catalog
         .run
         .iter()

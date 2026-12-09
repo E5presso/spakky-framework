@@ -234,6 +234,14 @@ pub fn init(
     let specific = format!("{TEMPLATE_ROOT}/{}", template.name);
     for directory in [COMMON_TEMPLATES, specific.as_str()] {
         for name in templates.under(directory) {
+            if directory == COMMON_TEMPLATES
+                && template
+                    .omit
+                    .iter()
+                    .any(|omitted| name == format!("{COMMON_TEMPLATES}/{omitted}"))
+            {
+                continue;
+            }
             plan.add(
                 &Templates::target(&name, directory, &package, ""),
                 templates.render(&name, &context, DEFAULT_WIDTH)?,

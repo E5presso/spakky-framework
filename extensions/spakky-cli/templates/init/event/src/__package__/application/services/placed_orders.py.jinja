@@ -1,0 +1,23 @@
+"""The orders the application was told about, kept in memory."""
+
+from uuid import UUID
+
+from spakky.core.pod.annotations.pod import Pod
+
+
+@Pod()
+class PlacedOrders:
+    """Remembers which orders were placed, until the process ends."""
+
+    _order_ids: list[UUID]
+
+    def __init__(self) -> None:
+        self._order_ids = []
+
+    def record(self, order_id: UUID) -> None:
+        """Remember one placed order."""
+        self._order_ids.append(order_id)
+
+    def all(self) -> list[UUID]:
+        """The placed orders, oldest first."""
+        return list(self._order_ids)

@@ -1,0 +1,10 @@
+"""ASGI entry point: `uvicorn {{ run.target }}`."""
+
+from fastapi import FastAPI
+
+from {{ package }}.bootstrap import (
+    create_application,
+)
+
+application = create_application()
+api: FastAPI = application.container.get(FastAPI)
