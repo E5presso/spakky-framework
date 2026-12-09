@@ -22,6 +22,7 @@ use spakky_cli::generate::{GenerateOptions, GenerateReport, generate};
 use spakky_cli::image::{ImageOptions, ImageReport, image};
 use spakky_cli::info::{InfoReport, info};
 use spakky_cli::init::{DEFAULT_PYTHON, InitOptions, InitReport, init};
+use spakky_cli::listing::{Listing, Reach};
 use spakky_cli::plugins::{AddReport, PluginOptions, RemoveReport, add, remove};
 use spakky_cli::pods::PodGraph;
 use spakky_cli::projects::Projects;
@@ -45,6 +46,13 @@ struct Cli {
     /// command line of 0.3.0 did; the other commands ignore it.
     #[arg(long, global = true, hide = true, action = ArgAction::Count)]
     timings: u8,
+    /// Do not download the plugin list: use the cached copy, or the built-in list
+    ///
+    /// `catalog`, `init`, `add` and `remove` read the list of plugins that is
+    /// published online, at most once a day. The environment variable
+    /// SPAKKY_OFFLINE does the same as this flag.
+    #[arg(long, global = true)]
+    offline: bool,
     #[command(subcommand)]
     command: Command,
 }
@@ -95,6 +103,9 @@ const TIMINGS_HELP: &str = "Also:\n      --timings  Write how long each step too
 
 #[derive(Args)]
 struct CatalogArguments {
+    /// Project directory: also list the plugins installed in its environment
+    #[arg(long, value_name = "DIR")]
+    project: Option<PathBuf>,
     /// Print the catalog as JSON
     #[arg(long)]
     json: bool,
@@ -286,6 +297,7 @@ struct ImageArguments {
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let timings = cli.timings > 0;
+    let listing = Listing::from_environment(cli.offline);
     match cli.command {
         Command::Serve => match server::run() {
             Ok(()) => ExitCode::SUCCESS,
@@ -296,23 +308,33 @@ fn main() -> ExitCode {
         },
         Command::Pods(arguments) => analyze(&arguments, true, timings),
         Command::Events(arguments) => analyze(&arguments, false, timings),
-        Command::Catalog(arguments) => finish(Catalog::load(), arguments.json, describe_catalog),
-        Command::Init(arguments) => finish(run_init(&arguments), arguments.json, describe_init),
+        Command::Catalog(arguments) => finish(
+            Catalog::resolve(&listing, Reach::Fetch, arguments.project.as_deref()),
+            arguments.json,
+            describe_catalog,
+        ),
+        Command::Init(arguments) => finish(
+            run_init(&arguments, &listing),
+            arguments.json,
+            describe_init,
+        ),
         Command::Add(arguments) => finish(
-            scaffolding()
-                .and_then(|(catalog, _, uv)| add(&plugin_options(&arguments), &catalog, &uv)),
+            Catalog::resolve(&listing, Reach::Fetch, Some(&arguments.project))
+                .and_then(|catalog| add(&plugin_options(&arguments), &catalog, &Uv::locate())),
             arguments.json,
             describe_add,
         ),
         Command::Remove(arguments) => finish(
-            scaffolding()
-                .and_then(|(catalog, _, uv)| remove(&plugin_options(&arguments), &catalog, &uv)),
+            Catalog::resolve(&listing, Reach::Fetch, Some(&arguments.project))
+                .and_then(|catalog| remove(&plugin_options(&arguments), &catalog, &Uv::locate())),
             arguments.json,
             describe_remove,
         ),
-        Command::Generate(arguments) => {
-            finish(run_generate(&arguments), arguments.json, describe_generate)
-        }
+        Command::Generate(arguments) => finish(
+            run_generate(&arguments, &listing),
+            arguments.json,
+            describe_generate,
+        ),
         Command::Run(arguments) => run_application(&arguments),
         Command::Test(arguments) => run_tests(&arguments),
         Command::Check(arguments) => {
@@ -331,7 +353,8 @@ fn main() -> ExitCode {
             )
         }
         Command::Info(arguments) => finish(
-            Catalog::load().and_then(|catalog| info(&arguments.project, &catalog, &Uv::locate())),
+            Catalog::resolve(&listing, Reach::Cached, Some(&arguments.project))
+                .and_then(|catalog| info(&arguments.project, &catalog, &Uv::locate())),
             arguments.json,
             InfoReport::describe,
         ),
@@ -454,13 +477,9 @@ fn analyze(arguments: &Analysis, pods: bool, timings: bool) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// What the scaffolding commands work with.
-fn scaffolding() -> Result<(Catalog, Templates, Uv), Failure> {
-    Ok((Catalog::load()?, Templates::load()?, Uv::locate()))
-}
-
-fn run_init(arguments: &InitArguments) -> Result<InitReport, Failure> {
-    let (catalog, templates, uv) = scaffolding()?;
+fn run_init(arguments: &InitArguments, listing: &Listing) -> Result<InitReport, Failure> {
+    let catalog = Catalog::resolve(listing, Reach::Fetch, None)?;
+    let (templates, uv) = (Templates::load()?, Uv::locate());
     let options = InitOptions {
         name: arguments.name.clone(),
         template: arguments.template.clone(),
@@ -477,8 +496,22 @@ fn run_init(arguments: &InitArguments) -> Result<InitReport, Failure> {
     // Questions go to stderr, so only stdin and stderr have to be a terminal.
     let interactive = std::io::stdin().is_terminal() && std::io::stderr().is_terminal();
     let prompt: Option<&dyn Prompt> = if interactive { Some(&Terminal) } else { None };
-    init(&options, &catalog, &templates, &uv, prompt)
+    let report = init(&options, &catalog, &templates, &uv, prompt)?;
+    let community: Vec<&str> = report
+        .plugins
+        .iter()
+        .filter_map(|name| catalog.package(name))
+        .filter(|package| package.is_community())
+        .map(|package| package.package.as_str())
+        .collect();
+    if !community.is_empty() {
+        eprintln!("warning: {}: {}", COMMUNITY_NOTICE, community.join(", "));
+    }
+    Ok(report)
 }
+
+/// What is said about a plugin that is not a package of the Spakky repository.
+const COMMUNITY_NOTICE: &str = "community plugins, not verified by the Spakky project";
 
 fn plugin_options(arguments: &PluginArguments) -> PluginOptions {
     PluginOptions {
@@ -488,8 +521,12 @@ fn plugin_options(arguments: &PluginArguments) -> PluginOptions {
     }
 }
 
-fn run_generate(arguments: &GenerateArguments) -> Result<GenerateReport, Failure> {
-    let (catalog, templates, uv) = scaffolding()?;
+fn run_generate(
+    arguments: &GenerateArguments,
+    listing: &Listing,
+) -> Result<GenerateReport, Failure> {
+    let catalog = Catalog::resolve(listing, Reach::Cached, Some(&arguments.project))?;
+    let (templates, uv) = (Templates::load()?, Uv::locate());
     let options = GenerateOptions {
         kind: arguments.kind.clone(),
         name: arguments.name.clone(),
@@ -550,10 +587,18 @@ fn describe_catalog(catalog: &Catalog) -> String {
     for template in &catalog.templates {
         text += &format!("  {:<18} {}\n", template.name, template.description);
     }
+    let (community, official): (Vec<&Package>, Vec<&Package>) = catalog
+        .plugins
+        .iter()
+        .partition(|package| package.is_community());
     text += "\nPlugins (spakky add <name>)\n";
-    text += &describe_packages(&catalog.plugins);
+    text += &describe_packages(&official);
+    if !community.is_empty() {
+        text += "\nCommunity plugins, not verified by the Spakky project (spakky add <name>)\n";
+        text += &describe_packages(&community);
+    }
     text += "\nCore packages (spakky add <name>)\n";
-    text += &describe_packages(&catalog.core);
+    text += &describe_packages(&catalog.core.iter().collect::<Vec<_>>());
     text += "\nKinds (spakky generate <kind> <Name>)\n";
     for kind in &catalog.generate {
         text += &format!("  {:<18} {}\n", kind.name, kind.description);
@@ -565,7 +610,7 @@ fn describe_catalog(catalog: &Catalog) -> String {
     text
 }
 
-fn describe_packages(packages: &[Package]) -> String {
+fn describe_packages(packages: &[&Package]) -> String {
     packages
         .iter()
         .map(|package| {
@@ -611,6 +656,10 @@ fn describe_init(report: &InitReport) -> String {
 fn describe_add(report: &AddReport) -> String {
     let mut text = describe_names("Added", &report.added);
     text += &describe_names("Already a dependency", &report.unchanged);
+    text += &describe_names(
+        "Community plugins, not verified by the Spakky project",
+        &report.community,
+    );
     text += &describe_names("Added to .env.example", &report.env);
     if !report.synced && !report.added.is_empty() {
         text += "Run `uv sync` to install.\n";

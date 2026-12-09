@@ -193,7 +193,18 @@ fn catalog_as_json_expect_templates_plugins_core_and_kinds() {
     let fastapi = &catalog["plugins"][0];
     assert_eq!(fastapi["package"], "spakky-fastapi");
     assert_eq!(fastapi["category"], "web");
+    assert_eq!(fastapi["publisher"], "official");
+    assert_eq!(fastapi["source"], "builtin");
+    assert_eq!(
+        fastapi["description"],
+        serde_json::json!({
+            "en": "REST API with FastAPI and @ApiController",
+            "ko": "FastAPI와 @ApiController로 만드는 REST API",
+        })
+    );
     assert_eq!(fastapi["env"][0]["name"], "SPAKKY_FASTAPI_TITLE");
+    assert_eq!(catalog["list"], serde_json::json!({"source": "builtin"}));
+    assert_eq!(catalog["categories"][0]["title"]["ko"], "웹");
     assert_eq!(catalog["templates"][0]["run"]["kind"], "asgi");
 }
 

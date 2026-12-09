@@ -1077,10 +1077,21 @@ fn generate_plugin_expect_package_skeleton_with_entry_point() {
         "spakky-acme-pay/.gitignore",
         "spakky-acme-pay/src/spakky/plugins/acme_pay/__init__.py",
         "spakky-acme-pay/src/spakky/plugins/acme_pay/main.py",
+        "spakky-acme-pay/src/spakky/plugins/acme_pay/spakky-plugin.toml",
         "spakky-acme-pay/tests/unit/test_main.py",
     ] {
         assert!(strings(&report["files"]).contains(&file), "{file}");
     }
+    let described: toml::Table = scratch
+        .read("spakky-acme-pay/src/spakky/plugins/acme_pay/spakky-plugin.toml")
+        .parse()
+        .expect("valid TOML");
+    assert_eq!(described["schema"].as_integer(), Some(1));
+    assert_eq!(described["category"].as_str(), Some("other"));
+    assert_eq!(
+        described["description"]["en"].as_str(),
+        Some("AcmePay plugin for Spakky framework")
+    );
     let manifest: toml::Table = scratch
         .read("spakky-acme-pay/pyproject.toml")
         .parse()
@@ -1226,11 +1237,12 @@ fn init_on_a_terminal_with_missing_values_expect_name_template_and_plugins_asked
     let scratch = Scratch::new("init-asked");
     let catalog = spakky_cli::catalog::Catalog::load().expect("load the catalog");
     let templates = spakky_cli::templates::Templates::load().expect("load the templates");
-    // The plugin list leaves out the template's own plugin, so index 0 is `grpc`.
+    // The plugin list leaves out the template's own plugin, so index 0 is `grpc`;
+    // `typer` and `redis` follow, and index 3 is `sqlalchemy`.
     let prompt = Scripted {
         name: "Shop",
         template: 0,
-        plugins: vec![0, 2],
+        plugins: vec![0, 3],
         asked: Default::default(),
     };
 

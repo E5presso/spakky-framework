@@ -168,7 +168,7 @@ pub fn init(
             let choices: Vec<String> = catalog
                 .templates
                 .iter()
-                .map(|template| format!("{} - {}", template.name, template.description))
+                .map(|template| format!("{} - {}", template.name, template.description.en))
                 .collect();
             &catalog.templates[prompt.one(TEMPLATE_QUESTION, &choices)?]
         }
@@ -323,7 +323,7 @@ fn chosen_packages<'a>(
                 .map(|plugin| {
                     format!(
                         "{} ({}) - {}",
-                        plugin.name, plugin.category, plugin.description
+                        plugin.name, plugin.category, plugin.description.en
                     )
                 })
                 .collect();

@@ -37,6 +37,8 @@ pub struct AddReport {
     pub unchanged: Vec<String>,
     /// Environment variables written to `.env.example`.
     pub env: Vec<String>,
+    /// The added distributions that are community plugins: the Spakky project has not verified them.
+    pub community: Vec<String>,
     pub synced: bool,
 }
 
@@ -117,6 +119,11 @@ pub fn add(options: &PluginOptions, catalog: &Catalog, uv: &Uv) -> Result<AddRep
     Ok(AddReport {
         project: manifest.name(),
         directory: absolute(&options.project)?.display().to_string(),
+        community: packages
+            .iter()
+            .filter(|package| package.is_community() && added.contains(&package.package))
+            .map(|package| package.package.clone())
+            .collect(),
         added,
         unchanged,
         env: variables,
@@ -147,9 +154,7 @@ pub fn remove(
     let mut removed_names = distributions(&removed);
     // What came with a removed package goes with it, unless a package that stays needs it too.
     let staying: Vec<&String> = catalog
-        .plugins
-        .iter()
-        .chain(&catalog.core)
+        .packages()
         .filter(|package| {
             manifest.requires(&package.package) && !removed_names.contains(&package.package)
         })

@@ -32,6 +32,7 @@ impl EnvFile {
             package
                 .env_note
                 .iter()
+                .flat_map(|note| &note.en)
                 .map(|note| format!("{COMMENT}{note}").trim_end().to_owned()),
         );
         lines.extend(package.env.iter().map(Self::line));

@@ -539,8 +539,9 @@ fn start(directory: &Path) -> Result<(), String> {
         .map_err(|error| format!("no .env.example: {error}"))?;
     std::fs::write(directory.join(".env"), example).map_err(|error| error.to_string())?;
     let information = Command::new(env!("CARGO_BIN_EXE_spakky"))
-        .args(["info", "--json", "--project"])
+        .args(["info", "--json", "--offline", "--project"])
         .arg(directory)
+        .env("SPAKKY_CACHE_DIR", directory.join(".no-plugin-list-cache"))
         .output()
         .map_err(|error| error.to_string())?;
     let target = json(&information)["project"]["run"]["target"]
