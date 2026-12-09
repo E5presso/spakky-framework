@@ -1,0 +1,857 @@
+{
+  "schema": 1,
+  "packages": [
+    {
+      "name": "a2a",
+      "package": "spakky-a2a",
+      "publisher": "official",
+      "category": "agent",
+      "description": {
+        "en": "A2A AgentCard, server transport and remote teammate delegation",
+        "ko": "A2A AgentCard, 서버 transport, 원격 teammate 위임"
+      },
+      "core": [
+        "spakky-agent"
+      ],
+      "dependencies": [],
+      "env": [
+        {
+          "name": "SPAKKY_A2A_DEFAULT_BASE_URL",
+          "example": "http://localhost:8000",
+          "required": false,
+          "set": false
+        }
+      ]
+    },
+    {
+      "name": "actuator",
+      "package": "spakky-actuator",
+      "publisher": "official",
+      "category": "core",
+      "description": {
+        "en": "Transport-neutral health, readiness, liveness and info contracts",
+        "ko": "전송 방식에 묶이지 않는 health, readiness, liveness, info 계약"
+      },
+      "core": [],
+      "dependencies": [],
+      "env": [
+        {
+          "name": "SPAKKY_ACTUATOR_INCLUDE_DETAILS",
+          "example": "true",
+          "required": false,
+          "set": false
+        }
+      ]
+    },
+    {
+      "name": "agent",
+      "package": "spakky-agent",
+      "publisher": "official",
+      "category": "core",
+      "description": {
+        "en": "Agentic workflow core contracts: @Agent, AgentRunner, IAgentModel",
+        "ko": "에이전트 워크플로의 core 계약: @Agent, AgentRunner, IAgentModel"
+      },
+      "core": [],
+      "dependencies": [],
+      "env": []
+    },
+    {
+      "name": "agui",
+      "package": "spakky-agui",
+      "publisher": "official",
+      "category": "agent",
+      "description": {
+        "en": "AG-UI protocol adapter for agent streams",
+        "ko": "에이전트 스트림용 AG-UI 프로토콜 어댑터"
+      },
+      "core": [
+        "spakky-agent"
+      ],
+      "dependencies": [],
+      "env": [
+        {
+          "name": "SPAKKY_AGUI_SSE_PATH",
+          "example": "/agui",
+          "required": false,
+          "set": false
+        },
+        {
+          "name": "SPAKKY_AGUI_EMIT_STATE_SNAPSHOT",
+          "example": "true",
+          "required": false,
+          "set": false
+        }
+      ]
+    },
+    {
+      "name": "auth",
+      "package": "spakky-auth",
+      "publisher": "official",
+      "category": "core",
+      "description": {
+        "en": "Provider-neutral authentication and authorization model with AOP enforcement",
+        "ko": "특정 provider에 묶이지 않는 인증·인가 모델과 AOP 기반 검사"
+      },
+      "core": [],
+      "dependencies": [],
+      "env": [
+        {
+          "name": "SPAKKY_AUTH_SNAPSHOT_PROPAGATION_ENABLED",
+          "example": "false",
+          "required": false,
+          "set": false
+        }
+      ]
+    },
+    {
+      "name": "cache",
+      "package": "spakky-cache",
+      "publisher": "official",
+      "category": "core",
+      "description": {
+        "en": "Backend-neutral application data cache contracts and annotations",
+        "ko": "백엔드에 묶이지 않는 애플리케이션 데이터 캐시 계약과 어노테이션"
+      },
+      "core": [],
+      "dependencies": [],
+      "env": []
+    },
+    {
+      "name": "celery",
+      "package": "spakky-celery",
+      "publisher": "official",
+      "category": "messaging",
+      "description": {
+        "en": "Celery task dispatch and schedules for @TaskHandler",
+        "ko": "@TaskHandler의 태스크를 Celery로 실행하고 예약"
+      },
+      "core": [
+        "spakky-task"
+      ],
+      "dependencies": [],
+      "env": [
+        {
+          "name": "SPAKKY_CELERY__BROKER_URL",
+          "example": "amqp://guest:guest@localhost:5672//",
+          "required": true,
+          "set": false
+        },
+        {
+          "name": "SPAKKY_CELERY__APP_NAME",
+          "example": "spakky-celery",
+          "required": false,
+          "set": false
+        },
+        {
+          "name": "SPAKKY_CELERY__RESULT_BACKEND",
+          "example": "",
+          "required": false,
+          "set": false
+        },
+        {
+          "name": "SPAKKY_CELERY__TIMEZONE",
+          "example": "UTC",
+          "required": false,
+          "set": false
+        }
+      ]
+    },
+    {
+      "name": "cryptography",
+      "package": "spakky-cryptography",
+      "publisher": "official",
+      "category": "security",
+      "description": {
+        "en": "Encryption, hashing, snapshot signing and password hashing providers",
+        "ko": "암호화, 해시, 스냅샷 서명, 비밀번호 해시 provider"
+      },
+      "core": [
+        "spakky-auth"
+      ],
+      "dependencies": [],
+      "env": [
+        {
+          "name": "SPAKKY_CRYPTOGRAPHY_SNAPSHOT_KEY_ID",
+          "example": "spakky-cryptography:default",
+          "required": false,
+          "set": false
+        }
+      ]
+    },
+    {
+      "name": "data",
+      "package": "spakky-data",
+      "publisher": "official",
+      "category": "core",
+      "description": {
+        "en": "Data access abstractions: Repository, Transaction, external proxy",
+        "ko": "데이터 접근 추상화: Repository, Transaction, 외부 프록시"
+      },
+      "core": [],
+      "dependencies": [],
+      "env": [
+        {
+          "name": "SPAKKY_DATA__SUPPORT_ASYNC_MODE",
+          "example": "true",
+          "required": false,
+          "set": false
+        }
+      ]
+    },
+    {
+      "name": "domain",
+      "package": "spakky-domain",
+      "publisher": "official",
+      "category": "core",
+      "description": {
+        "en": "DDD building blocks: Entity, AggregateRoot, ValueObject, events, CQRS contracts",
+        "ko": "DDD 빌딩 블록: Entity, AggregateRoot, ValueObject, 이벤트, CQRS 계약"
+      },
+      "core": [],
+      "dependencies": [],
+      "env": []
+    },
+    {
+      "name": "event",
+      "package": "spakky-event",
+      "publisher": "official",
+      "category": "core",
+      "description": {
+        "en": "Event contracts, publishers and @EventHandler",
+        "ko": "이벤트 계약, publisher, @EventHandler"
+      },
+      "core": [],
+      "dependencies": [],
+      "env": [
+        {
+          "name": "SPAKKY_EVENT_MEMORY__POLL_INTERVAL",
+          "example": "0.05",
+          "required": false,
+          "set": false
+        }
+      ]
+    },
+    {
+      "name": "fastapi",
+      "package": "spakky-fastapi",
+      "publisher": "official",
+      "category": "web",
+      "description": {
+        "en": "REST API with FastAPI and @ApiController",
+        "ko": "FastAPI와 @ApiController로 만드는 REST API"
+      },
+      "core": [],
+      "dependencies": [],
+      "env": [
+        {
+          "name": "SPAKKY_FASTAPI_TITLE",
+          "example": "Spakky API",
+          "required": false,
+          "set": false
+        },
+        {
+          "name": "SPAKKY_FASTAPI_DESCRIPTION",
+          "example": "",
+          "required": false,
+          "set": false
+        },
+        {
+          "name": "SPAKKY_FASTAPI_VERSION",
+          "example": "0.1.0",
+          "required": false,
+          "set": false
+        },
+        {
+          "name": "SPAKKY_FASTAPI_DEBUG",
+          "example": "false",
+          "required": false,
+          "set": false
+        },
+        {
+          "name": "SPAKKY_FASTAPI_ACTUATOR_ENABLED",
+          "example": "true",
+          "required": false,
+          "set": false
+        },
+        {
+          "name": "SPAKKY_FASTAPI_ACTUATOR_BASE_PATH",
+          "example": "/actuator",
+          "required": false,
+          "set": false
+        }
+      ]
+    },
+    {
+      "name": "grpc",
+      "package": "spakky-grpc",
+      "publisher": "official",
+      "category": "web",
+      "description": {
+        "en": "Code-first gRPC services with @GrpcController",
+        "ko": "@GrpcController로 만드는 code-first gRPC 서비스"
+      },
+      "core": [],
+      "dependencies": [],
+      "env": [
+        {
+          "name": "SPAKKY_GRPC_BIND_ADDRESSES",
+          "example": "[\"127.0.0.1:50051\"]",
+          "required": false,
+          "set": false
+        },
+        {
+          "name": "SPAKKY_GRPC_HEALTH_SERVICE_ENABLED",
+          "example": "true",
+          "required": false,
+          "set": false
+        },
+        {
+          "name": "SPAKKY_GRPC_REFLECTION_SERVICE_ENABLED",
+          "example": "true",
+          "required": false,
+          "set": false
+        }
+      ]
+    },
+    {
+      "name": "kafka",
+      "package": "spakky-kafka",
+      "publisher": "official",
+      "category": "messaging",
+      "description": {
+        "en": "Integration events over Apache Kafka",
+        "ko": "Apache Kafka로 주고받는 integration event"
+      },
+      "core": [
+        "spakky-domain",
+        "spakky-event"
+      ],
+      "dependencies": [],
+      "needs_service": "kafka",
+      "env": [
+        {
+          "name": "SPAKKY_KAFKA__GROUP_ID",
+          "example": "app",
+          "required": true,
+          "set": false
+        },
+        {
+          "name": "SPAKKY_KAFKA__CLIENT_ID",
+          "example": "app",
+          "required": true,
+          "set": false
+        },
+        {
+          "name": "SPAKKY_KAFKA__BOOTSTRAP_SERVERS",
+          "example": "localhost:9092",
+          "required": true,
+          "set": false
+        },
+        {
+          "name": "SPAKKY_KAFKA__AUTO_OFFSET_RESET",
+          "example": "earliest",
+          "required": false,
+          "set": false
+        }
+      ]
+    },
+    {
+      "name": "llm",
+      "package": "spakky-llm",
+      "publisher": "official",
+      "category": "agent",
+      "description": {
+        "en": "IAgentModel adapters for OpenAI-compatible, Anthropic and Google APIs",
+        "ko": "OpenAI 호환, Anthropic, Google API용 IAgentModel 어댑터"
+      },
+      "core": [
+        "spakky-agent"
+      ],
+      "dependencies": [],
+      "env": [
+        {
+          "name": "SPAKKY_LLM__DEFAULT_MODEL",
+          "example": "assistant/default",
+          "required": false,
+          "set": false
+        }
+      ]
+    },
+    {
+      "name": "logging",
+      "package": "spakky-logging",
+      "publisher": "official",
+      "category": "observability",
+      "description": {
+        "en": "Structured logging and the @logged aspect",
+        "ko": "구조화 로깅과 @logged Aspect"
+      },
+      "core": [],
+      "dependencies": [],
+      "env": [
+        {
+          "name": "SPAKKY_LOGGING__LEVEL",
+          "example": "20",
+          "required": false,
+          "set": false
+        },
+        {
+          "name": "SPAKKY_LOGGING__FORMAT",
+          "example": "text",
+          "required": false,
+          "set": false
+        }
+      ]
+    },
+    {
+      "name": "mcp",
+      "package": "spakky-mcp",
+      "publisher": "official",
+      "category": "agent",
+      "description": {
+        "en": "External MCP server tools for agent runs",
+        "ko": "에이전트 실행에 쓰는 외부 MCP 서버 도구"
+      },
+      "core": [
+        "spakky-agent"
+      ],
+      "dependencies": [],
+      "env": [
+        {
+          "name": "SPAKKY_MCP__SERVERS",
+          "example": "[]",
+          "required": false,
+          "set": false
+        },
+        {
+          "name": "SPAKKY_MCP__CONNECT_TIMEOUT_SECONDS",
+          "example": "30.0",
+          "required": false,
+          "set": false
+        }
+      ]
+    },
+    {
+      "name": "mediator",
+      "package": "spakky-mediator",
+      "publisher": "official",
+      "category": "messaging",
+      "description": {
+        "en": "In-process domain event consumer and dispatcher",
+        "ko": "프로세스 안에서 도메인 이벤트를 받아 전달하는 consumer와 dispatcher"
+      },
+      "core": [
+        "spakky-domain",
+        "spakky-event"
+      ],
+      "dependencies": [],
+      "env": []
+    },
+    {
+      "name": "oauth",
+      "package": "spakky-oauth",
+      "publisher": "official",
+      "category": "security",
+      "description": {
+        "en": "OAuth 2.0 client for outbound API calls (authorization code + PKCE)",
+        "ko": "외부 API 호출용 OAuth 2.0 클라이언트 (authorization code + PKCE)"
+      },
+      "core": [],
+      "dependencies": [],
+      "env": [
+        {
+          "name": "SPAKKY_OAUTH__CLIENTS",
+          "example": "{}",
+          "required": false,
+          "set": false
+        }
+      ]
+    },
+    {
+      "name": "oidc",
+      "package": "spakky-oidc",
+      "publisher": "official",
+      "category": "security",
+      "description": {
+        "en": "OIDC bearer credential verification mapped to AuthContext",
+        "ko": "OIDC bearer 자격 증명을 검증해 AuthContext로 변환"
+      },
+      "core": [
+        "spakky-auth"
+      ],
+      "dependencies": [],
+      "env": [
+        {
+          "name": "SPAKKY_OIDC_ISSUER",
+          "example": "https://issuer.example.test",
+          "required": false,
+          "set": false
+        },
+        {
+          "name": "SPAKKY_OIDC_AUDIENCE",
+          "example": "spakky",
+          "required": false,
+          "set": false
+        },
+        {
+          "name": "SPAKKY_OIDC_ALGORITHM",
+          "example": "RS256",
+          "required": false,
+          "set": false
+        }
+      ]
+    },
+    {
+      "name": "openfga",
+      "package": "spakky-openfga",
+      "publisher": "official",
+      "category": "security",
+      "description": {
+        "en": "Relationship checks backed by OpenFGA",
+        "ko": "OpenFGA 기반 관계 검사"
+      },
+      "core": [
+        "spakky-auth"
+      ],
+      "dependencies": [],
+      "env": [
+        {
+          "name": "SPAKKY_OPENFGA_API_URL",
+          "example": "http://localhost:8080",
+          "required": false,
+          "set": false
+        },
+        {
+          "name": "SPAKKY_OPENFGA_STORE_ID",
+          "example": "",
+          "required": false,
+          "set": false
+        }
+      ]
+    },
+    {
+      "name": "opentelemetry",
+      "package": "spakky-opentelemetry",
+      "publisher": "official",
+      "category": "observability",
+      "description": {
+        "en": "OpenTelemetry SDK bridge for distributed tracing",
+        "ko": "분산 추적용 OpenTelemetry SDK 브리지"
+      },
+      "core": [
+        "spakky-tracing"
+      ],
+      "dependencies": [],
+      "env": [
+        {
+          "name": "SPAKKY_OTEL_SERVICE_NAME",
+          "example": "spakky-service",
+          "required": false,
+          "set": false
+        },
+        {
+          "name": "SPAKKY_OTEL_EXPORTER_TYPE",
+          "example": "otlp",
+          "required": false,
+          "set": false
+        },
+        {
+          "name": "SPAKKY_OTEL_EXPORTER_ENDPOINT",
+          "example": "http://localhost:4317",
+          "required": false,
+          "set": false
+        },
+        {
+          "name": "SPAKKY_OTEL_SAMPLE_RATE",
+          "example": "1.0",
+          "required": false,
+          "set": false
+        }
+      ]
+    },
+    {
+      "name": "outbox",
+      "package": "spakky-outbox",
+      "publisher": "official",
+      "category": "core",
+      "description": {
+        "en": "Transactional Outbox pattern for reliable event delivery",
+        "ko": "이벤트를 빠짐없이 전달하는 Transactional Outbox 패턴"
+      },
+      "core": [],
+      "dependencies": [],
+      "env": [
+        {
+          "name": "SPAKKY_OUTBOX__POLLING_INTERVAL_SECONDS",
+          "example": "1.0",
+          "required": false,
+          "set": false
+        },
+        {
+          "name": "SPAKKY_OUTBOX__BATCH_SIZE",
+          "example": "100",
+          "required": false,
+          "set": false
+        },
+        {
+          "name": "SPAKKY_OUTBOX__MAX_RETRY_COUNT",
+          "example": "5",
+          "required": false,
+          "set": false
+        },
+        {
+          "name": "SPAKKY_OUTBOX__CLAIM_TIMEOUT_SECONDS",
+          "example": "300.0",
+          "required": false,
+          "set": false
+        }
+      ]
+    },
+    {
+      "name": "policy",
+      "package": "spakky-policy",
+      "publisher": "official",
+      "category": "security",
+      "description": {
+        "en": "RBAC/PBAC/ABAC evaluation from YAML, TOML or JSON policy documents",
+        "ko": "YAML, TOML, JSON 정책 문서로 하는 RBAC/PBAC/ABAC 평가"
+      },
+      "core": [
+        "spakky-auth"
+      ],
+      "dependencies": [],
+      "env": [
+        {
+          "name": "SPAKKY_POLICY_DOCUMENT_PATH",
+          "example": "policy.yaml",
+          "required": false,
+          "set": false
+        }
+      ]
+    },
+    {
+      "name": "rabbitmq",
+      "package": "spakky-rabbitmq",
+      "publisher": "official",
+      "category": "messaging",
+      "description": {
+        "en": "Integration events over RabbitMQ",
+        "ko": "RabbitMQ로 주고받는 integration event"
+      },
+      "core": [
+        "spakky-domain",
+        "spakky-event"
+      ],
+      "dependencies": [],
+      "needs_service": "rabbitmq",
+      "env": [
+        {
+          "name": "SPAKKY_RABBITMQ__USE_SSL",
+          "example": "false",
+          "required": true,
+          "set": false
+        },
+        {
+          "name": "SPAKKY_RABBITMQ__HOST",
+          "example": "localhost",
+          "required": true,
+          "set": false
+        },
+        {
+          "name": "SPAKKY_RABBITMQ__PORT",
+          "example": "5672",
+          "required": true,
+          "set": false
+        },
+        {
+          "name": "SPAKKY_RABBITMQ__USER",
+          "example": "guest",
+          "required": true,
+          "set": false
+        },
+        {
+          "name": "SPAKKY_RABBITMQ__PASSWORD",
+          "example": "guest",
+          "required": true,
+          "set": false
+        },
+        {
+          "name": "SPAKKY_RABBITMQ__EXCHANGE_NAME",
+          "example": "",
+          "required": false,
+          "set": false
+        }
+      ]
+    },
+    {
+      "name": "redis",
+      "package": "spakky-redis",
+      "publisher": "official",
+      "category": "data",
+      "description": {
+        "en": "Redis backend for the application data cache",
+        "ko": "애플리케이션 데이터 캐시의 Redis 백엔드"
+      },
+      "core": [
+        "spakky-cache"
+      ],
+      "dependencies": [],
+      "needs_service": "redis",
+      "env": [
+        {
+          "name": "SPAKKY_REDIS__HOST",
+          "example": "localhost",
+          "required": false,
+          "set": false
+        },
+        {
+          "name": "SPAKKY_REDIS__PORT",
+          "example": "6379",
+          "required": false,
+          "set": false
+        },
+        {
+          "name": "SPAKKY_REDIS__DB",
+          "example": "0",
+          "required": false,
+          "set": false
+        },
+        {
+          "name": "SPAKKY_REDIS__PASSWORD",
+          "example": "",
+          "required": false,
+          "set": false
+        },
+        {
+          "name": "SPAKKY_REDIS__KEY_PREFIX",
+          "example": "spakky:cache:",
+          "required": false,
+          "set": false
+        }
+      ]
+    },
+    {
+      "name": "saga",
+      "package": "spakky-saga",
+      "publisher": "official",
+      "category": "core",
+      "description": {
+        "en": "Choreography saga: Fault events and @on_fault handlers",
+        "ko": "Choreography saga: Fault 이벤트와 @on_fault 핸들러"
+      },
+      "core": [],
+      "dependencies": [],
+      "env": []
+    },
+    {
+      "name": "sqlalchemy",
+      "package": "spakky-sqlalchemy",
+      "publisher": "official",
+      "category": "data",
+      "description": {
+        "en": "SQLAlchemy ORM repositories and transactions",
+        "ko": "SQLAlchemy ORM 기반 repository와 트랜잭션"
+      },
+      "core": [
+        "spakky-domain",
+        "spakky-data"
+      ],
+      "dependencies": [
+        "aiosqlite"
+      ],
+      "env": [
+        {
+          "name": "SPAKKY_SQLALCHEMY__CONNECTION_STRING",
+          "example": "sqlite+aiosqlite:///./app.db",
+          "required": true,
+          "set": false
+        },
+        {
+          "name": "SPAKKY_SQLALCHEMY__SYNC_CONNECTION_STRING",
+          "example": "sqlite+pysqlite:///./app.db",
+          "required": false,
+          "set": true
+        },
+        {
+          "name": "SPAKKY_SQLALCHEMY__ECHO",
+          "example": "false",
+          "required": false,
+          "set": false
+        },
+        {
+          "name": "SPAKKY_SQLALCHEMY__POOL_SIZE",
+          "example": "5",
+          "required": false,
+          "set": false
+        }
+      ],
+      "env_note": {
+        "en": [
+          "SQLite file in the project directory: the application starts without a database server.",
+          "For PostgreSQL, run `uv add \"psycopg[binary]\"`, set",
+          "  SPAKKY_SQLALCHEMY__CONNECTION_STRING=postgresql+psycopg://user:password@localhost:5432/app",
+          "and remove SPAKKY_SQLALCHEMY__SYNC_CONNECTION_STRING: psycopg serves both engines."
+        ],
+        "ko": [
+          "프로젝트 폴더의 SQLite 파일을 씁니다. 데이터베이스 서버 없이 애플리케이션이 시작됩니다.",
+          "PostgreSQL을 쓰려면 `uv add \"psycopg[binary]\"`를 실행하고",
+          "  SPAKKY_SQLALCHEMY__CONNECTION_STRING=postgresql+psycopg://user:password@localhost:5432/app",
+          "으로 바꾼 뒤 SPAKKY_SQLALCHEMY__SYNC_CONNECTION_STRING을 지웁니다. psycopg는 두 엔진을 모두 처리합니다."
+        ]
+      }
+    },
+    {
+      "name": "task",
+      "package": "spakky-task",
+      "publisher": "official",
+      "category": "core",
+      "description": {
+        "en": "Task queue abstractions: @TaskHandler, @task, @schedule",
+        "ko": "태스크 큐 추상화: @TaskHandler, @task, @schedule"
+      },
+      "core": [],
+      "dependencies": [],
+      "env": []
+    },
+    {
+      "name": "tracing",
+      "package": "spakky-tracing",
+      "publisher": "official",
+      "category": "core",
+      "description": {
+        "en": "Distributed tracing abstractions: TraceContext and W3C propagation",
+        "ko": "분산 추적 추상화: TraceContext와 W3C 전파"
+      },
+      "core": [],
+      "dependencies": [],
+      "env": []
+    },
+    {
+      "name": "typer",
+      "package": "spakky-typer",
+      "publisher": "official",
+      "category": "cli",
+      "description": {
+        "en": "Command line applications with Typer and @CliController",
+        "ko": "Typer와 @CliController로 만드는 명령줄 애플리케이션"
+      },
+      "core": [],
+      "dependencies": [],
+      "env": [
+        {
+          "name": "SPAKKY_TYPER_ACTUATOR_COMMAND_ENABLED",
+          "example": "true",
+          "required": false,
+          "set": false
+        },
+        {
+          "name": "SPAKKY_TYPER_ACTUATOR_COMMAND_NAME",
+          "example": "actuator",
+          "required": false,
+          "set": false
+        }
+      ]
+    }
+  ]
+}
