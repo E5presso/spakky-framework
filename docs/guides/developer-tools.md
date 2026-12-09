@@ -62,6 +62,8 @@ uv run spakky remove logging
 
 `add`는 `uv add`로 플러그인과 그 플러그인이 기대는 코어 패키지를 넣고, 플러그인이 읽는 환경 변수를 `.env.example`에 적습니다. 예를 들어 `sqlalchemy`를 넣으면 `spakky-sqlalchemy`, `spakky-domain`, `spakky-data`와 SQLite 드라이버 `aiosqlite`가 들어가고, `.env.example`에는 프로젝트 폴더의 SQLite 파일에 연결하는 문자열이 적힙니다. 그래서 데이터베이스 서버 없이 바로 시작합니다. PostgreSQL로 바꾸는 방법은 `.env.example`의 그 구간 주석에 있습니다. `remove`는 준 플러그인의 패키지, 그 플러그인에 딸려 들어간 패키지(`aiosqlite`), `.env.example`의 그 구간을 지웁니다. 함께 들어간 코어 패키지와, 그 플러그인을 import하는 소스는 그대로 둡니다. `redis`, `rabbitmq`, `kafka`는 시작할 때 서버에 연결하므로 서버가 떠 있어야 애플리케이션이 시작합니다(`spakky catalog`에 `needs a running redis`처럼 나옵니다). 모르는 이름을 주면 가까운 이름을 알려 줍니다.
 
+플러그인 목록은 `https://framework.spakky.com/catalog/v1/plugins.json`에서 내려받아 하루 동안 씁니다. 이 저장소의 패키지와, PyPI에 올라온 다른 Spakky 플러그인(이름이 `spakky-`로 시작하고 `spakky.plugins` entry point가 있는 것)이 들어 있습니다. 내려받지 못하면 CLI에 든 목록을 씁니다. `--offline`이나 `SPAKKY_OFFLINE=1`을 주면 내려받지 않습니다. 저장소 밖에서 만든 플러그인은 `spakky catalog`에 `Community plugins` 아래에 나오고, `add`가 Spakky 프로젝트가 검증하지 않은 플러그인이라고 알립니다. `uv add`로 이미 설치한 플러그인은 목록에 없어도 `spakky catalog --project .`에 나옵니다.
+
 ### 클래스 만들기
 
 ```bash
