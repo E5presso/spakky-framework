@@ -26,6 +26,9 @@ Spakky VS Code 확장과 `spakky` CLI(0.2.2까지는 `spakky-analyzer`)의 변�
 - Endpoints 뷰는 `spakky routes`의 결과를 HTTP, WebSocket, gRPC, CLI, Events, Tasks, Schedules로 묶고, 필터와 핸들러로 가기, 실행 중일 때 브라우저에서 열기와 curl 복사를 둡니다.
 - Plugins 뷰는 `spakky catalog`의 플러그인을 분류별로 보여주고 줄에서 `spakky add`와 `spakky remove`를 실행합니다. 명령 `Spakky: Add Plugins...`는 여러 개를 한 번에 넣습니다.
 - 탐색기의 폴더 우클릭 메뉴 **Spakky: New...**와 같은 이름의 명령이 `spakky generate`의 18가지 종류로 클래스를 만듭니다. 이름을 적는 동안 만들 파일이나 CLI의 오류 문구를 보여주고, 만든 파일을 엽니다.
+- `spakky check --json`이 진단마다 규칙 이름 `code`(`missing-pod`, `ambiguous-injection`, `pod-cycle`, `event-cycle`, `unreadable-emission`, `no-receiver`, `no-fault-handler`)와 문장에 들어간 값 `arguments`를 더 냅니다. `spakky init --dry-run --json`에 `--contents`를 주면 쓸 파일의 내용을 `contents`로 냅니다.
+- New Spakky Project 화면의 Preview가 Files, Packages, pyproject.toml 탭으로 나뉘고, 파일을 누르면 들어갈 내용을 보여줍니다. 템플릿 카드에 예제 코드의 구조를 그린 그림이 생겼고, 플러그인 분류마다 색이 붙었습니다. **Create Project**는 화면 아래에 고정된 줄로 옮겼습니다. 만드는 동안에는 단계별 진행 목록이 나옵니다.
+- Dashboard의 Check 줄이 진단을 `No pod: IPaymentGateway`처럼 짧게 적고 문장 전체는 툴팁에 둡니다. 표시 언어가 한국어면 한국어로 나옵니다. Endpoints 뷰의 줄은 경로로 시작하고 메서드가 그 뒤에 옵니다.
 - 설정 `spakky.run.envFile`과 `spakky.run.port`가 생겼습니다.
 - 확장이 Python 파일을 열 때뿐 아니라 워크스페이스에 `pyproject.toml`이 있을 때도 켜집니다.
 - 시작하기 화면(`Spakky: Get Started`)이 아홉 단계가 됐습니다. 프로젝트 만들기, 플러그인 넣기, 클래스 만들기, 실행과 디버그가 앞에 들어갑니다.
