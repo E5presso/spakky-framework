@@ -135,6 +135,13 @@ async function projectScenes(): Promise<void> {
   await until(() => said("plan"), "the preview");
   await pause(SETTLE_MS);
   await shoot("new-project-community");
+  // The event template: the use case that publishes, drawn with the handler its event reaches.
+  page.fill({ ...FORM, template: "event", plugins: [] }, undefined, undefined, undefined, "files");
+  await until(() => said("plan"), "the preview");
+  await pause(SETTLE_MS);
+  page.fill({}, undefined, undefined, undefined, "files", "src/bookstore/application/usecases/place_order_use_case.py");
+  await pause(SETTLE_MS);
+  await shoot("new-project-event");
   page.fill(FORM, undefined, undefined, undefined, "files");
   await until(() => said("plan"), "the preview");
 

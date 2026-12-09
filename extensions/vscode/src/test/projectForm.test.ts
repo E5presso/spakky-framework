@@ -63,6 +63,30 @@ test("the picture of a template is the same in every language: the English sente
   assert.strictEqual(model.templates[0].example, "@ApiController 하나와 @UseCase 하나.");
 });
 
+test("a class the catalog says an event reaches is marked in the picture of the template", () => {
+  const event = {
+    name: "event",
+    description: { en: "Events" },
+    example: { en: "One @UseCase that publishes an event and the @EventHandler that receives it." },
+    event_driven: ["EventHandler"],
+    icon: "broadcast",
+    plugins: ["fastapi"],
+    run: { kind: "asgi", target: "{package}.main:api" },
+  };
+
+  const model = formModel({ ...CATALOG, templates: [...CATALOG.templates, event] });
+
+  assert.deepStrictEqual(
+    model.templates.map((template) => [template.name, template.steps, template.eventDriven]),
+    [
+      ["web", [], []],
+      ["minimal", [], []],
+      ["odd", [], []],
+      ["event", ["UseCase", "EventHandler"], ["EventHandler"]],
+    ],
+  );
+});
+
 test("a community plugin is marked as one", () => {
   const model = formModel({ ...CATALOG, plugins: [...CATALOG.plugins, plugin("mongodb", "data", { publisher: "community" })] });
 

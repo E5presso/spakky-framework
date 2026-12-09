@@ -279,6 +279,21 @@ export async function run(): Promise<void> {
   assert.ok(plan.preview.contents["pyproject.toml"].includes('name = "'), "pyproject.toml is not in the preview");
   assert.ok(!fs.existsSync(path.join(scratch, "ledger")), "the preview wrote the project");
 
+  // The event template: the page is told which class an event reaches, and the preview has the handler.
+  const catalogMessage = spakky.newProject.catalogModel;
+  const eventTemplate = catalogMessage?.templates.find((template) => template.name === "event");
+  assert.deepStrictEqual(
+    [eventTemplate?.steps, eventTemplate?.eventDriven, eventTemplate?.plugins],
+    [["UseCase", "EventHandler"], ["EventHandler"], ["mediator", "fastapi"]],
+  );
+  const eventValues = { ...values, name: "orders", template: "event", plugins: [] };
+  await spakky.newProject.handle({ type: "plan", turn: 2, values: eventValues });
+  const eventPlan = spakky.newProject.lastMessage as typeof plan;
+  assert.strictEqual(eventPlan.type, "plan");
+  const handler = eventPlan.preview?.contents["src/orders/application/handlers/order_placed_handler.py"];
+  assert.ok(handler?.includes("@on_event(OrderPlaced)"), handler);
+  assert.ok(eventPlan.preview?.dependencies.some((dependency) => dependency.name === "spakky-mediator"));
+
   await spakky.newProject.handle({ type: "plan", turn: 2, values: { ...values, name: "--force" } });
   assert.deepStrictEqual(
     { type: spakky.newProject.lastMessage?.type, field: spakky.newProject.lastMessage?.field },
