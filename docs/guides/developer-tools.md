@@ -165,7 +165,7 @@ class ReminderHandler:
 - 설정 `spakky.injections.display`는 주입될 Pod를 적는 곳을 정합니다: `inlayHint`(기본, 인자 뒤), `codeLens`(인자 윗줄에 `loans ← SqlLoanStore`), `both`, `off`.
 - 서비스는 그 파일에서 위로 올라가며 처음 만나는 `pyproject.toml`이 있는 폴더입니다(예: `apps/lending`). 워크스페이스 루트의 `pyproject.toml`은 세지 않습니다. 그런 폴더가 없으면 워크스페이스 바로 아래 폴더이고, 루트에 있는 파일은 `(shared)`입니다.
 - Pods 뷰는 테스트와 예제의 Pod를 숨깁니다. 뷰 제목의 플라스크 버튼으로 켭니다.
-- VS Code의 표시 언어가 한국어면 CodeLens, 인레이 힌트, hover, 진단, Spakky 사이드바의 뷰, New Spakky Project 화면, Event Flow 패널, 명령 이름이 한국어로 나옵니다(`pod: 1곳에 주입`, `BookLent: 핸들러 1개가 받음`). 그 밖의 표시 언어에서는 영어입니다. 이 문서의 표는 영어 문구로 적었습니다.
+- VS Code의 표시 언어가 한국어면 CodeLens, 인레이 힌트, hover, 진단, Spakky 사이드바의 뷰, New Spakky Project 화면, Event Flow 패널, 명령 이름이 한국어로 나옵니다(`pod: 1곳에 주입`, `BookLent: 핸들러 1개가 받음`). 템플릿, 플러그인, `generate` 종류의 설명과 플러그인 분류의 이름도 한국어로 나옵니다. 그 밖의 표시 언어에서는 영어입니다. 이 문서의 표는 영어 문구로 적었습니다.
 
 분석은 에디터가 연결될 때와 파일을 저장할 때 워크스페이스 전체를 다시 합니다. 파싱되지 않는 파일이 있으면 직전 결과를 유지합니다.
 
@@ -234,6 +234,8 @@ VS Code 확장 0.4.0부터는 위의 명령을 화면에서 실행합니다. 화
 **Endpoints**는 HTTP 라우트, WebSocket, gRPC rpc, CLI 명령, `@on_event`, `@task`, `@schedule` 메서드를 종류별로 묶습니다. 줄은 경로로 시작하고 메서드와 핸들러 이름이 뒤에 붙습니다(`/orders` `GET · list_orders`). 줄을 누르면 핸들러로 가고, 플러그인이 등록한 경로는 **Provided by spakky-fastapi** 같은 묶음에 접혀 있습니다. 애플리케이션이 실행 중이면 HTTP 줄에 **Open in Browser**와 **Copy as curl**이 생깁니다. 파일을 저장하면 다시 읽습니다.
 
 ![Plugins 뷰](../assets/developer-tools/vscode-plugins.png)
+
+**Plugins**의 **Available**은 `spakky`가 내려받은 플러그인 목록이고, 줄에 마우스를 올리면 목록을 어디서 읽었는지(내려받은 것, 전에 받아 둔 것, `spakky`에 든 것)가 나옵니다. Spakky 저장소 밖에서 낸 플러그인은 `community`라고 표시하고, 넣을 때 Spakky 프로젝트가 검증하지 않았다고 알립니다. 목록에 없어도 프로젝트의 가상 환경에 설치된 플러그인은 **Installed**에 나옵니다.
 
 **Plugins**에서 플러그인을 빼면 함께 들어왔던 core 패키지 가운데 남긴 것을 알리고, 소스에 남은 `spakky.plugins.<이름>` import는 직접 지워야 한다고 알립니다. `spakky remove`가 소스 파일을 고치지 않기 때문입니다.
 

@@ -24,7 +24,7 @@ uv add --dev spakky-cli
 명령 `Spakky: New Project...`가 **New Spakky Project** 화면을 엽니다. 폴더를 열지 않은 창의 탐색기와 Dashboard 뷰의 제목 줄에도 같은 버튼이 있습니다.
 
 - 화면은 폼 하나이고 세 부분으로 나뉩니다. **1 Basics**에서 프로젝트 이름, Python 패키지 이름, Python 버전, 만들 위치를 적습니다. **2 Template**에서 `web`, `cli`, `worker`, `minimal` 가운데 하나를 고릅니다. 카드 왼쪽의 그림은 그 템플릿의 예제 코드가 어떤 클래스로 이어지는지 보여줍니다(`web`은 `@ApiController` 아래에 `@UseCase`, `minimal`은 컨테이너 안의 `@UseCase` 하나). 그림 옆에는 무엇을 만드는 템플릿인지(`HTTP API with FastAPI`)와 실행 방식(`Served by uvicorn`)이 적혀 있습니다. **3 Plugins and options**에서 플러그인과 `Dockerfile`을 쓸지 고릅니다. 다 채운 부분은 번호가 체크 표시로 바뀝니다.
-- 플러그인은 분류마다 색이 있습니다(Web은 파랑, Data는 초록). 분류 이름 앞의 점, 고른 칩의 테두리, Preview의 의존성 칩이 같은 색입니다. 색만으로 구분하지 않도록 고른 칩에는 체크 표시가 붙고, 고대비 테마에서는 테두리가 굵어집니다. 칩에 마우스를 올리거나 화살표 키로 옮기면 칩 목록 아래에 그 플러그인의 설명, PyPI 패키지 이름, 함께 들어오는 core 패키지, 필요한 서버가 나옵니다. 자물쇠는 템플릿이 넣는 플러그인(`web`의 `fastapi`)이라 뺄 수 없다는 뜻이고, 서버 아이콘은 시작할 때 서버에 연결하는 플러그인(`redis`, `rabbitmq`, `kafka`)이라는 뜻입니다. 그런 플러그인을 고르면 같은 자리에 먼저 띄워 둘 서버 이름이 나옵니다.
+- 플러그인은 분류마다 색이 있습니다(Web은 파랑, Data는 초록). 분류의 이름과 순서는 `spakky catalog`가 정합니다. 분류 이름 앞의 점, 고른 칩의 테두리, Preview의 의존성 칩이 같은 색입니다. 색만으로 구분하지 않도록 고른 칩에는 체크 표시가 붙고, 고대비 테마에서는 테두리가 굵어집니다. 칩에 마우스를 올리거나 화살표 키로 옮기면 칩 목록 아래에 그 플러그인의 설명, PyPI 패키지 이름, 함께 들어오는 core 패키지, 필요한 서버가 나옵니다. 자물쇠는 템플릿이 넣는 플러그인(`web`의 `fastapi`)이라 뺄 수 없다는 뜻이고, 서버 아이콘은 시작할 때 서버에 연결하는 플러그인(`redis`, `rabbitmq`, `kafka`)이라는 뜻입니다. 그런 플러그인을 고르면 같은 자리에 먼저 띄워 둘 서버 이름이 나옵니다. 커뮤니티 플러그인의 칩에는 물음표가 든 방패 아이콘이 붙고, 고르면 Spakky 프로젝트가 검증하지 않았다는 문구가 같은 자리와 다 만든 뒤의 화면에 나옵니다.
 - 오른쪽 **Preview**는 고른 값으로 `spakky init --dry-run --contents --json`을 실행한 결과이고 탭이 셋입니다. **Files**는 쓸 파일의 트리이고, 파일을 누르면 그 파일에 들어갈 내용이 줄 번호와 함께 옆에 나옵니다(처음에는 `main.py`). **Packages**는 실행 의존성과 개발 의존성입니다. **pyproject.toml**은 쓰게 될 `pyproject.toml`입니다. 의존성의 버전 범위는 프로젝트를 만들 때 uv가 적으므로 미리 보기에는 이름만 있습니다. `__init__.py`는 트리에서 빼고 아래에 `+ 7 __init__.py files`처럼 수만 적습니다. 플러그인을 켜거나 끄면 새로 생긴 의존성과 파일이 잠깐 강조됩니다(운영체제의 동작 줄이기 설정을 켜면 강조하지 않습니다). `spakky.languageServer.command`로 `--contents`가 없는 예전 `spakky`를 쓰고 있으면 파일 트리와 의존성만 나옵니다.
 - 화면 아래의 줄은 스크롤해도 그대로 있습니다. 왼쪽에 템플릿, 플러그인 수, 파일 수, 만들 폴더가 적히고 오른쪽 끝에 **Create Project**가 있습니다. 이름이 틀렸거나 폴더가 이미 있으면 CLI의 오류 문구가 버튼 왼쪽과 Preview에 나오고 버튼이 꺼집니다.
 - **Create Project**를 누르면 `spakky init`이 파일을 쓰고 `uv add`로 의존성을 설치합니다. 그동안 파일 쓰기, 의존성 설치, 개발 의존성 설치, ruff 포맷의 네 단계가 어디까지 갔는지와 걸린 시간이 나오고, 그 아래에 uv의 출력이 이어집니다. 단계는 uv의 출력에서 `Installed 10 packages` 같은 줄을 세어 넘깁니다. 아래 줄의 **Cancel**이 명령을 멈춥니다.
@@ -48,6 +48,10 @@ uv add --dev spakky-cli
 ![Plugins 뷰](images/feature-plugins.png)
 
 **Plugins** 뷰의 **Installed**는 프로젝트에 들어 있는 패키지를 한 목록으로 보여줍니다. 고른 플러그인이 위에 있고 core 패키지가 그 아래에 흐리게 나오며, 줄마다 버전이 적힙니다. `pyproject.toml`에는 없고 다른 패키지를 따라 들어온 것은 `16.0.0 · transitive`라고 적습니다. **Available**은 아직 없는 플러그인을 분류(Web, CLI, Data, Messaging, Security, Observability, AI Agents, Core)별로 묶습니다. 줄에 마우스를 올리면 설명, PyPI 링크, 함께 들어오는 core 패키지, 필요한 서버, 환경 변수 목록이 나옵니다.
+
+- 플러그인 목록은 `spakky`가 `https://framework.spakky.com/catalog/v1/plugins.json`에서 내려받고, 받지 못하면 전에 받아 둔 것이나 `spakky`에 들어 있는 것을 씁니다. **Available** 줄에 마우스를 올리면 어느 목록인지 나오고, 내려받지 못했으면 그 이유도 나옵니다. 설정이나 환경 변수는 [`spakky` CLI의 README](https://github.com/E5presso/spakky-framework/blob/main/extensions/spakky-cli/README.md)에 있습니다.
+- Spakky 저장소 밖에서 낸 플러그인(커뮤니티 플러그인)은 줄 앞에 물음표가 든 방패 아이콘이 붙고 줄에 `community`라고 적힙니다. Spakky 프로젝트가 검증하지 않은 패키지라는 뜻이고, 넣으면 그 사실을 알림으로 한 번 더 알립니다.
+- 목록에는 없지만 프로젝트의 가상 환경에 설치된 플러그인(`spakky.plugins` entry point가 있는 패키지)도 **Installed**에 나옵니다. `spakky catalog --project`가 찾아 줍니다.
 
 - 줄의 `+`는 `spakky add`를, 휴지통은 `spakky remove`를 실행합니다. 빼기 전에 확인을 받습니다.
 - 명령 `Spakky: Add Plugins...`는 아직 없는 플러그인을 여러 개 골라 한 번에 넣습니다.
@@ -114,7 +118,8 @@ uv add --dev spakky-cli
 화면의 언어는 VS Code의 표시 언어를 따릅니다(영어, 한국어). 따로 고르는 설정은 없고, `spakky` CLI에는 언어 옵션이 없습니다. 표시 언어가 한국어면 CodeLens, 인레이 힌트, hover, 진단, 뷰 넷(Dashboard, Endpoints, Pods, Plugins), New Spakky Project 화면, Event Flow 패널, 명령 이름, 설정 설명, 시작하기 화면이 한국어로 나옵니다.
 
 - Dashboard의 Check 줄은 한국어로 나옵니다. `spakky check --json`이 진단마다 규칙 이름(`missing-pod`)과 값(`{"type": "IPaymentGateway"}`)을 내고, 확장이 그것으로 문장을 만듭니다.
-- CLI가 낸 글은 영어 그대로입니다. 템플릿, 플러그인, `generate` 종류의 설명, `spakky init`이 거절한 이유(지원하지 않는 Python 버전, 이미 있는 폴더), uv의 출력, `spakky run`과 `spakky test`의 터미널 출력이 여기에 듭니다.
+- 템플릿의 제목과 예제 설명, 플러그인과 core 패키지의 설명, `generate` 종류의 설명, 플러그인 분류의 이름도 한국어로 나옵니다. `spakky catalog --json`이 이 글을 `{"en": "...", "ko": "..."}`로 내고 확장이 표시 언어의 것을 고릅니다. 한국어가 없는 항목(커뮤니티 플러그인이 영어 설명만 적은 경우)은 영어로 나옵니다.
+- CLI의 오류 문구와 터미널 출력은 영어 그대로입니다. `spakky init`이 거절한 이유(지원하지 않는 Python 버전, 이미 있는 폴더), uv의 출력, `spakky run`과 `spakky test`의 터미널 출력이 여기에 듭니다.
 
 주입, 진단, Pods 뷰, Event Flow 그림은 이 확장의 테스트용 예제 프로젝트(`src/test/workspace`, 지어낸 문서 업로드 서비스)를 VS Code에서 열어 찍은 화면입니다. 프로젝트 만들기, Dashboard, Plugins, 클래스 만들기 그림은 테스트가 `spakky init shop --template web --plugin sqlalchemy`로 만든 프로젝트에 `src/test/project`의 파일을 얹어 찍었습니다.
 

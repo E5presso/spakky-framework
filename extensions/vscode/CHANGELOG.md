@@ -28,6 +28,8 @@ Spakky VS Code 확장과 `spakky` CLI(0.2.2까지는 `spakky-analyzer`)의 변�
 - 탐색기의 폴더 우클릭 메뉴 **Spakky: New...**와 같은 이름의 명령이 `spakky generate`의 18가지 종류로 클래스를 만듭니다. 이름을 적는 동안 만들 파일이나 CLI의 오류 문구를 보여주고, 만든 파일을 엽니다.
 - `spakky check --json`이 진단마다 규칙 이름 `code`(`missing-pod`, `ambiguous-injection`, `pod-cycle`, `event-cycle`, `unreadable-emission`, `no-receiver`, `no-fault-handler`)와 문장에 들어간 값 `arguments`를 더 냅니다. `spakky init --dry-run --json`에 `--contents`를 주면 쓸 파일의 내용을 `contents`로 냅니다.
 - New Spakky Project 화면의 Preview가 Files, Packages, pyproject.toml 탭으로 나뉘고, 파일을 누르면 들어갈 내용을 보여줍니다. 템플릿 카드에 예제 코드의 구조를 그린 그림이 생겼고, 플러그인 분류마다 색이 붙었습니다. **Create Project**는 화면 아래에 고정된 줄로 옮겼습니다. 만드는 동안에는 단계별 진행 목록이 나옵니다.
+- 표시 언어가 한국어면 템플릿, 플러그인, `generate` 종류의 설명과 플러그인 분류의 이름도 한국어로 나옵니다. `spakky catalog --json`이 낸 `{"en", "ko"}` 가운데 표시 언어의 것을 고르고, 분류의 이름과 아이콘도 `catalog.categories`에서 읽습니다.
+- Plugins 뷰와 New Spakky Project 화면이 커뮤니티 플러그인(`publisher`가 `community`)을 아이콘과 `community`라는 말로 표시하고, 넣으면 Spakky 프로젝트가 검증하지 않았다고 알립니다. Plugins 뷰의 **Available** 줄 툴팁에는 플러그인 목록을 어디서 읽었는지(내려받은 것, 전에 받아 둔 것, `spakky`에 든 것)와 내려받지 못한 이유가 나옵니다. 목록에 없어도 프로젝트의 가상 환경에 설치된 플러그인은 **Installed**에 나옵니다.
 - Dashboard의 Check 줄이 진단을 `No pod: IPaymentGateway`처럼 짧게 적고 문장 전체는 툴팁에 둡니다. 표시 언어가 한국어면 한국어로 나옵니다. Endpoints 뷰의 줄은 경로로 시작하고 메서드가 그 뒤에 옵니다.
 - 설정 `spakky.run.envFile`과 `spakky.run.port`가 생겼습니다.
 - 확장이 Python 파일을 열 때뿐 아니라 워크스페이스에 `pyproject.toml`이 있을 때도 켜집니다.
