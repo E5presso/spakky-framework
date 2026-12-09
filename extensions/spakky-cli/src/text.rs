@@ -287,7 +287,7 @@ impl Language {
             (Self::English, _) => {
                 format!("Created {count} times; the last one took {milliseconds} ms.")
             }
-            (Self::Korean, 1) => format!("만들어짐: {milliseconds} ms 걸렸습니다."),
+            (Self::Korean, 1) => format!("만드는 데 {milliseconds} ms 걸렸습니다."),
             (Self::Korean, _) => {
                 format!("{count}번 만들어졌고, 마지막에 {milliseconds} ms 걸렸습니다.")
             }

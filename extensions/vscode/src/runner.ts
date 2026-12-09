@@ -21,7 +21,7 @@ const PYTHON_EXTENSION = "ms-python.python";
 const INSTALL_DEBUGGER = "Install Python Debugger";
 const VIRTUALENV = ".venv";
 /**
- * Turned on only in the task the Dashboard starts, so the language server can read the
+ * Turned on only in what the Dashboard starts (the task, or the debug session), so the language server can read the
  * running application for its hovers. They stay off in `spakky run` itself, the `.env`
  * the project is created with and its image, because these endpoints show the inside of
  * the application. A variable of the task wins over the same one in the env file: `uv run`
@@ -335,7 +335,7 @@ export class Runner implements vscode.Disposable {
     const folder = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(project.directory));
     const started = await vscode.debug.startDebugging(
       folder,
-      debugConfiguration(launch, projectPython(project.directory)),
+      debugConfiguration(launch, projectPython(project.directory), LIVE_HOVER_ENV),
     );
     if (!started) {
       this.ended(project.directory, 1);

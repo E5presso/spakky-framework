@@ -115,6 +115,8 @@ export interface DebugConfiguration {
   console: "integratedTerminal";
   justMyCode: boolean;
   envFile?: string;
+  /** Added to the environment of the debugged process. */
+  env?: Record<string, string>;
   python?: string;
   /** Project folder; the Dashboard finds the session of a project by it. */
   spakkyProject: string;
@@ -125,7 +127,11 @@ export interface DebugConfiguration {
  * interpreter of the project's virtualenv when it has one; without it the Python
  * extension uses the interpreter selected in the editor.
  */
-export function debugConfiguration(launch: Launch, python?: string): DebugConfiguration {
+export function debugConfiguration(
+  launch: Launch,
+  python?: string,
+  env?: Readonly<Record<string, string>>,
+): DebugConfiguration {
   const configuration: DebugConfiguration = {
     type: "debugpy",
     request: "launch",
@@ -142,6 +148,9 @@ export function debugConfiguration(launch: Launch, python?: string): DebugConfig
   }
   if (python) {
     configuration.python = python;
+  }
+  if (env) {
+    configuration.env = { ...env };
   }
   return configuration;
 }

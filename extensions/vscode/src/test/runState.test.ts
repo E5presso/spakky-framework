@@ -115,6 +115,13 @@ test("the debug configuration leaves out the env file and the interpreter when t
   assert.strictEqual(configuration.name, "Spakky: shop.main:api");
   assert.ok(!("envFile" in configuration));
   assert.ok(!("python" in configuration));
+  assert.ok(!("env" in configuration));
+});
+
+test("the debug configuration adds the variables the Dashboard turns on for the hovers", () => {
+  const configuration = debugConfiguration(launch({}), undefined, { SPAKKY_FASTAPI_ACTUATOR_PODS_ENABLED: "true" });
+
+  assert.deepStrictEqual(configuration.env, { SPAKKY_FASTAPI_ACTUATOR_PODS_ENABLED: "true" });
 });
 
 test("a manifest is a Spakky project when it has a tool.spakky table", () => {

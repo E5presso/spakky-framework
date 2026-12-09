@@ -501,7 +501,7 @@ fn hover_in_korean_expect_korean_live_part() {
     let on_route = editor.hover("@get(\"/{name}\")", 5);
 
     assert!(on_pod.contains("**실행 중인 앱**"), "{on_pod}");
-    assert!(on_pod.contains("만들어짐: 1.5 ms 걸렸습니다."), "{on_pod}");
+    assert!(on_pod.contains("만드는 데 1.5 ms 걸렸습니다."), "{on_pod}");
     assert!(on_pod.contains("주입된 Pod:"), "{on_pod}");
     assert!(
         on_route.contains("GET: 요청 3건, 서버 오류(5xx) 1건, 평균 2.5 ms, 최대 4.0 ms"),
