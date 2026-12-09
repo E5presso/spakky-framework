@@ -98,6 +98,10 @@ DI 컨테이너, AOP, 부트스트랩 — Spakky Framework의 핵심 패키지
     options:
       show_root_heading: false
 
+::: spakky.core.pod.instantiation
+    options:
+      show_root_heading: false
+
 ::: spakky.core.pod.interfaces.container
     options:
       show_root_heading: false

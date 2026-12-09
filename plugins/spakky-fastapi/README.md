@@ -277,6 +277,23 @@ export SPAKKY_FASTAPI_ACTUATOR_READINESS_ENABLED=false
 FastAPI adapter는 플러그인별 상세 check를 자동 등록하지 않습니다.
 데이터베이스, broker, worker readiness가 actuator 출력에 영향을 줘야 한다면 애플리케이션에 `spakky.actuator.AbstractHealthProbe` Pod를 등록하세요.
 
+### 개발 도구용 endpoint: `pods`, `mappings`
+
+아래 두 endpoint는 기본으로 꺼져 있고, 켜야만 등록됩니다. 애플리케이션 내부 구조를 그대로 보여 주므로
+운영 환경에서는 켜지 마세요. VS Code 확장은 Dashboard에서 앱을 시작할 때 그 Task의 환경 변수에만 두 값을
+`true`로 넣고, language server가 이 응답으로 hover에 실행 중인 앱의 정보를 붙입니다.
+`spakky run`, `spakky init`이 만드는 `.env.example`, `spakky image`의 Dockerfile은 켜지 않습니다.
+
+| 환경변수 | 기본값 | Endpoint | 응답 |
+|----------|--------|----------|------|
+| `SPAKKY_FASTAPI_ACTUATOR_PODS_ENABLED` | `false` | `GET {base_path}/pods` | Pod마다 이름, 모듈, qualname, scope, 만들어졌는지, 만드는 데 걸린 초, 만든 횟수, 생성자 인자마다 주입된 Pod 이름 |
+| `SPAKKY_FASTAPI_ACTUATOR_MAPPINGS_ENABLED` | `false` | `GET {base_path}/mappings` | 등록된 HTTP·WebSocket 라우트마다 실제 경로(prefix 포함), 메서드, 핸들러의 모듈·qualname·파일·줄, 메서드별 요청 수·5xx 수·평균·최대 초 |
+
+`pods`는 `spakky-actuator`의 `ActuatorPodsService`가 컨테이너의 `instantiation_records`를 읽어 만듭니다.
+`mappings`를 켜면 요청 지표를 모으는 ASGI middleware(`RouteMetricsMiddleware`)도 함께 붙습니다. 지표는 프로세스
+메모리에만 있고 앱이 다시 시작하면 0부터 셉니다. 라우트에 맞지 않은 요청(404)은 세지 않고, 핸들러가 예외를
+던지면 5xx로 셉니다. 라우트 목록은 FastAPI의 `iter_route_contexts`로 읽으므로 `fastapi>=0.138.0`이 필요합니다.
+
 ## Auth 경계 통합
 
 `spakky-fastapi`는 HTTP/WebSocket 경계에서 `spakky-auth`의 `AuthContext`를 seed합니다.
@@ -305,6 +322,7 @@ FastAPI wrapper가 Spakky request context를 clear한 뒤 credential 전달체�
 | `FastAPIConfig` | 플러그인 제공 기본 FastAPI 앱 설정 |
 | `FastAPIActuatorConfig` | FastAPI actuator endpoint 노출 설정 |
 | `RegisterActuatorPostProcessor` | 자동 actuator endpoint 등록 post-processor |
+| `RouteMetricsMiddleware` | `mappings`가 켜졌을 때 라우트별 요청 수·5xx·응답 시간을 모으는 ASGI middleware |
 | `RegisterRoutesPostProcessor` | 자동 route 등록 post-processor |
 | `ModelBodyParameters` | `Mutable`/`Immutable` 타입의 핸들러 인자를 요청 본문으로 표시(`spakky.plugins.fastapi.body`) |
 

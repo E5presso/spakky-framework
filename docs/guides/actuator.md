@@ -128,6 +128,14 @@ export SPAKKY_FASTAPI_ACTUATOR_BASE_PATH=/internal/actuator
 export SPAKKY_FASTAPI_ACTUATOR_READINESS_ENABLED=false
 ```
 
+### 개발 도구용 `pods`, `mappings`
+
+`GET {base_path}/pods`(만들어진 Pod, 만드는 데 걸린 시간, 주입된 Pod)와 `GET {base_path}/mappings`(등록된 라우트와
+라우트별 요청 수·5xx 수·응답 시간)는 기본으로 꺼져 있습니다. `SPAKKY_FASTAPI_ACTUATOR_PODS_ENABLED=true`,
+`SPAKKY_FASTAPI_ACTUATOR_MAPPINGS_ENABLED=true`로 켭니다. VS Code 확장이 Dashboard에서 앱을 시작할 때만 이 두 값을
+켜고, hover에 실행 중인 앱의 정보를 붙이는 데 씁니다. 운영 환경에서는 켜지 마세요. 응답 형식은
+[spakky-fastapi README](https://github.com/E5presso/spakky-framework/blob/main/plugins/spakky-fastapi/README.md)에 있습니다.
+
 ## Typer 노출
 
 `spakky-actuator`와 `spakky-typer`를 함께 로드하면 `actuator` 명령 그룹이 등록됩니다.

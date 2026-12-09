@@ -74,6 +74,10 @@ connection close로 처리됩니다.
     options:
       show_root_heading: false
 
+::: spakky.plugins.fastapi.middlewares.route_metrics
+    options:
+      show_root_heading: false
+
 ## 설정
 
 ::: spakky.plugins.fastapi.config

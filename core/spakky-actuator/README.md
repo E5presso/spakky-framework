@@ -15,6 +15,7 @@ pip install spakky-actuator
 - **Probe 확장 지점**: Spakky DI로 등록되는 동기/비동기 health probe
 - **Info contributor**: 동기/비동기 info contributor의 결정적 병합
 - **Startup diagnostics contributor**: `SpakkyApplication` startup report를 actuator info로 노출
+- **Pod 조회 서비스**: `ActuatorPodsService`가 컨테이너의 Pod마다 만들어졌는지, 만드는 데 걸린 시간, 주입된 Pod를 `ActuatorPodsResult`로 돌려줌 (개발 도구용)
 - **예외 처리**: Probe 예외를 구조화된 에러 상세가 포함된 비정상 component result로 변환
 - **Transport 중립 core**: FastAPI, Typer, plugin adapter 의존성 없음
 
@@ -64,6 +65,23 @@ service = app.container.get(type_=ActuatorAggregationService)
 health = service.evaluate_health()
 readiness = service.evaluate_readiness()
 ```
+
+## Pod 조회 (개발 도구용)
+
+`ActuatorPodsService.evaluate_pods()`는 `ApplicationContext.instantiation_records`를 읽어 등록된 Pod마다
+`PodResult`를 만듭니다.
+
+| 필드 | 뜻 |
+|------|----|
+| `name`, `module`, `qualname` | Pod 이름과 그 Pod를 만드는 클래스·함수의 모듈, qualname |
+| `scope` | `PodScopeName` (`singleton`, `prototype`, `context`) |
+| `instantiated` | 지금 컨테이너가 이 Pod를 한 번이라도 만들었는지. lazy Pod는 처음 쓰기 전까지 `false` |
+| `elapsed_seconds` | 마지막으로 만들 때 생성자와 post-processor에 걸린 초. 의존 Pod를 만드는 시간은 빠짐. 만들지 않았으면 `None` |
+| `instantiation_count` | 만든 횟수. prototype Pod는 꺼낼 때마다 늘어남 |
+| `dependencies` | 생성자 인자마다 주입된 Pod 이름(`PodDependencyResult`). 주입할 Pod가 없던 optional 인자는 빈 tuple |
+
+기록은 컨테이너를 멈추거나 시작에 실패하면 지워집니다. HTTP로 내보내는 일은 transport adapter가 맡습니다
+(`spakky-fastapi`의 `GET {base_path}/pods`, 기본으로 꺼져 있음).
 
 ## 설정
 
