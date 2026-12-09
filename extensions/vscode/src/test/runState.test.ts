@@ -2,7 +2,7 @@ import * as assert from "node:assert";
 import { test } from "node:test";
 import { configuredRun, Launch } from "../cliModel";
 import { project } from "./fixtures";
-import { baseUrl, debugConfiguration, isSpakkyProject, listenAddress, next, STOPPED } from "../runState";
+import { baseUrl, debugConfiguration, isSpakkyProject, listenAddress, next, runningApps, STOPPED } from "../runState";
 
 function launch(extra: Partial<Launch> = {}): Launch {
   return {
@@ -132,4 +132,27 @@ test("a project without [tool.spakky.run] has nothing to start", () => {
   assert.deepStrictEqual(configuredRun(project([])), { kind: "asgi", target: "shop.main:api" });
   assert.strictEqual(configuredRun(without), undefined);
   assert.strictEqual(configuredRun(half), undefined);
+});
+
+test("the running apps the server reads are the ones that run and listen", () => {
+  const listening = next(STARTING, { type: "listening" });
+  const worker = next(next(STOPPED, { type: "start", watch: false, debug: false }), { type: "started", listens: false });
+  const failed = next(listening, { type: "exit", code: 1, requested: false });
+
+  const params = runningApps(
+    [
+      ["/work/shop", listening],
+      ["/work/starting", STARTING],
+      ["/work/worker", worker],
+      ["/work/failed", failed],
+      ["/work/stopped", STOPPED],
+    ],
+    (directory) => `file://${directory}`,
+  );
+
+  assert.deepStrictEqual(params, { apps: [{ folder: "file:///work/shop", url: "http://127.0.0.1:8000" }] });
+});
+
+test("no application runs: the server is told an empty list", () => {
+  assert.deepStrictEqual(runningApps([], (directory) => directory), { apps: [] });
 });

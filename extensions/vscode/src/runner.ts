@@ -20,6 +20,17 @@ const DEBUGGER_EXTENSION = "ms-python.debugpy";
 const PYTHON_EXTENSION = "ms-python.python";
 const INSTALL_DEBUGGER = "Install Python Debugger";
 const VIRTUALENV = ".venv";
+/**
+ * Turned on only in the task the Dashboard starts, so the language server can read the
+ * running application for its hovers. They stay off in `spakky run` itself, the `.env`
+ * the project is created with and its image, because these endpoints show the inside of
+ * the application. A variable of the task wins over the same one in the env file: `uv run`
+ * does not override what the environment already has.
+ */
+export const LIVE_HOVER_ENV: Readonly<Record<string, string>> = {
+  SPAKKY_FASTAPI_ACTUATOR_PODS_ENABLED: "true",
+  SPAKKY_FASTAPI_ACTUATOR_MAPPINGS_ENABLED: "true",
+};
 
 interface Running {
   execution?: vscode.TaskExecution;
@@ -121,6 +132,11 @@ export class Runner implements vscode.Disposable {
     return this.statuses.get(directory) ?? STOPPED;
   }
 
+  /** Every folder with the status of its application. */
+  statusEntries(): [string, AppStatus][] {
+    return [...this.statuses.entries()];
+  }
+
   /** The folders whose application is not stopped. */
   active(): string[] {
     return [...this.statuses.entries()].filter(([, status]) => status.state !== "stopped").map(([folder]) => folder);
@@ -167,7 +183,13 @@ export class Runner implements vscode.Disposable {
     };
   }
 
-  private task(name: string, directory: string, args: string[], dedicated: boolean): vscode.Task | undefined {
+  private task(
+    name: string,
+    directory: string,
+    args: string[],
+    dedicated: boolean,
+    env?: Readonly<Record<string, string>>,
+  ): vscode.Task | undefined {
     const command = this.cli.command;
     if (!command) {
       return undefined;
@@ -178,7 +200,8 @@ export class Runner implements vscode.Disposable {
       folder,
       name,
       TASK_SOURCE,
-      new vscode.ProcessExecution(command, args, { cwd: directory }),
+      // `env` is added to the editor's own environment, not put in its place.
+      new vscode.ProcessExecution(command, args, env ? { cwd: directory, env: { ...env } } : { cwd: directory }),
       [],
     );
     task.presentationOptions = {
@@ -238,7 +261,7 @@ export class Runner implements vscode.Disposable {
     }
     const { request, launch, url } = await this.plan(project, watch);
     const name = watch ? t("{0} (watch)", project.name) : project.name;
-    const task = this.task(name, project.directory, runArguments(request), true);
+    const task = this.task(name, project.directory, runArguments(request), true, LIVE_HOVER_ENV);
     if (!task) {
       return;
     }

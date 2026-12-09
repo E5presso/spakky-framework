@@ -45,6 +45,32 @@ export function next(status: AppStatus, event: AppEvent): AppStatus {
   }
 }
 
+/** One application the language server reads for the live part of its hovers. */
+export interface RunningApp {
+  /** `file://` URI of the project folder. */
+  folder: string;
+  /** Where the application listens, such as `http://127.0.0.1:8000`. */
+  url: string;
+}
+
+/**
+ * What the notification `spakky/runningApps` carries: the applications that run and listen
+ * on a port. A starting, failed or stopped application, or one of a kind without a port, is
+ * left out, so an empty list tells the server that none runs.
+ */
+export function runningApps(
+  statuses: Iterable<[string, AppStatus]>,
+  folderUri: (directory: string) => string,
+): { apps: RunningApp[] } {
+  const apps: RunningApp[] = [];
+  for (const [directory, status] of statuses) {
+    if (status.state === "running" && status.url) {
+      apps.push({ folder: folderUri(directory), url: status.url });
+    }
+  }
+  return { apps };
+}
+
 const HOST_FLAG = "--host";
 const PORT_FLAG = "--port";
 const DEFAULT_HOST = "127.0.0.1";
