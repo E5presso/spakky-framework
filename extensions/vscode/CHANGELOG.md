@@ -4,7 +4,7 @@ Spakky VS Code 확장과 `spakky` CLI(0.2.2까지는 `spakky-analyzer`)의 변�
 
 ## 0.5.1
 
-- `--host 0.0.0.0`처럼 이 컴퓨터 밖에서도 닿는 주소로 띄운 앱에는 live hover를 켜는 두 환경 변수를 넣지 않습니다. 그 앱의 `/actuator/pods`, `/actuator/mappings`가 같은 네트워크의 다른 컴퓨터에 열리지 않습니다.
+- `--host 0.0.0.0`처럼 이 컴퓨터 밖에서도 닿는 주소로 띄운 앱에는 live hover를 켜는 두 환경 변수를 넣지 않습니다. 그 앱의 `/actuator/pods`, `/actuator/mappings`가 같은 네트워크의 다른 컴퓨터에 열리지 않습니다. `--host` 없이 띄우면 `UVICORN_HOST=127.0.0.1`을 함께 넣어서, `.env`의 `UVICORN_HOST=0.0.0.0`이 Dashboard가 띄운 앱에는 쓰이지 않습니다.
 - 프로젝트의 `spakky-cli`가 확장보다 오래되었으면 Run 같은 명령이 "프로젝트가 없다" 대신 업데이트 명령(`uv add --dev spakky-cli --upgrade-package spakky-cli`)을 알려 줍니다.
 - Linux arm64판이 glibc 2.28 이상을 요구한다는 것을 README에 적었습니다.
 

@@ -21,8 +21,8 @@ const PYTHON_EXTENSION = "ms-python.python";
 const INSTALL_DEBUGGER = "Install Python Debugger";
 const VIRTUALENV = ".venv";
 /**
- * Turned on only in what the Dashboard starts (the task, or the debug session) on this computer's own
- * address, so the language server can read the
+ * Turned on only in what the Dashboard starts (the task, or the debug session) on this
+ * computer's own address (see `liveHoverEnv`), so the language server can read the
  * running application for its hovers. They stay off in `spakky run` itself, the `.env`
  * the project is created with and its image, because these endpoints show the inside of
  * the application. A variable of the task wins over the same one in the env file: `uv run`
