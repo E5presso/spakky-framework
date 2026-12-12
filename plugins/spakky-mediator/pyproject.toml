@@ -1,13 +1,13 @@
 [project]
 name = "spakky-mediator"
-version = "16.3.1"
+version = "16.3.2"
 description = "Optional in-process domain event mediator plugin for Spakky framework"
 readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "MIT" }
 authors = [{ name = "Spakky", email = "sejong418@icloud.com" }]
 dependencies = [
-    "spakky-event>=16.3.1",
+    "spakky-event>=16.3.2",
 ]
 
 [dependency-groups]

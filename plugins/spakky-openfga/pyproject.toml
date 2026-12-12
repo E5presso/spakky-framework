@@ -1,6 +1,6 @@
 [project]
 name = "spakky-openfga"
-version = "16.3.1"
+version = "16.3.2"
 description = "OpenFGA relationship authorization provider plugin for Spakky Auth"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -9,8 +9,8 @@ authors = [{ name = "Spakky", email = "sejong418@icloud.com" }]
 dependencies = [
     "openfga-sdk>=0.10.3",
     "pydantic-settings>=2.13.1",
-    "spakky>=16.3.1",
-    "spakky-auth>=16.3.1",
+    "spakky>=16.3.2",
+    "spakky-auth>=16.3.2",
 ]
 
 [project.entry-points."spakky.plugins"]

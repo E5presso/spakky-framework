@@ -1,12 +1,12 @@
 [project]
 name = "spakky-tracing"
-version = "16.3.1"
+version = "16.3.2"
 description = "Distributed tracing abstraction for Spakky Framework"
 readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "MIT" }
 authors = [{ name = "Spakky", email = "sejong418@icloud.com" }]
-dependencies = ["spakky>=16.3.1"]
+dependencies = ["spakky>=16.3.2"]
 
 [project.entry-points."spakky.plugins"]
 spakky-tracing = "spakky.tracing.main:initialize"

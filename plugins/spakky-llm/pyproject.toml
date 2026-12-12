@@ -1,6 +1,6 @@
 [project]
 name = "spakky-llm"
-version = "16.3.1"
+version = "16.3.2"
 description = "Multi-provider LLM adapter plugin for Spakky Agent"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -15,8 +15,8 @@ dependencies = [
     "jsonschema-rs>=0.63.1",
     "openai>=3.3.1",
     "pydantic-settings>=2.13.1",
-    "spakky>=16.3.1",
-    "spakky-agent>=16.3.1",
+    "spakky>=16.3.2",
+    "spakky-agent>=16.3.2",
 ]
 
 [project.entry-points."spakky.plugins"]

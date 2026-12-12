@@ -1,11 +1,11 @@
 [project]
 name = "spakky-domain"
-version = "16.3.1"
+version = "16.3.2"
 description = "DDD building blocks for Spakky Framework (Entity, AggregateRoot, ValueObject, DomainEvent, CQRS)"
 readme = "README.md"
 authors = [{ name = "Spakky", email = "sejong418@icloud.com" }]
 requires-python = ">=3.12"
-dependencies = ["spakky>=16.3.1"]
+dependencies = ["spakky>=16.3.2"]
 
 [project.entry-points."spakky.plugins"]
 spakky-domain = "spakky.domain.main:initialize"

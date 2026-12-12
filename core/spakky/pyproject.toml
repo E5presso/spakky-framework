@@ -1,6 +1,6 @@
 [project]
 name = "spakky"
-version = "16.3.1"
+version = "16.3.2"
 description = "Core module for Spakky framework to support DI/IoC, AOP, Plugin system, and more."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -12,37 +12,37 @@ dependencies = [
 
 [project.optional-dependencies]
 minimal = []
-domain = ["spakky-domain>=16.3.1"]
-data = ["spakky-data>=16.3.1"]
-event = ["spakky-event>=16.3.1"]
-task = ["spakky-task>=16.3.1"]
-agent-core = ["spakky-agent>=16.3.1"]
-agui = ["spakky-agui>=16.3.1"]
-a2a = ["spakky-a2a>=16.3.1"]
-actuator = ["spakky-actuator>=16.3.1"]
-cache-core = ["spakky-cache>=16.3.1"]
-tracing = ["spakky-tracing>=16.3.1"]
-outbox = ["spakky-outbox>=16.3.1"]
-auth = ["spakky-auth>=16.3.1"]
-logging = ["spakky-logging>=16.3.1"]
-cryptography = ["spakky-cryptography>=16.3.1"]
-oidc = ["spakky-oidc>=16.3.1"]
-oauth = ["spakky-oauth>=16.3.1"]
-policy = ["spakky-policy>=16.3.1"]
-openfga = ["spakky-openfga>=16.3.1"]
-fastapi = ["spakky-fastapi>=16.3.1"]
-typer = ["spakky-typer>=16.3.1"]
-rabbitmq = ["spakky-rabbitmq>=16.3.1"]
-kafka = ["spakky-kafka>=16.3.1"]
-mediator = ["spakky-mediator>=16.3.1"]
-sqlalchemy = ["spakky-sqlalchemy>=16.3.1"]
-celery = ["spakky-celery>=16.3.1"]
-opentelemetry = ["spakky-opentelemetry>=16.3.1"]
-grpc = ["spakky-grpc>=16.3.1"]
-redis = ["spakky-redis>=16.3.1"]
-llm = ["spakky-llm>=16.3.1"]
-mcp = ["spakky-mcp>=16.3.1"]
-saga = ["spakky-saga>=16.3.1"]
+domain = ["spakky-domain>=16.3.2"]
+data = ["spakky-data>=16.3.2"]
+event = ["spakky-event>=16.3.2"]
+task = ["spakky-task>=16.3.2"]
+agent-core = ["spakky-agent>=16.3.2"]
+agui = ["spakky-agui>=16.3.2"]
+a2a = ["spakky-a2a>=16.3.2"]
+actuator = ["spakky-actuator>=16.3.2"]
+cache-core = ["spakky-cache>=16.3.2"]
+tracing = ["spakky-tracing>=16.3.2"]
+outbox = ["spakky-outbox>=16.3.2"]
+auth = ["spakky-auth>=16.3.2"]
+logging = ["spakky-logging>=16.3.2"]
+cryptography = ["spakky-cryptography>=16.3.2"]
+oidc = ["spakky-oidc>=16.3.2"]
+oauth = ["spakky-oauth>=16.3.2"]
+policy = ["spakky-policy>=16.3.2"]
+openfga = ["spakky-openfga>=16.3.2"]
+fastapi = ["spakky-fastapi>=16.3.2"]
+typer = ["spakky-typer>=16.3.2"]
+rabbitmq = ["spakky-rabbitmq>=16.3.2"]
+kafka = ["spakky-kafka>=16.3.2"]
+mediator = ["spakky-mediator>=16.3.2"]
+sqlalchemy = ["spakky-sqlalchemy>=16.3.2"]
+celery = ["spakky-celery>=16.3.2"]
+opentelemetry = ["spakky-opentelemetry>=16.3.2"]
+grpc = ["spakky-grpc>=16.3.2"]
+redis = ["spakky-redis>=16.3.2"]
+llm = ["spakky-llm>=16.3.2"]
+mcp = ["spakky-mcp>=16.3.2"]
+saga = ["spakky-saga>=16.3.2"]
 web = [
     "spakky[fastapi]>=6.5.0",
     "spakky[logging]>=6.5.0",
@@ -52,8 +52,8 @@ cli = [
     "spakky[logging]>=6.5.0",
 ]
 database = [
-    "spakky-domain>=16.3.1",
-    "spakky-data>=16.3.1",
+    "spakky-domain>=16.3.2",
+    "spakky-data>=16.3.2",
     "spakky[sqlalchemy]>=6.5.0",
 ]
 database-postgres = [
@@ -61,16 +61,16 @@ database-postgres = [
     "psycopg[binary]>=3.3.3",
 ]
 events-rabbitmq = [
-    "spakky-event>=16.3.1",
+    "spakky-event>=16.3.2",
     "spakky[rabbitmq]>=6.5.0",
 ]
 events-kafka = [
-    "spakky-event>=16.3.1",
+    "spakky-event>=16.3.2",
     "spakky[kafka]>=6.5.0",
 ]
 events-outbox-sqlalchemy = [
-    "spakky-event>=16.3.1",
-    "spakky-outbox>=16.3.1",
+    "spakky-event>=16.3.2",
+    "spakky-outbox>=16.3.2",
     "spakky[sqlalchemy]>=6.5.0",
 ]
 event-driven = [
@@ -79,28 +79,28 @@ event-driven = [
     "spakky[events-outbox-sqlalchemy]>=6.5.0",
 ]
 worker = [
-    "spakky-task>=16.3.1",
+    "spakky-task>=16.3.2",
     "spakky[celery]>=6.5.0",
 ]
 security = [
-    "spakky-auth>=16.3.1",
+    "spakky-auth>=16.3.2",
     "spakky[cryptography]>=6.5.0",
     "spakky[oidc]>=6.5.0",
     "spakky[policy]>=6.5.0",
     "spakky[openfga]>=6.5.0",
 ]
 observability = [
-    "spakky-actuator>=16.3.1",
+    "spakky-actuator>=16.3.2",
     "spakky[logging]>=6.5.0",
-    "spakky-tracing>=16.3.1",
+    "spakky-tracing>=16.3.2",
     "spakky[opentelemetry]>=6.5.0",
 ]
 cache-app = [
-    "spakky-cache>=16.3.1",
+    "spakky-cache>=16.3.2",
     "spakky[redis]>=6.5.0",
 ]
 agent = [
-    "spakky-agent>=16.3.1",
+    "spakky-agent>=16.3.2",
     "spakky[llm]>=8.0.0",
     "spakky[mcp]>=6.5.0",
     "spakky[agui]>=6.5.0",
@@ -113,17 +113,17 @@ recommended = [
     "spakky[observability]>=6.5.0",
 ]
 full = [
-    "spakky-actuator>=16.3.1",
-    "spakky-agent>=16.3.1",
-    "spakky-auth>=16.3.1",
-    "spakky-cache>=16.3.1",
-    "spakky-data>=16.3.1",
-    "spakky-domain>=16.3.1",
-    "spakky-event>=16.3.1",
-    "spakky-outbox>=16.3.1",
-    "spakky-saga>=16.3.1",
-    "spakky-task>=16.3.1",
-    "spakky-tracing>=16.3.1",
+    "spakky-actuator>=16.3.2",
+    "spakky-agent>=16.3.2",
+    "spakky-auth>=16.3.2",
+    "spakky-cache>=16.3.2",
+    "spakky-data>=16.3.2",
+    "spakky-domain>=16.3.2",
+    "spakky-event>=16.3.2",
+    "spakky-outbox>=16.3.2",
+    "spakky-saga>=16.3.2",
+    "spakky-task>=16.3.2",
+    "spakky-tracing>=16.3.2",
     "spakky[a2a]>=6.5.0",
     "spakky[agui]>=6.5.0",
     "spakky[celery]>=6.5.0",
