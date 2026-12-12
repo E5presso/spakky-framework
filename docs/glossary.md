@@ -911,6 +911,8 @@ Crontab(month=Month.JANUARY, day=1)
 
 ## 서비스 생명주기
 
+`ApplicationContext.start()`는 등록된 순서대로 동기 서비스, 비동기 서비스를 시작합니다. `ApplicationContext.stop()`은 동기 서비스와 비동기 서비스를 각각 시작한 순서의 역순으로 멈춥니다. 생성자로 다른 서비스를 주입받은 서비스는 그 서비스보다 늦게 등록되므로 먼저 멈춥니다. 예: outbox 릴레이가 멈춘 뒤에 릴레이가 쓰는 Kafka transport가 producer를 닫습니다.
+
 ### IService
 
 시작/종료 생명주기를 가진 동기 서비스 인터페이스.
