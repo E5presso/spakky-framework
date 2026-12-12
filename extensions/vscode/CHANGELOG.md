@@ -2,6 +2,10 @@
 
 Spakky VS Code 확장과 `spakky` CLI(0.2.2까지는 `spakky-analyzer`)의 변경 내역입니다. 두 도구는 같은 버전으로 함께 릴리스하고, 프레임워크 패키지의 버전과는 따로 올립니다.
 
+## 0.5.2
+
+- 워크스페이스 안에 있는 git worktree는 프로젝트로 읽지 않습니다. 저장소 안에 worktree가 여럿 있으면(예: `.claude/worktrees/` 아래에 에이전트가 만든 것) 그 안의 `pyproject.toml`까지 프로젝트로 세어, 서비스 10개짜리 모노레포에 worktree 12개가 있을 때 Dashboard가 "Reading the projects of this workspace…"에서 넘어가지 않았습니다. worktree 안의 `pyproject.toml`이나 `uv.lock`이 바뀌어도 프로젝트를 다시 읽지 않습니다.
+
 ## 0.5.1
 
 - Dashboard가 띄우는 앱에 `UVICORN_HOST=127.0.0.1`도 함께 넣습니다. `.env`에 `UVICORN_HOST=0.0.0.0`이 있으면 live hover를 켠 앱의 `/actuator/pods`, `/actuator/mappings`가 같은 네트워크의 다른 컴퓨터에 열렸습니다. 앱을 네트워크에 열어야 하면 터미널에서 `spakky run --host 0.0.0.0`으로 띄웁니다.
