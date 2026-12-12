@@ -8,7 +8,24 @@ import * as path from "path";
  */
 export function worktreeRootOf(gitdir: string): string | undefined {
   const file = gitdir.trim();
-  return file && path.isAbsolute(file) ? path.dirname(file) : undefined;
+  // Git for Windows writes the path with forward slashes; `normalize` turns them.
+  return file && path.isAbsolute(file) ? path.dirname(path.normalize(file)) : undefined;
+}
+
+/**
+ * A worktree as a path below a workspace folder, or undefined when it lies elsewhere.
+ *
+ * Git writes the real path of a worktree, while the editor names a file by the folder as
+ * it was opened, which can be a symbolic link (`/var` for `/private/var` on macOS) or
+ * differ in the case of the drive letter. `realFolder` and `realWorktree` are the two with
+ * the links resolved; the result is the worktree as the editor names it.
+ */
+export function worktreeIn(folder: string, realFolder: string, realWorktree: string): string | undefined {
+  const relative = path.relative(realFolder, realWorktree);
+  if (!relative || relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+    return undefined;
+  }
+  return path.join(folder, relative);
 }
 
 /** Whether a file is in one of the folders. */

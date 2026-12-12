@@ -1,7 +1,7 @@
 import * as assert from "node:assert";
 import * as path from "node:path";
 import { test } from "node:test";
-import { excludeGlob, isInside, worktreeRootOf } from "../worktrees";
+import { excludeGlob, isInside, worktreeIn, worktreeRootOf } from "../worktrees";
 
 const REPOSITORY = path.resolve("/work/shop");
 const WORKTREE = path.join(REPOSITORY, ".claude", "worktrees", "agent-1");
@@ -37,4 +37,18 @@ test("the characters of a worktree's path that mean something in a glob match on
     excludeGlob([], [REPOSITORY], [path.join(REPOSITORY, "trees", "fix{a,b}*")]),
     "{trees/fix[{]a[,]b[}][*]/**}",
   );
+});
+
+test("a worktree git names by its real path is named by the folder as the editor opened it", () => {
+  const opened = path.resolve("/var/work/shop");
+  const real = path.resolve("/private/var/work/shop");
+  assert.strictEqual(
+    worktreeIn(opened, real, path.join(real, ".claude", "worktrees", "agent-1")),
+    path.join(opened, ".claude", "worktrees", "agent-1"),
+  );
+});
+
+test("a worktree beside the workspace folder, and the folder itself, are no worktree in it", () => {
+  assert.strictEqual(worktreeIn(REPOSITORY, REPOSITORY, path.resolve("/work/shop-review")), undefined);
+  assert.strictEqual(worktreeIn(REPOSITORY, REPOSITORY, REPOSITORY), undefined);
 });

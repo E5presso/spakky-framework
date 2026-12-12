@@ -34,7 +34,7 @@ uv add --dev spakky-cli
 
 ![Dashboard와 Endpoints 뷰](images/feature-dashboard.png)
 
-활동 표시줄의 **Spakky**에 **Dashboard**와 **Endpoints** 뷰가 있습니다. 프로젝트는 `pyproject.toml`에 `[tool.spakky]`가 있는 폴더이고, 모노레포면 프로젝트마다 한 줄씩 나옵니다. 워크스페이스 폴더가 git 저장소이고 그 안에 `git worktree add`로 만든 worktree가 있으면(예: `.claude/worktrees/agent-1`), 그 worktree 안의 프로젝트는 같은 프로젝트의 복사본이므로 세지 않습니다.
+활동 표시줄의 **Spakky**에 **Dashboard**와 **Endpoints** 뷰가 있습니다. 프로젝트는 `pyproject.toml`에 `[tool.spakky]`가 있는 폴더이고, 모노레포면 프로젝트마다 한 줄씩 나옵니다. 워크스페이스 폴더가 git 저장소의 루트이고 그 안에 `git worktree add`로 만든 worktree가 있으면(예: `.claude/worktrees/agent-1`), 그 worktree 안의 프로젝트는 같은 프로젝트의 복사본이므로 세지 않습니다.
 
 - 프로젝트 줄에는 이름 옆에 `spakky info --json`이 낸 Python 버전과 Spakky 버전이 적힙니다(`shop` `Python 3.12 · Spakky 16.0.0`). 마우스를 올리면 프로젝트 버전, 폴더, Python 버전을 정한 파일, 설치된 플러그인 이름이 나옵니다. `uv.lock`의 `spakky-cli` 버전이 에디터가 쓰는 `spakky`와 다르거나 Spakky 패키지들의 버전이 서로 다르면 프로젝트 아래 맨 위에 경고 줄이 붙습니다.
 - 애플리케이션 줄(`shop.main:api`)은 상태를 보여줍니다: Stopped, Starting, Running, `Failed (exit code 3)`. 줄의 버튼으로 시작, `--watch`로 시작, 디버그, 중지, 다시 시작을 합니다. 시작은 `spakky run`을 VS Code 터미널에 Task로 띄우고, ASGI 애플리케이션은 포트가 열리면 Running이 되면서 바로 아래에 주소 줄(`http://127.0.0.1:8000`)이 생깁니다. 주소 줄을 누르면 브라우저에서 엽니다. 상태 표시줄 왼쪽에도 실행 중인 애플리케이션이 나옵니다.

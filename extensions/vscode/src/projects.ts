@@ -1,3 +1,4 @@
+import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
 import { Cli, CliError } from "./cli";
@@ -6,7 +7,7 @@ import { ProjectsState, stateOf } from "./projectsState";
 export { ProjectsState } from "./projectsState";
 import { Catalog, CatalogPackage, CheckReport, InfoProject, InfoReport, Route } from "./cliModel";
 import { isSpakkyProject } from "./runState";
-import { excludeGlob, isInside, worktreeRootOf } from "./worktrees";
+import { excludeGlob, isInside, worktreeIn, worktreeRootOf } from "./worktrees";
 
 const MANIFEST = "pyproject.toml";
 const MANIFEST_PATTERN = `**/${MANIFEST}`;
@@ -16,6 +17,15 @@ const MANIFEST_LIMIT = 200;
 const REFRESH_DELAY_MS = 400;
 /** Context key the welcome texts of the views read: `loading`, `missing`, `none` or `some`. */
 const STATE_CONTEXT = "spakky.projects";
+
+/** A path with its symbolic links resolved; the path itself when it does not exist. */
+async function realPath(file: string): Promise<string> {
+  try {
+    return await fs.promises.realpath(file);
+  } catch {
+    return file;
+  }
+}
 
 /** One folder with `[tool.spakky]` in its `pyproject.toml`, as `spakky info` describes it. */
 export interface Project {
@@ -103,23 +113,33 @@ export class ProjectStore implements vscode.Disposable {
   }
 
   /**
-   * The linked worktrees of the repositories the workspace folders are: a copy of the
-   * whole repository each (an agent's, a review's), so its projects are the same ones again.
+   * The linked worktrees inside the workspace folders that are the root of a repository: a
+   * copy of the whole repository each (an agent's, a review's), so its projects are the
+   * same ones again. Each is named as the editor names the files in it.
    */
   private async linkedWorktrees(folders: readonly vscode.Uri[]): Promise<string[]> {
     const found: string[] = [];
     for (const folder of folders) {
       const registry = vscode.Uri.joinPath(folder, ".git", "worktrees");
+      let names: string[];
       try {
-        for (const [name] of await vscode.workspace.fs.readDirectory(registry)) {
+        names = (await vscode.workspace.fs.readDirectory(registry)).map(([name]) => name);
+      } catch {
+        // No repository here, or the folder is a worktree itself: nothing to leave out.
+        continue;
+      }
+      const realFolder = await realPath(folder.fsPath);
+      for (const name of names) {
+        try {
           const gitdir = await vscode.workspace.fs.readFile(vscode.Uri.joinPath(registry, name, "gitdir"));
           const root = worktreeRootOf(Buffer.from(gitdir).toString("utf8"));
-          if (root) {
-            found.push(root);
+          const inside = root && worktreeIn(folder.fsPath, realFolder, await realPath(root));
+          if (inside) {
+            found.push(inside);
           }
+        } catch {
+          // A worktree removed meanwhile; the others are still left out.
         }
-      } catch {
-        // No repository here, a worktree itself, or a worktree removed meanwhile: nothing to leave out.
       }
     }
     return found;
