@@ -2066,6 +2066,86 @@ def test_application_context_start_async_service_failure_expect_started_services
     assert events == ["started.start", "failing.start", "started.stop"]
 
 
+def test_application_context_stop_expect_services_stopped_in_reverse_start_order() -> (
+    None
+):
+    """stop은 service를 시작한 순서의 역순으로 멈춘다."""
+    events: list[str] = []
+
+    class RecordingService(LifecycleService):
+        def __init__(self, name: str) -> None:
+            self.name = name
+
+        @override
+        def set_stop_event(self, stop_event: Any) -> None:
+            self.stop_event = stop_event
+
+        @override
+        def start(self) -> None:
+            events.append(f"{self.name}.start")
+
+        @override
+        def stop(self) -> None:
+            events.append(f"{self.name}.stop")
+
+    context = ApplicationContext()
+    context.add_service(RecordingService("first"))
+    context.add_service(RecordingService("second"))
+    context.add_service(RecordingService("third"))
+
+    context.start()
+    context.stop()
+
+    assert events == [
+        "first.start",
+        "second.start",
+        "third.start",
+        "third.stop",
+        "second.stop",
+        "first.stop",
+    ]
+
+
+def test_application_context_stop_expect_async_services_stopped_in_reverse_start_order() -> (
+    None
+):
+    """stop은 async service를 시작한 순서의 역순으로 멈춘다."""
+    events: list[str] = []
+
+    class RecordingAsyncService(LifecycleAsyncService):
+        def __init__(self, name: str) -> None:
+            self.name = name
+
+        @override
+        def set_stop_event(self, stop_event: Any) -> None:
+            self.stop_event = stop_event
+
+        @override
+        async def start_async(self) -> None:
+            events.append(f"{self.name}.start")
+
+        @override
+        async def stop_async(self) -> None:
+            events.append(f"{self.name}.stop")
+
+    context = ApplicationContext()
+    context.add_service(RecordingAsyncService("first"))
+    context.add_service(RecordingAsyncService("second"))
+    context.add_service(RecordingAsyncService("third"))
+
+    context.start()
+    context.stop()
+
+    assert events == [
+        "first.start",
+        "second.start",
+        "third.start",
+        "third.stop",
+        "second.stop",
+        "first.stop",
+    ]
+
+
 def test_set_singleton_cache_with_non_singleton_pod() -> None:
     """SINGLETON이 아닌 스코프의 Pod는 싱글톤 캐시에 저장되지 않음을 검증한다."""
 

@@ -973,11 +973,13 @@ class ApplicationContext(IApplicationContext):
         event_loop = self.__event_loop
         event_thread = self.__event_thread
 
-        for service in self.__services:
+        # Services stop in the reverse of the order they started, so a service
+        # is stopped before the services it was built on.
+        for service in reversed(self.__services):
             service.stop()
 
         async def stop_async_services() -> None:
-            for service in self.__async_services:
+            for service in reversed(self.__async_services):
                 await service.stop_async()
 
         run_coroutine_threadsafe(stop_async_services(), event_loop).result()
