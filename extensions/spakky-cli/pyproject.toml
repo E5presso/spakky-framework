@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "spakky-cli"
-version = "0.5.1"
+version = "0.5.2"
 description = "Command line of the Spakky framework: create projects, manage plugins, generate code, and analyze pod injection and event flow"
 readme = "README.md"
 requires-python = ">=3.12"

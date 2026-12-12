@@ -113,6 +113,8 @@ export async function run(): Promise<void> {
 
   // The project is found and described by `spakky info`.
   await until(() => spakky.projects.state === "some", "the projects");
+  // The copy of the project in a linked worktree is not a second project.
+  assert.deepStrictEqual(spakky.projects.projects.map((found) => found.directory), [root]);
   const [project] = spakky.projects.projects;
   assert.strictEqual(project.name, "shop");
   assert.strictEqual(project.directory, root);

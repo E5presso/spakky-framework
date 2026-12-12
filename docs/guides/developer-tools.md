@@ -234,7 +234,7 @@ VS Code 확장 0.4.0부터는 위의 명령을 화면에서 실행합니다. 화
 
 ![Dashboard와 Endpoints 뷰](../assets/developer-tools/vscode-dashboard.png)
 
-**Dashboard**는 `pyproject.toml`에 `[tool.spakky]`가 있는 폴더마다 한 줄을 보여줍니다. 애플리케이션 줄에서 시작하면 `spakky run`이 VS Code 터미널에 뜨고, 포트가 열리면 `Running`이 되면서 그 아래에 주소 줄(`http://127.0.0.1:8000`)이 생깁니다. 주소 줄을 누르면 브라우저에서 엽니다. 프로세스가 0이 아닌 코드로 끝나면 `Failed (exit code 3)`처럼 적습니다. 디버그는 `launch.json` 없이 되고 Python Debugger 확장(`ms-python.debugpy`)이 필요합니다. 환경 변수 파일과 포트는 설정 `spakky.run.envFile`과 `spakky.run.port`로 바꿉니다.
+**Dashboard**는 `pyproject.toml`에 `[tool.spakky]`가 있는 폴더마다 한 줄을 보여줍니다. 워크스페이스 안에 `git worktree add`로 만든 worktree가 있으면 그 안의 프로젝트는 세지 않습니다. 애플리케이션 줄에서 시작하면 `spakky run`이 VS Code 터미널에 뜨고, 포트가 열리면 `Running`이 되면서 그 아래에 주소 줄(`http://127.0.0.1:8000`)이 생깁니다. 주소 줄을 누르면 브라우저에서 엽니다. 프로세스가 0이 아닌 코드로 끝나면 `Failed (exit code 3)`처럼 적습니다. 디버그는 `launch.json` 없이 되고 Python Debugger 확장(`ms-python.debugpy`)이 필요합니다. 환경 변수 파일과 포트는 설정 `spakky.run.envFile`과 `spakky.run.port`로 바꿉니다.
 
 Dashboard에서 시작하거나 디버그로 띄운 앱에만 `SPAKKY_FASTAPI_ACTUATOR_PODS_ENABLED=true`, `SPAKKY_FASTAPI_ACTUATOR_MAPPINGS_ENABLED=true`가 들어갑니다. 그래서 그 앱은 `/actuator/pods`, `/actuator/mappings`에 답하고, 확장은 앱 상태가 바뀔 때마다 실행 중인 앱의 폴더와 주소를 language server에 알려(`spakky/runningApps`) hover에 실행 중인 앱의 정보를 붙입니다. language server는 `127.0.0.1`, `[::1]`, `localhost` 주소만 읽습니다. Dashboard에서 시작한 앱은 `.env`에 같은 변수가 있어도 Task의 값이 이깁니다(`uv run --env-file`은 이미 있는 환경 변수를 덮지 않습니다). 터미널에서 직접 `spakky run`을 하거나 이미지로 띄운 컨테이너는 이 두 경로를 열지 않습니다. 두 경로가 같은 네트워크의 다른 컴퓨터에 열리지 않도록, Dashboard는 `UVICORN_HOST=127.0.0.1`도 함께 넣습니다. 그래서 `.env`에 `UVICORN_HOST=0.0.0.0`이 있어도 Dashboard가 띄운 앱은 이 컴퓨터에서만 열립니다. 앱을 네트워크에 열어야 하면 터미널에서 `spakky run --host 0.0.0.0`으로 띄웁니다. 그 앱에는 live hover가 붙지 않습니다.
 

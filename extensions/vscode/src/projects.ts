@@ -6,11 +6,12 @@ import { ProjectsState, stateOf } from "./projectsState";
 export { ProjectsState } from "./projectsState";
 import { Catalog, CatalogPackage, CheckReport, InfoProject, InfoReport, Route } from "./cliModel";
 import { isSpakkyProject } from "./runState";
+import { excludeGlob, isInside, worktreeRootOf } from "./worktrees";
 
 const MANIFEST = "pyproject.toml";
 const MANIFEST_PATTERN = `**/${MANIFEST}`;
 const LOCK_PATTERN = "**/uv.lock";
-const SKIPPED = "**/{.venv,venv,node_modules,.git,dist,build,__pycache__}/**";
+const SKIPPED = [".venv", "venv", "node_modules", ".git", "dist", "build", "__pycache__"].map((name) => `**/${name}/**`);
 const MANIFEST_LIMIT = 200;
 const REFRESH_DELAY_MS = 400;
 /** Context key the welcome texts of the views read: `loading`, `missing`, `none` or `some`. */
@@ -46,6 +47,8 @@ export class ProjectStore implements vscode.Disposable {
   private readonly disposables: vscode.Disposable[] = [this.changed];
   private timer: NodeJS.Timeout | undefined;
   private reading = 0;
+  /** Folders of the linked worktrees of the workspace's repositories, as of the last read. */
+  private worktrees: string[] = [];
   projects: Project[] = [];
   catalog: Catalog | undefined;
   state: ProjectsState = "loading";
@@ -59,9 +62,9 @@ export class ProjectStore implements vscode.Disposable {
       const watcher = vscode.workspace.createFileSystemWatcher(pattern);
       this.disposables.push(
         watcher,
-        watcher.onDidChange(() => this.schedule()),
-        watcher.onDidCreate(() => this.schedule()),
-        watcher.onDidDelete(() => this.schedule()),
+        watcher.onDidChange((file) => this.changedFile(file)),
+        watcher.onDidCreate((file) => this.changedFile(file)),
+        watcher.onDidDelete((file) => this.changedFile(file)),
       );
     }
     this.disposables.push(vscode.workspace.onDidChangeWorkspaceFolders(() => this.schedule()));
@@ -80,6 +83,13 @@ export class ProjectStore implements vscode.Disposable {
     this.timer = setTimeout(() => void this.refresh(), REFRESH_DELAY_MS);
   }
 
+  /** A manifest or lock file in a linked worktree is no reason to read again: its projects are not shown. */
+  private changedFile(file: vscode.Uri): void {
+    if (!isInside(file.fsPath, this.worktrees)) {
+      this.schedule();
+    }
+  }
+
   /** Tells the views that something they draw from outside the projects changed. */
   touch(): void {
     this.changed.fire();
@@ -92,10 +102,40 @@ export class ProjectStore implements vscode.Disposable {
       .find((project) => file === project.directory || file.startsWith(project.directory + path.sep));
   }
 
+  /**
+   * The linked worktrees of the repositories the workspace folders are: a copy of the
+   * whole repository each (an agent's, a review's), so its projects are the same ones again.
+   */
+  private async linkedWorktrees(folders: readonly vscode.Uri[]): Promise<string[]> {
+    const found: string[] = [];
+    for (const folder of folders) {
+      const registry = vscode.Uri.joinPath(folder, ".git", "worktrees");
+      try {
+        for (const [name] of await vscode.workspace.fs.readDirectory(registry)) {
+          const gitdir = await vscode.workspace.fs.readFile(vscode.Uri.joinPath(registry, name, "gitdir"));
+          const root = worktreeRootOf(Buffer.from(gitdir).toString("utf8"));
+          if (root) {
+            found.push(root);
+          }
+        }
+      } catch {
+        // No repository here, a worktree itself, or a worktree removed meanwhile: nothing to leave out.
+      }
+    }
+    return found;
+  }
+
   private async directories(): Promise<string[]> {
-    const manifests = await vscode.workspace.findFiles(MANIFEST_PATTERN, SKIPPED, MANIFEST_LIMIT);
+    const folders = (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri);
+    const worktrees = await this.linkedWorktrees(folders);
+    this.worktrees = worktrees;
+    const exclude = excludeGlob(SKIPPED, folders.map((folder) => folder.fsPath), worktrees);
+    const manifests = await vscode.workspace.findFiles(MANIFEST_PATTERN, exclude, MANIFEST_LIMIT);
     const found: string[] = [];
     for (const manifest of manifests) {
+      if (isInside(manifest.fsPath, worktrees)) {
+        continue;
+      }
       try {
         const text = Buffer.from(await vscode.workspace.fs.readFile(manifest)).toString("utf8");
         if (isSpakkyProject(text)) {

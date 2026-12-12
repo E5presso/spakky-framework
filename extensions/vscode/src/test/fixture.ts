@@ -62,6 +62,21 @@ function installUnlistedPlugin(project: string): void {
 }
 
 /**
+ * Adds a linked worktree inside the project, as git records one: a folder in
+ * `.git/worktrees/` whose `gitdir` file names the `.git` file of the worktree, and in the
+ * worktree a copy of the project's `pyproject.toml`.
+ */
+function addLinkedWorktree(project: string): void {
+  const worktree = path.join(project, ".claude", "worktrees", "agent-1");
+  const record = path.join(project, ".git", "worktrees", "agent-1");
+  fs.mkdirSync(worktree, { recursive: true });
+  fs.mkdirSync(record, { recursive: true });
+  fs.writeFileSync(path.join(record, "gitdir"), `${path.join(worktree, ".git")}\n`);
+  fs.writeFileSync(path.join(worktree, ".git"), `gitdir: ${record}\n`);
+  fs.copyFileSync(path.join(project, "pyproject.toml"), path.join(worktree, "pyproject.toml"));
+}
+
+/**
  * Writes the fixture with the `spakky` executable itself, so the project is always what the
  * current `spakky init` creates. The stand-in for `uv` is a shell script, so this is for
  * macOS and Linux.
@@ -77,6 +92,7 @@ export function createFixture(extension: string): Fixture {
   const project = path.join(root, PROJECT_NAME);
   fs.cpSync(path.join(extension, "src", "test", "project"), project, { recursive: true });
   installUnlistedPlugin(project);
+  addLinkedWorktree(project);
   const cache = path.join(root, "cache");
   fs.mkdirSync(cache);
   const scratch = path.join(root, "new");
