@@ -5,7 +5,7 @@ package broker is shared with the other integration tests.
 """
 
 import logging
-from asyncio import Task, all_tasks
+from asyncio import CancelledError, Event, Task, all_tasks, create_task, current_task
 from collections.abc import Generator
 from time import monotonic
 from unittest.mock import AsyncMock, MagicMock
@@ -142,6 +142,7 @@ async def test_async_transport_stop_broker_paused_expect_stopped_within_timeout(
     assert elapsed < SHUTDOWN_BOUND
     assert tasks_left == []
     assert "Kafka event transport: dropped 1 records" in caplog.text
+    assert "after its sender was cancelled" not in caplog.text
 
 
 @pytest.mark.asyncio
@@ -174,5 +175,50 @@ async def test_close_producer_record_after_flush_broker_paused_expect_no_task_le
 
     assert elapsed < SHUTDOWN_BOUND
     assert tasks_left == []
+    assert "producer: dropped 1 records" in caplog.text
+    # stop() returned after its sender was cancelled, so it was not cancelled.
+    assert "producer: producer did not close within" in caplog.text
+    assert "after its sender was cancelled" not in caplog.text
+    assert isinstance(delivery.exception(), KafkaTimeoutError)
+
+
+@pytest.mark.asyncio
+async def test_close_producer_cancelled_broker_paused_expect_no_task_left(
+    broker: KafkaContainer,
+    config: KafkaConnectionConfig,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """브로커가 답하지 않는 동안 닫기를 부른 쪽이 취소돼도, 닫기가 제한 시간 안에 취소를 다시 올리고 producer가 만든 태스크를 남기지 않는다."""
+    topic = f"ShutdownCancelled{uuid4().hex}"
+    tasks_before_start = all_tasks()
+    producer = AIOKafkaProducer(**config.async_producer_configuration_dict)
+    await producer.start()
+    await producer.send_and_wait(topic, b"delivered")
+
+    async def flush_cancelling_caller() -> None:
+        caller = current_task()
+        assert caller is not None
+        caller.cancel()
+        await Event().wait()
+
+    broker.get_wrapped_container().pause()
+    try:
+        delivery = await producer.send(topic, b"unanswered")
+        # The caller is cancelled while it flushes, so the real stop() runs
+        # only on the cancellation path.
+        monkeypatch.setattr(producer, "flush", flush_cancelling_caller)
+
+        started = monotonic()
+        with caplog.at_level(logging.ERROR), pytest.raises(CancelledError):
+            await create_task(close_producer(producer, CLOSE_TIMEOUT, owner="producer"))
+        elapsed = monotonic() - started
+        tasks_left = _tasks_left_by(tasks_before_start)
+    finally:
+        broker.get_wrapped_container().unpause()
+
+    assert elapsed < CLOSE_TIMEOUT + 5.0
+    assert tasks_left == []
+    assert "producer: closing the producer was cancelled" in caplog.text
     assert "producer: dropped 1 records" in caplog.text
     assert isinstance(delivery.exception(), KafkaTimeoutError)

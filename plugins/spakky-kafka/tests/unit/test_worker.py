@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from unittest.mock import MagicMock
 
 import pytest
+from aiokafka.errors import KafkaConnectionError
 from confluent_kafka import (
     OFFSET_BEGINNING,
     OFFSET_INVALID,
@@ -1201,6 +1202,33 @@ def test_async_worker_close_aiokafka_internals_missing_expect_group_left(
         caplog.text
     )
     harness.producer.stop.assert_awaited_once()
+    harness.producer.client.close.assert_awaited_once()
+    harness.consumer.close.assert_awaited_once()
+
+
+def test_sync_worker_close_flush_raises_expect_group_left(
+    config: KafkaConnectionConfig,
+) -> None:
+    """종료 flush가 예외로 끝나도 consumer가 group을 떠나고 예외는 그대로 올라간다."""
+    harness = SyncWorkerHarness(config, None)
+    harness.producer.flush.side_effect = KafkaException(KafkaError._TRANSPORT)
+
+    with pytest.raises(KafkaException):
+        harness.close()
+
+    harness.consumer.close.assert_called_once()
+
+
+def test_async_worker_close_producer_close_raises_expect_group_left(
+    config: KafkaConnectionConfig,
+) -> None:
+    """producer를 닫다가 예외가 나도 consumer가 group을 떠나고 예외는 그대로 올라간다."""
+    harness = AsyncWorkerHarness(config, None)
+    harness.producer.stop.side_effect = KafkaConnectionError
+
+    with pytest.raises(KafkaConnectionError):
+        harness.close()
+
     harness.producer.client.close.assert_awaited_once()
     harness.consumer.close.assert_awaited_once()
 
