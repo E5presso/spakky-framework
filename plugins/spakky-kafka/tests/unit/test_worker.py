@@ -1130,6 +1130,50 @@ def test_worker_close_expect_clients_released(make_harness: HarnessFactory) -> N
         harness.producer.stop.assert_awaited_once()
 
 
+def test_sync_worker_close_broker_silent_expect_unsent_records_logged(
+    config: KafkaConnectionConfig, caplog: pytest.LogCaptureFixture
+) -> None:
+    """종료 flush가 제한 시간 안에 끝나지 않으면 보내지 못한 레코드 수를 로그로 남기고 group을 떠난다."""
+    harness = SyncWorkerHarness(config, None)
+    harness.producer.flush.return_value = 1
+
+    with caplog.at_level(logging.ERROR):
+        harness.close()
+
+    assert (
+        "Subscriber group test-group: 1 records still unsent after 10.0s of shutdown"
+        in caplog.text
+    )
+    harness.consumer.close.assert_called_once()
+
+
+def test_async_worker_close_broker_silent_expect_closed_within_timeout(
+    config: KafkaConnectionConfig, caplog: pytest.LogCaptureFixture
+) -> None:
+    """브로커가 답하지 않아도 producer를 제한 시간 안에 닫고 group을 떠난다."""
+    harness = AsyncWorkerHarness(config, None)
+    harness.config.dead_letter_delivery_timeout = 0.01
+
+    async def broker_never_answers() -> None:
+        await asyncio.Event().wait()
+
+    harness.producer.flush.side_effect = broker_never_answers
+    harness.producer.stop.side_effect = broker_never_answers
+    harness.producer._message_accumulator = MagicMock(
+        _batches={}, _pending_batches=set()
+    )
+
+    with caplog.at_level(logging.ERROR):
+        harness.close()
+
+    assert "Subscriber group test-group: dropped 0 records" in caplog.text
+    assert "Subscriber group test-group: producer did not close within 0.01s" in (
+        caplog.text
+    )
+    harness.producer.client.close.assert_awaited_once()
+    harness.consumer.close.assert_awaited_once()
+
+
 def test_worker_redrive_expect_only_failed_handlers_run_and_offsets_committed(
     make_harness: HarnessFactory,
 ) -> None:

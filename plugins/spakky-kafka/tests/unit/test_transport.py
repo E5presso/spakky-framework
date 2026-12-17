@@ -12,6 +12,7 @@ from asyncio import (
     new_event_loop,
     run_coroutine_threadsafe,
 )
+import logging
 from threading import Event, Thread
 from typing import Any
 from collections.abc import Generator
@@ -304,9 +305,33 @@ def test_sync_transport_stop_expect_queued_records_flushed(
     transport.set_stop_event(Event())
     transport.start()
     transport.send("TestEvent", b"{}", {})
+    mock_producer.flush.return_value = 0
     transport.stop()
 
-    mock_producer.flush.assert_called_once()
+    mock_producer.flush.assert_called_once_with(config.producer_close_timeout)
+
+
+@patch("spakky.plugins.kafka.event.transport.Producer")
+@patch("spakky.plugins.kafka.event.transport.AdminClient")
+def test_sync_transport_stop_broker_silent_expect_unsent_records_logged(
+    mock_admin_cls: MagicMock,
+    mock_producer_cls: MagicMock,
+    config: KafkaConnectionConfig,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """종료 flush가 제한 시간 안에 끝나지 않으면 보내지 못한 레코드 수를 로그로 남긴다."""
+    mock_producer = MagicMock()
+    mock_producer.flush.return_value = 2
+    mock_producer_cls.return_value = mock_producer
+
+    transport = KafkaEventTransport(config)
+    with caplog.at_level(logging.ERROR):
+        transport.stop()
+
+    assert (
+        "Kafka event transport: 2 records still unsent after 10.0s of shutdown"
+        in caplog.text
+    )
 
 
 @patch("spakky.plugins.kafka.event.transport.AdminClient")
@@ -650,6 +675,49 @@ async def test_async_transport_stop_async_with_rejected_record_expect_producer_c
     await transport.send("TestEvent", b"{}", {})
     await transport.stop_async()
 
+    mock_producer.stop.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@patch("spakky.plugins.kafka.event.transport.AIOKafkaProducer")
+@patch("spakky.plugins.kafka.event.transport.AdminClient")
+async def test_async_transport_stop_async_broker_silent_expect_stopped_within_timeout(
+    mock_admin_cls: MagicMock,
+    mock_aio_producer_cls: MagicMock,
+    config: KafkaConnectionConfig,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """브로커가 답하지 않아도 종료가 끝나고, 보내지 못한 레코드를 로그로 남긴다."""
+    mock_admin = MagicMock()
+    mock_admin.list_topics.return_value.topics.keys.return_value = {"TestEvent"}
+    mock_admin_cls.return_value = mock_admin
+    unanswered: Future[RecordMetadata] = get_running_loop().create_future()
+    mock_producer = AsyncMock()
+    mock_producer.send.return_value = unanswered
+    mock_producer._message_accumulator = MagicMock(
+        _batches={"TestEvent-0": [MagicMock(_msg_futures=[unanswered])]},
+        _pending_batches=set(),
+    )
+    mock_producer._message_accumulator.fail_all.side_effect = lambda failure: (
+        unanswered.set_exception(failure)
+    )
+
+    async def broker_never_answers() -> None:
+        await locks.Event().wait()
+
+    mock_producer.flush.side_effect = broker_never_answers
+    mock_aio_producer_cls.return_value = mock_producer
+    config.producer_close_timeout = 0.01
+
+    transport = AsyncKafkaEventTransport(config)
+    await transport.start_async()
+    await transport.send("TestEvent", b"{}", {})
+    with caplog.at_level(logging.ERROR):
+        await transport.stop_async()
+
+    assert "Kafka event transport: dropped 1 records" in caplog.text
+    assert "Failed to deliver records buffered at shutdown" in caplog.text
+    assert isinstance(unanswered.exception(), KafkaTimeoutError)
     mock_producer.stop.assert_awaited_once()
 
 

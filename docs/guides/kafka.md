@@ -68,8 +68,9 @@ export SPAKKY_KAFKA__POLL_TIMEOUT=1.0
 | `retry_topic_suffix` | `SPAKKY_KAFKA__RETRY_TOPIC_SUFFIX` | `.retry` | retry 토픽 이름을 만드는 접미사 (`mode`가 `delayed`인 구독자만 사용, dead-letter 접미사와 달라야 함) |
 | `retry` | `SPAKKY_KAFKA__RETRY__*` | `max_attempts=1` | 모든 구독자의 바탕 재시도 정책 — [재시도](#retry) 참조 |
 | `subscriber_retry` | `SPAKKY_KAFKA__SUBSCRIBER_RETRY` (JSON) | `{}` | 구독자 이름마다 덮는 재시도 — [구독자마다 다른 재시도](#per-subscriber-retry) 참조 |
-| `dead_letter_delivery_timeout` | `SPAKKY_KAFKA__DEAD_LETTER_DELIVERY_TIMEOUT` | `10.0` | retry·dead-letter 레코드 배달을 기다리는 최대 시간 (초) |
+| `dead_letter_delivery_timeout` | `SPAKKY_KAFKA__DEAD_LETTER_DELIVERY_TIMEOUT` | `10.0` | retry·dead-letter 레코드 배달을 기다리는 최대 시간 (초). 구독자를 멈출 때 producer의 전송과 닫기에도 각각 적용 |
 | `redrive_timeout` | `SPAKKY_KAFKA__REDRIVE_TIMEOUT` | `10.0` | redrive가 dead letter 없이 브로커를 기다리는 최대 시간 (초) |
+| `producer_close_timeout` | `SPAKKY_KAFKA__PRODUCER_CLOSE_TIMEOUT` | `10.0` | 애플리케이션을 멈출 때 transport producer가 브로커를 기다리는 최대 시간 (초). 비동기 transport는 전송과 닫기에 각각 적용 — [Producer 수명주기](#producer-lifecycle) 참조 |
 | `consumer_overrides` | `SPAKKY_KAFKA__CONSUMER_OVERRIDES` (JSON) | `{}` | 모든 구독자·redrive consumer에 덧붙이는 librdkafka 설정 |
 | `subscriber_consumer_overrides` | `SPAKKY_KAFKA__SUBSCRIBER_CONSUMER_OVERRIDES` (JSON) | `{}` | 구독자 이름별로 그 구독자의 consumer에만 덧붙이는 설정. `consumer_overrides` 위에 덮음 |
 
@@ -556,12 +557,13 @@ if maintenance_pending:
 
 ---
 
-## Producer 수명주기
+## Producer 수명주기 { #producer-lifecycle }
 
 - 동기·비동기 transport 모두 producer 하나를 재사용합니다. 비동기 transport는 `IAsyncService`라서 애플리케이션이 서비스를 시작할 때 `AIOKafkaProducer`를 열고 종료할 때 닫습니다. 동기 transport는 생성될 때 `Producer`를 만들고, 종료할 때 큐에 남은 레코드를 `flush()`합니다.
 - `send()`는 레코드를 producer에 넘기기만 하고, 배치 끝의 `flush()`가 전송을 확정합니다. `DirectEventBus`는 발행 1건마다, Outbox Relay는 배치 1개마다 `flush()`를 부릅니다.
 - 레코드 크기 초과(동기 `MSG_SIZE_TOO_LARGE`, 비동기 `MessageSizeTooLargeError`)만 `EventDeliveryRejectedError`로 바꿉니다. `BufferError`, 그 밖의 `KafkaException`, 연결·timeout 오류는 원래 예외 타입으로 올라갑니다. 한 `flush()`에 두 종류가 섞이면 원래 예외 타입이 우선합니다.
 - 비동기 `flush()`는 그 발행자가 넘긴 레코드만 확정합니다. 그래서 한 배치의 `send()`와 `flush()`는 같은 asyncio 태스크에서 불러야 합니다.
+- 애플리케이션을 멈출 때 producer가 브로커를 기다리는 시간은 `producer_close_timeout`(기본 10초)으로 제한합니다. 동기 transport는 마지막 `flush()`를 이 시간까지만 기다립니다. 비동기 transport는 남은 레코드를 보내는 단계와 producer를 닫는 단계를 각각 이 시간까지만 기다리므로, 브로커가 답하지 않으면 정지는 최대 두 배의 시간 안에 끝납니다. 그때까지 브로커가 받았다고 답하지 않은 레코드는 버리고 그 수를 오류 로그로 남깁니다. aiokafka의 멱등 producer는 이미 보낸 배치를 브로커가 답할 때까지 재시도하고, `flush()`와 `stop()`에는 시간 제한이 없어서 이 제한이 없으면 브로커 장애 중의 정지가 끝나지 않습니다. 구독자 worker의 producer는 같은 방식으로 `dead_letter_delivery_timeout`까지 기다립니다.
 - aiokafka producer는 생성된 event loop에 묶입니다. 다른 loop에서 발행하면 transport가 producer의 loop로 호출을 넘깁니다.
 - retry·dead-letter 레코드는 구독자별 worker가 자기 producer로 발행합니다.
 

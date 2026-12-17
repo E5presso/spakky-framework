@@ -33,6 +33,7 @@ from spakky.event.event_publisher import (
 )
 
 from spakky.plugins.kafka.common.config import KafkaConnectionConfig
+from spakky.plugins.kafka.event.shutdown import close_producer
 
 logger = getLogger(__name__)
 
@@ -115,8 +116,18 @@ class KafkaEventTransport(IEventTransport, IService):
 
     @override
     def stop(self) -> None:
-        """Deliver records still queued in the producer before the process exits."""
-        self.producer.flush()
+        """Deliver records still queued in the producer before the process exits.
+
+        The flush waits at most `producer_close_timeout` seconds, so an
+        unreachable broker cannot block shutdown. Records still queued then are
+        reported in an error log.
+        """
+        undelivered = self.producer.flush(self.config.producer_close_timeout)
+        if undelivered:
+            logger.error(
+                f"Kafka event transport: {undelivered} records still unsent "
+                f"after {self.config.producer_close_timeout}s of shutdown"
+            )
 
     @override
     def send(
@@ -311,6 +322,18 @@ class AsyncKafkaEventTransport(IAsyncEventTransport, IAsyncService):
                 as too large.
         """
         await producer.flush()
+        await self._raise_failed_deliveries(deliveries)
+
+    @staticmethod
+    async def _raise_failed_deliveries(
+        deliveries: list[Future[RecordMetadata]],
+    ) -> None:
+        """Raise what the broker refused among records the producer sent out.
+
+        Raises:
+            EventDeliveryRejectedError: The broker refused at least one record
+                as too large.
+        """
         outcomes = await gather(*deliveries, return_exceptions=True)
         # Every outcome is retrieved before raising, so a second rejected record
         # does not linger as an unretrieved exception.
@@ -345,6 +368,8 @@ class AsyncKafkaEventTransport(IAsyncEventTransport, IAsyncService):
     async def stop_async(self) -> None:
         """Deliver what is still buffered, then close the producer.
 
+        Each step waits at most `producer_close_timeout` seconds for the broker.
+
         The transport stops accepting publishes before the producer closes, so a
         service still running during shutdown is told the transport stopped
         instead of being handed a delivery failure.
@@ -361,16 +386,22 @@ class AsyncKafkaEventTransport(IAsyncEventTransport, IAsyncService):
         producer: AIOKafkaProducer,
         deliveries: list[Future[RecordMetadata]],
     ) -> None:
-        """Confirm outstanding records, then close the producer regardless.
+        """Deliver outstanding records, then close the producer regardless.
 
-        producer.stop() delivers whatever any publisher left buffered; only the
+        The producer delivers whatever any publisher left buffered, bounded by
+        `producer_close_timeout`, so an unreachable broker cannot block shutdown.
+        Records still unacknowledged then are dropped with an error log. Only the
         records this context claimed can have their outcome inspected here.
         """
+        await close_producer(
+            producer,
+            self.config.producer_close_timeout,
+            owner="Kafka event transport",
+        )
         try:
-            await self._confirm_deliveries(producer, deliveries)
+            await self._raise_failed_deliveries(deliveries)
         except Exception:
             logger.exception("Failed to deliver records buffered at shutdown")
-        await producer.stop()
 
     @override
     async def send(
