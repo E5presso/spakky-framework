@@ -204,6 +204,7 @@ class KafkaConnectionConfig(BaseSettings):
 
     Bounds how long the consumer blocks on one failed message; without it a broker
     outage would stall the poll loop until the client's own message timeout.
+    It also bounds how long a stopping subscriber flushes and closes its producer.
     """
 
     redrive_timeout: PositiveFloat = 10.0
@@ -211,6 +212,17 @@ class KafkaConnectionConfig(BaseSettings):
 
     A redrive normally ends when it reaches the end offsets it observed at its
     start; this bounds the call when the broker stops answering before that.
+    """
+
+    producer_close_timeout: PositiveFloat = 10.0
+    """Seconds the event transport's producer waits for the broker when stopping.
+
+    The synchronous transport bounds its final flush by it. The asynchronous
+    transport bounds the flush and then the close of its producer by it, each
+    step separately. Without it a broker outage would block shutdown: an
+    idempotent `aiokafka` producer retries a sent batch until the broker answers.
+    Records still unacknowledged when it runs out are dropped with an error log.
+    Subscriber workers bound their own producer by `dead_letter_delivery_timeout`.
     """
 
     def __init__(self) -> None:

@@ -71,6 +71,7 @@ from spakky.plugins.kafka.event.records import (
     PartitionKey,
     RecordCoordinates,
 )
+from spakky.plugins.kafka.event.shutdown import close_producer
 
 logger = getLogger(__name__)
 
@@ -232,9 +233,19 @@ class KafkaSubscriberWorker:
         """Flush pending records and leave the consumer group.
 
         The flush is bounded so an unreachable broker cannot block shutdown.
+        Records still unsent then are reported in an error log. The consumer
+        leaves the group even when the flush raises.
         """
-        self.producer.flush(self.config.dead_letter_delivery_timeout)
-        self.consumer.close()
+        try:
+            undelivered = self.producer.flush(self.config.dead_letter_delivery_timeout)
+            if undelivered:
+                logger.error(
+                    f"Subscriber group {self.group_id}: {undelivered} records still "
+                    f"unsent after {self.config.dead_letter_delivery_timeout}s of "
+                    "shutdown"
+                )
+        finally:
+            self.consumer.close()
 
     def redrive(self, origin: KafkaTopic, limit: int | None) -> RedriveResult:
         """Deliver this subscriber's dead letters of one event topic again.
@@ -826,9 +837,21 @@ class AsyncKafkaSubscriberWorker:
             raise
 
     async def close(self) -> None:
-        """Flush pending records and leave the consumer group."""
-        await self.producer.stop()
-        await self.consumer.close()
+        """Flush pending records and leave the consumer group.
+
+        Flushing and closing the producer each wait at most
+        `dead_letter_delivery_timeout` seconds, so an unreachable broker cannot
+        block shutdown. The consumer leaves the group even when closing the
+        producer raises or is cancelled.
+        """
+        try:
+            await close_producer(
+                self.producer,
+                self.config.dead_letter_delivery_timeout,
+                owner=f"Subscriber group {self.group_id}",
+            )
+        finally:
+            await self.consumer.close()
 
     async def redrive(self, origin: KafkaTopic, limit: int | None) -> RedriveResult:
         """Deliver this subscriber's dead letters of one event topic again.
