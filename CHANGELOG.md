@@ -1,3 +1,9 @@
+## v16.4.0 (2026-12-17)
+
+### Feat
+
+- **oauth**: 밖에서 받은 authorization code와 code_verifier를 토큰으로 교환합니다 (#613)
+
 ## v16.3.2 (2026-12-12)
 
 ### Fix

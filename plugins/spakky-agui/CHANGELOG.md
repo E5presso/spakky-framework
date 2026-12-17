@@ -5,6 +5,6 @@ All notable changes to spakky-agui are documented in this file.
 See the root CHANGELOG.md for a full summary of modifications affecting the
 entire workspace.
 
-## 16.3.2
+## 16.4.0
 
-- Release 16.3.2
+- Release 16.4.0
