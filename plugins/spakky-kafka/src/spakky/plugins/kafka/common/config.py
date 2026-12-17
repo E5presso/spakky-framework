@@ -225,6 +225,27 @@ class KafkaConnectionConfig(BaseSettings):
     Subscriber workers bound their own producer by `dead_letter_delivery_timeout`.
     """
 
+    topic_creation_timeout: PositiveFloat = 10.0
+    """Seconds the event transport waits for the broker to confirm a topic.
+
+    The first send to a topic looks it up and creates it when it is missing.
+    The lookup and the creation share this one limit; a topic the broker
+    confirmed is not looked up again. Without it the admin client waits forever
+    for a broker that does not answer. When it runs out, send() fails with a
+    `KafkaException` whose code is `_TIMED_OUT`.
+    """
+
+    producer_delivery_timeout: PositiveFloat = 10.0
+    """Seconds the event transport waits for the broker while it publishes.
+
+    It bounds the flush at the end of a publisher's batch, and how long the
+    asynchronous producer may wait to take one record in send(). When it runs
+    out, the call fails as a transport-wide error and the publisher learns
+    that its records were not confirmed. Without it the asynchronous idempotent
+    producer waits until the broker answers, and the synchronous producer until
+    `message.timeout.ms` (300 seconds by default) expires its records.
+    """
+
     def __init__(self) -> None:
         super().__init__()
 

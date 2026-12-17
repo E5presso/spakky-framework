@@ -5,8 +5,10 @@ from asyncio import (
     get_running_loop,
     locks,
     run_coroutine_threadsafe,
+    to_thread,
     wrap_future,
 )
+from asyncio import timeout as within
 from collections.abc import Coroutine
 from contextvars import ContextVar
 from logging import getLogger
@@ -14,7 +16,7 @@ from threading import Event
 from typing import Any
 
 from aiokafka import AIOKafkaProducer
-from aiokafka.errors import MessageSizeTooLargeError
+from aiokafka.errors import KafkaTimeoutError, MessageSizeTooLargeError
 from aiokafka.structs import RecordMetadata
 from confluent_kafka import KafkaError, KafkaException, Message, Producer
 from confluent_kafka.admin import AdminClient, NewTopic
@@ -34,6 +36,7 @@ from spakky.event.event_publisher import (
 
 from spakky.plugins.kafka.common.config import KafkaConnectionConfig
 from spakky.plugins.kafka.event.shutdown import close_producer
+from spakky.plugins.kafka.event.topics import ensure_topic
 
 logger = getLogger(__name__)
 
@@ -51,6 +54,17 @@ same task — which is how the event bus and the outbox relay call them.
 """
 
 
+def _retrieve_outcome(delivery: Future[RecordMetadata]) -> None:
+    """Retrieve the outcome of a delivery that no publisher awaits anymore.
+
+    A flush that timed out gives up on its records, which resolve later. Their
+    failure is then reported by the flush or the stop, so asyncio must not log
+    it again as an exception nobody retrieved.
+    """
+    if not delivery.cancelled():
+        delivery.exception()
+
+
 @Pod()
 class KafkaEventTransport(IEventTransport, IService):
     """Synchronous Kafka event transport using confluent_kafka Producer.
@@ -65,6 +79,8 @@ class KafkaEventTransport(IEventTransport, IService):
     admin: AdminClient
     producer: Producer
     _delivery_errors: list[KafkaError]
+    _confirmed_topics: set[str]
+    """Topics the broker confirmed exist, so send() does not look them up again."""
 
     def __init__(self, config: KafkaConnectionConfig) -> None:
         """Initialize the Kafka producer with connection config."""
@@ -75,20 +91,22 @@ class KafkaEventTransport(IEventTransport, IService):
             logger=logger,
         )
         self._delivery_errors = []
+        self._confirmed_topics = set()
 
     def _create_topic(self, topic: str) -> None:
-        existing_topics: set[str] = set(self.admin.list_topics().topics.keys())
-        if topic in existing_topics:
+        """Create the topic once, waiting at most `topic_creation_timeout`."""
+        if topic in self._confirmed_topics:
             return
-        self.admin.create_topics(
-            [
-                NewTopic(
-                    topic=topic,
-                    num_partitions=self.config.number_of_partitions,
-                    replication_factor=self.config.replication_factor,
-                )
-            ]
-        )
+        if ensure_topic(
+            self.admin,
+            NewTopic(
+                topic=topic,
+                num_partitions=self.config.number_of_partitions,
+                replication_factor=self.config.replication_factor,
+            ),
+            self.config.topic_creation_timeout,
+        ):
+            self._confirmed_topics.add(topic)
 
     def _message_delivery_report(
         self,
@@ -140,7 +158,9 @@ class KafkaEventTransport(IEventTransport, IService):
         """Hand a pre-serialized event payload to the Kafka producer queue.
 
         The payload is queued for the producer's own batching and is confirmed
-        only by flush(), which the caller invokes at the end of its batch.
+        only by flush(), which the caller invokes at the end of its batch. The
+        first send to a topic creates the topic when it is missing, waiting at
+        most `topic_creation_timeout` for the broker.
 
         Args:
             event_name: Topic name (typically the event class name).
@@ -153,7 +173,9 @@ class KafkaEventTransport(IEventTransport, IService):
             EventDeliveryRejectedError: The producer rejected this record as too
                 large.
             BufferError: The local producer queue is full.
-            KafkaException: A different synchronous Kafka failure occurred.
+            KafkaException: A different synchronous Kafka failure occurred, or
+                the broker did not confirm the topic within
+                `topic_creation_timeout`.
         """
         self._create_topic(topic=event_name)
         try:
@@ -182,19 +204,35 @@ class KafkaEventTransport(IEventTransport, IService):
     def flush(self) -> None:
         """Block until the producer has sent every queued record.
 
+        The flush waits at most `producer_delivery_timeout` seconds. When the
+        broker has not acknowledged every queued record by then, the flush fails
+        as a transport-wide `KafkaException` with code `_TIMED_OUT`. The records
+        stay queued in the producer, so a later flush or the stop can still
+        deliver them; a caller that sends them again delivers at least once.
+
         A message-size rejection collected by the delivery callback is raised as
         `EventDeliveryRejectedError`. Other callback errors remain transport-wide
         `KafkaException` failures, so callers do not charge them to a record.
 
         Raises:
             EventDeliveryRejectedError: The broker refused a record as too large.
-            KafkaException: Delivery failed for a transport-wide Kafka error.
+            KafkaException: Delivery failed for a transport-wide Kafka error, or
+                the broker did not acknowledge every record within
+                `producer_delivery_timeout`.
         """
-        self.producer.flush()
-        if not self._delivery_errors:
-            return
+        undelivered = self.producer.flush(self.config.producer_delivery_timeout)
         delivery_errors = self._delivery_errors
         self._delivery_errors = []
+        if undelivered:
+            raise KafkaException(
+                KafkaError(
+                    KafkaError._TIMED_OUT,
+                    f"{undelivered} records still unacknowledged after "
+                    f"{self.config.producer_delivery_timeout}s of flush",
+                )
+            )
+        if not delivery_errors:
+            return
         transport_errors = [
             error
             for error in delivery_errors
@@ -241,28 +279,35 @@ class AsyncKafkaEventTransport(IAsyncEventTransport, IAsyncService):
     admin: AdminClient
     _running: _LoopBoundProducer | None
     """Producer bound to its loop while the application runs, None outside it."""
+    _confirmed_topics: set[str]
+    """Topics the broker confirmed exist, so send() does not look them up again."""
 
     def __init__(self, config: KafkaConnectionConfig) -> None:
         """Initialize the async Kafka transport with connection config."""
         self.config = config
         self.admin = AdminClient(self.config.connection_configuration_dict)
         self._running = None
+        self._confirmed_topics = set()
 
-    def _create_topic(  # pragma: no cover - Kafka 브로커 콜백으로 커버리지 수집 불가
-        self, topic: str
-    ) -> None:
-        existing_topics: set[str] = set(self.admin.list_topics().topics.keys())
-        if topic in existing_topics:
+    async def _create_topic(self, topic: str) -> None:
+        """Create the topic once, waiting at most `topic_creation_timeout`.
+
+        The admin client blocks its calling thread until the broker answers, so
+        it runs on a worker thread and the event loop keeps running meanwhile.
+        """
+        if topic in self._confirmed_topics:
             return
-        self.admin.create_topics(
-            [
-                NewTopic(
-                    topic=topic,
-                    num_partitions=self.config.number_of_partitions,
-                    replication_factor=self.config.replication_factor,
-                )
-            ]
-        )
+        if await to_thread(
+            ensure_topic,
+            self.admin,
+            NewTopic(
+                topic=topic,
+                num_partitions=self.config.number_of_partitions,
+                replication_factor=self.config.replication_factor,
+            ),
+            self.config.topic_creation_timeout,
+        ):
+            self._confirmed_topics.add(topic)
 
     @property
     def _running_producer(self) -> _LoopBoundProducer:
@@ -317,11 +362,26 @@ class AsyncKafkaEventTransport(IAsyncEventTransport, IAsyncService):
         raised as `EventDeliveryRejectedError`; every other future failure keeps
         its original type as a transport-wide failure.
 
+        The flush waits at most `producer_delivery_timeout` seconds. When it runs
+        out, the flush fails with `KafkaTimeoutError`, a transport-wide failure.
+        The records stay with the producer, which can still deliver them later.
+
         Raises:
             EventDeliveryRejectedError: The broker refused at least one record
                 as too large.
+            aiokafka.errors.KafkaTimeoutError: The broker did not acknowledge
+                every buffered record within `producer_delivery_timeout`.
         """
-        await producer.flush()
+        timeout = self.config.producer_delivery_timeout
+        try:
+            async with within(timeout):
+                await producer.flush()
+        except TimeoutError as error:
+            for delivery in deliveries:
+                delivery.add_done_callback(_retrieve_outcome)
+            raise KafkaTimeoutError(
+                f"Broker did not acknowledge buffered records within {timeout}s"
+            ) from error
         await self._raise_failed_deliveries(deliveries)
 
     @staticmethod
@@ -423,19 +483,30 @@ class AsyncKafkaEventTransport(IAsyncEventTransport, IAsyncService):
             partition_key: Key routing the message to one partition. None lets
                 Kafka assign partitions round-robin.
 
+        The first send to a topic creates the topic when it is missing, waiting
+        at most `topic_creation_timeout` for the broker on a worker thread. The
+        producer then gets at most `producer_delivery_timeout` to take the
+        record, which it spends only while it waits for the topic's metadata or
+        for room in its buffer.
+
         Raises:
             EventTransportNotRunningError: When the application has not started
                 the transport's producer, or has already stopped it.
             EventDeliveryRejectedError: The producer rejected this record as too
                 large.
+            confluent_kafka.KafkaException: The broker did not confirm the topic
+                within `topic_creation_timeout`.
+            aiokafka.errors.KafkaTimeoutError: The producer did not take the
+                record within `producer_delivery_timeout`.
             aiokafka.errors.KafkaError: Any producer failure not attributable to
                 this record's size, propagated without conversion.
         """
-        self._create_topic(topic=event_name)
+        await self._create_topic(topic=event_name)
         running = self._running_producer
         try:
             delivery = await self._on_producer_loop(
-                running.producer.send(
+                self._hand_over(
+                    running.producer,
                     topic=event_name,
                     value=payload,
                     key=partition_key.encode() if partition_key is not None else None,
@@ -446,6 +517,35 @@ class AsyncKafkaEventTransport(IAsyncEventTransport, IAsyncService):
         except MessageSizeTooLargeError as error:
             raise EventDeliveryRejectedError([str(error)]) from error
         self._record_delivery(delivery)
+
+    async def _hand_over(
+        self,
+        producer: AIOKafkaProducer,
+        *,
+        topic: str,
+        value: bytes,
+        key: bytes | None,
+        headers: list[tuple[str, bytes]],
+    ) -> Future[RecordMetadata]:
+        """Give one record to the producer within `producer_delivery_timeout`.
+
+        Cancelling `AIOKafkaProducer.send()` before it returns keeps the record
+        from being sent, so a timed-out record is never delivered later.
+
+        Raises:
+            aiokafka.errors.KafkaTimeoutError: The producer did not take the
+                record in time.
+        """
+        timeout = self.config.producer_delivery_timeout
+        try:
+            async with within(timeout):
+                return await producer.send(
+                    topic=topic, value=value, key=key, headers=headers
+                )
+        except TimeoutError as error:
+            raise KafkaTimeoutError(
+                f"Producer did not take a record for {topic} within {timeout}s"
+            ) from error
 
     @override
     async def flush(self) -> None:
