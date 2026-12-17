@@ -10,11 +10,20 @@ here instead.
 from asyncio import CancelledError, Task, create_task, wait
 from asyncio import timeout as within
 from logging import getLogger
+from time import monotonic
 
 from aiokafka import AIOKafkaProducer
 from aiokafka.errors import KafkaTimeoutError
 
 logger = getLogger(__name__)
+
+_STOP_AFTER_CANCEL_TIMEOUT = 1.0
+"""Seconds `stop()` gets to return after its records were failed and its sender cancelled.
+
+`stop()` then waits on no broker, only on the producer's own tasks, which end
+right after the cancellation. The time is short and fixed, so it does not add
+another `timeout` to the close.
+"""
 
 
 def _drop_buffered_records(
@@ -84,40 +93,39 @@ async def _finished_within(task: Task[None], timeout: float) -> bool:
 async def close_producer(
     producer: AIOKafkaProducer, timeout: float, *, owner: str
 ) -> None:
-    """Deliver what the producer buffered, then close it, each step within `timeout`.
+    """Deliver what the producer buffered, then close it, all within `timeout`.
 
-    1. `flush()` gets `timeout` seconds. When the broker does not acknowledge
-       every buffered record in time, the remaining records are failed and an
-       error log reports how many were dropped.
-    2. `stop()` gets `timeout` seconds more.
-    3. When `stop()` does not finish, the records it still waits for are failed
-       and the sender task is cancelled. Cancelling `stop()` instead would leave
-       the sender task and the task that closes the accumulator running, because
-       `stop()` waits on them through `asyncio.wait`. With no record left and
-       the sender cancelled, `stop()` returns and leaves no task behind. It gets
-       `timeout` seconds more for this. When it still does not finish, it is
-       cancelled and an error log reports that tasks of the producer may still
-       run. Then the connections are closed directly.
+    1. `flush()` and `stop()` share one deadline, `timeout` seconds from the
+       call. When the broker does not acknowledge every buffered record before
+       the deadline, the remaining records are failed and an error log reports
+       how many were dropped. `stop()` gets what is left of the deadline.
+    2. When `stop()` does not finish by the deadline, the records it still waits
+       for are failed and the sender task is cancelled. Cancelling `stop()`
+       instead would leave the sender task and the task that closes the
+       accumulator running, because `stop()` waits on them through
+       `asyncio.wait`. With no record left and the sender cancelled, `stop()`
+       waits on no broker and returns, leaving no task behind. It gets
+       `_STOP_AFTER_CANCEL_TIMEOUT` seconds for this. When it still does not
+       finish, it is cancelled and an error log reports that tasks of the
+       producer may still run. Then the connections are closed directly.
 
-    Closing therefore takes at most three times `timeout`, plus the time to
-    close the connections, while the broker does not answer. The third
-    `timeout` is spent only when `stop()` does not return after its sender task
-    was cancelled. While the broker answers, closing takes only as long as the
-    broker needs.
+    Closing therefore takes at most `timeout` plus `_STOP_AFTER_CANCEL_TIMEOUT`,
+    plus the time to close the connections, while the broker does not answer.
+    While the broker answers, closing takes only as long as the broker needs.
 
     When the caller is cancelled during any step, the remaining records are
-    failed and the sender task is cancelled. `stop()` then gets `timeout`
-    seconds more to return, is started first when the flush was cancelled, and
-    is cancelled and awaited when it does not return. When `stop()` did not
-    return normally, the connections are closed directly. Then the
-    cancellation is raised again, so a cancelled close takes at most `timeout`
-    more, plus the time to close the connections.
+    failed and the sender task is cancelled. `stop()` then gets
+    `_STOP_AFTER_CANCEL_TIMEOUT` seconds to return, is started first when the
+    flush was cancelled, and is cancelled and awaited when it does not return.
+    When `stop()` did not return normally, the connections are closed directly.
+    Then the cancellation is raised again.
 
     Args:
         producer: The started producer to close.
-        timeout: Seconds each step waits for the broker.
+        timeout: Seconds the flush and the stop together wait for the broker.
         owner: Who owns the producer, named in the logs.
     """
+    deadline = monotonic() + timeout
     stopping: Task[None] | None = None
     stopped = False
     try:
@@ -127,7 +135,7 @@ async def close_producer(
         except TimeoutError:
             _drop_buffered_records(producer, timeout, owner)
         stopping = create_task(producer.stop())
-        if await _finished_within(stopping, timeout):
+        if await _finished_within(stopping, max(0.0, deadline - monotonic())):
             stopping.result()
             stopped = True
             return
@@ -137,12 +145,13 @@ async def close_producer(
         )
         _drop_buffered_records(producer, timeout, owner)
         _cancel_sender(producer, owner)
-        if not await _finished_within(stopping, timeout):
+        if not await _finished_within(stopping, _STOP_AFTER_CANCEL_TIMEOUT):
             stopping.cancel()
             await wait({stopping})
             logger.error(
-                f"{owner}: producer did not finish closing within {timeout}s after "
-                "its sender was cancelled; tasks of the producer may still run"
+                f"{owner}: producer did not finish closing within "
+                f"{_STOP_AFTER_CANCEL_TIMEOUT}s after its sender was cancelled; "
+                "tasks of the producer may still run"
             )
         elif not stopping.cancelled() and (failure := stopping.exception()) is not None:
             logger.error(f"{owner}: producer failed to close", exc_info=failure)
@@ -155,7 +164,10 @@ async def close_producer(
         _cancel_sender(producer, owner)
         if stopping is None:
             stopping = create_task(producer.stop())
-        if await _finished_within(stopping, timeout) and not stopping.cancelled():
+        if (
+            await _finished_within(stopping, _STOP_AFTER_CANCEL_TIMEOUT)
+            and not stopping.cancelled()
+        ):
             if (failure := stopping.exception()) is None:
                 stopped = True
             else:

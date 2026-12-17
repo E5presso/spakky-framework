@@ -839,7 +839,7 @@ class AsyncKafkaSubscriberWorker:
     async def close(self) -> None:
         """Flush pending records and leave the consumer group.
 
-        Flushing and closing the producer each wait at most
+        Flushing and closing the producer together wait at most
         `dead_letter_delivery_timeout` seconds, so an unreachable broker cannot
         block shutdown. The consumer leaves the group even when closing the
         producer raises or is cancelled.

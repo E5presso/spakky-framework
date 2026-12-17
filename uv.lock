@@ -4568,6 +4568,7 @@ dependencies = [
 dev = [
     { name = "pytest-integration-mark" },
     { name = "spakky-mediator" },
+    { name = "spakky-outbox" },
     { name = "testcontainers" },
 ]
 
@@ -4586,6 +4587,7 @@ requires-dist = [
 dev = [
     { name = "pytest-integration-mark", specifier = ">=0.2.0" },
     { name = "spakky-mediator", editable = "plugins/spakky-mediator" },
+    { name = "spakky-outbox", editable = "core/spakky-outbox" },
     { name = "testcontainers", specifier = ">=4.14.2" },
 ]
 

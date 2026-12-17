@@ -21,6 +21,7 @@ dev = [
     "pytest-integration-mark>=0.2.0",
     "testcontainers>=4.14.2",
     "spakky-mediator>=8.5.1",
+    "spakky-outbox>=16.4.2",
 ]
 
 [project.entry-points."spakky.plugins"]
@@ -87,4 +88,5 @@ exclude_lines = [
 spakky-auth = { workspace = true }
 spakky-event = { workspace = true }
 spakky-mediator = { workspace = true }
+spakky-outbox = { workspace = true }
 spakky-tracing = { workspace = true }

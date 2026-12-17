@@ -1,18 +1,22 @@
 from asyncio import (
     AbstractEventLoop,
     Future,
+    create_task,
     gather,
     get_running_loop,
     locks,
     run_coroutine_threadsafe,
-    to_thread,
+    wait,
     wrap_future,
 )
 from asyncio import timeout as within
 from collections.abc import Coroutine
+from concurrent.futures import Future as ConcurrentFuture
+from concurrent.futures import TimeoutError as FutureTimeoutError
 from contextvars import ContextVar
 from logging import getLogger
 from threading import Event
+from time import monotonic
 from typing import Any
 
 from aiokafka import AIOKafkaProducer
@@ -36,7 +40,7 @@ from spakky.event.event_publisher import (
 
 from spakky.plugins.kafka.common.config import KafkaConnectionConfig
 from spakky.plugins.kafka.event.shutdown import close_producer
-from spakky.plugins.kafka.event.topics import ensure_topic
+from spakky.plugins.kafka.event.topics import start_topic_lookup
 
 logger = getLogger(__name__)
 
@@ -54,12 +58,21 @@ same task — which is how the event bus and the outbox relay call them.
 """
 
 
+_STOP_CHECK_INTERVAL = 0.05
+"""Seconds a transport waits on the broker before it checks the shutdown signal again.
+
+While the application stops, a transport gives up a flush or a topic lookup that
+still waits on the broker, instead of waiting for its own timeout. The check runs
+this often, so the transport notices the shutdown signal within this time.
+"""
+
+
 def _retrieve_outcome(delivery: Future[RecordMetadata]) -> None:
     """Retrieve the outcome of a delivery that no publisher awaits anymore.
 
-    A flush that timed out gives up on its records, which resolve later. Their
-    failure is then reported by the flush or the stop, so asyncio must not log
-    it again as an exception nobody retrieved.
+    A flush that timed out or stopped at shutdown gives up on its records, which
+    resolve later. Their failure is then reported by the flush or the stop, so
+    asyncio must not log it again as an exception nobody retrieved.
     """
     if not delivery.cancelled():
         delivery.exception()
@@ -81,6 +94,8 @@ class KafkaEventTransport(IEventTransport, IService):
     _delivery_errors: list[KafkaError]
     _confirmed_topics: set[str]
     """Topics the broker confirmed exist, so send() does not look them up again."""
+    _stop_event: Event
+    """Application shutdown signal. Set while the application stops its services."""
 
     def __init__(self, config: KafkaConnectionConfig) -> None:
         """Initialize the Kafka producer with connection config."""
@@ -92,12 +107,22 @@ class KafkaEventTransport(IEventTransport, IService):
         )
         self._delivery_errors = []
         self._confirmed_topics = set()
+        self._stop_event = Event()
 
     def _create_topic(self, topic: str) -> None:
-        """Create the topic once, waiting at most `topic_creation_timeout`."""
+        """Create the topic once, waiting at most `topic_creation_timeout`.
+
+        While the application stops, no new lookup starts, and a lookup that
+        still waits on the broker is given up.
+
+        Raises:
+            EventTransportNotRunningError: The application is stopping.
+        """
         if topic in self._confirmed_topics:
             return
-        if ensure_topic(
+        if self._stop_event.is_set():
+            raise EventTransportNotRunningError
+        lookup = start_topic_lookup(
             self.admin,
             NewTopic(
                 topic=topic,
@@ -105,8 +130,43 @@ class KafkaEventTransport(IEventTransport, IService):
                 replication_factor=self.config.replication_factor,
             ),
             self.config.topic_creation_timeout,
-        ):
+        )
+        if self._await_lookup(lookup):
             self._confirmed_topics.add(topic)
+
+    def _await_lookup(self, lookup: ConcurrentFuture[bool]) -> bool:
+        """Wait for a topic lookup until it ends or the application stops.
+
+        Raises:
+            EventTransportNotRunningError: The application is stopping.
+        """
+        while True:
+            try:
+                return lookup.result(timeout=_STOP_CHECK_INTERVAL)
+            except FutureTimeoutError:
+                if self._stop_event.is_set():
+                    raise EventTransportNotRunningError from None
+
+    def _flush_until_stopping(self, timeout: float) -> int:
+        """Flush for at most `timeout` seconds, or until the application stops.
+
+        Returns:
+            The number of records still unacknowledged when the flush ended.
+
+        Raises:
+            EventTransportNotRunningError: The application is stopping, and the
+                broker has not acknowledged every record yet.
+        """
+        deadline = monotonic() + timeout
+        while True:
+            remaining = deadline - monotonic()
+            undelivered = self.producer.flush(
+                max(0.0, min(_STOP_CHECK_INTERVAL, remaining))
+            )
+            if not undelivered or remaining <= _STOP_CHECK_INTERVAL:
+                return undelivered
+            if self._stop_event.is_set():
+                raise EventTransportNotRunningError
 
     def _message_delivery_report(
         self,
@@ -126,7 +186,12 @@ class KafkaEventTransport(IEventTransport, IService):
 
     @override
     def set_stop_event(self, stop_event: Event) -> None:
-        """Ignore the shutdown signal: publishing is on demand, with no loop to stop."""
+        """Keep the application shutdown signal.
+
+        Once it is set, a flush or a topic lookup stops waiting on the broker,
+        and send() does not start a new topic lookup.
+        """
+        self._stop_event = stop_event
 
     @override
     def start(self) -> None:
@@ -160,7 +225,8 @@ class KafkaEventTransport(IEventTransport, IService):
         The payload is queued for the producer's own batching and is confirmed
         only by flush(), which the caller invokes at the end of its batch. The
         first send to a topic creates the topic when it is missing, waiting at
-        most `topic_creation_timeout` for the broker.
+        most `topic_creation_timeout` for the broker. While the application
+        stops, send() does not look up a topic it has not confirmed yet.
 
         Args:
             event_name: Topic name (typically the event class name).
@@ -170,6 +236,8 @@ class KafkaEventTransport(IEventTransport, IService):
                 Kafka assign partitions round-robin.
 
         Raises:
+            EventTransportNotRunningError: The application is stopping, and the
+                topic is not confirmed yet. The record is not queued.
             EventDeliveryRejectedError: The producer rejected this record as too
                 large.
             BufferError: The local producer queue is full.
@@ -214,13 +282,24 @@ class KafkaEventTransport(IEventTransport, IService):
         `EventDeliveryRejectedError`. Other callback errors remain transport-wide
         `KafkaException` failures, so callers do not charge them to a record.
 
+        While the application stops, the flush stops waiting on the broker. The
+        records stay queued, and the stop delivers what the broker still takes.
+
         Raises:
+            EventTransportNotRunningError: The application is stopping, and the
+                broker has not acknowledged every record yet.
             EventDeliveryRejectedError: The broker refused a record as too large.
             KafkaException: Delivery failed for a transport-wide Kafka error, or
                 the broker did not acknowledge every record within
                 `producer_delivery_timeout`.
         """
-        undelivered = self.producer.flush(self.config.producer_delivery_timeout)
+        try:
+            undelivered = self._flush_until_stopping(
+                self.config.producer_delivery_timeout
+            )
+        except EventTransportNotRunningError:
+            self._delivery_errors = []
+            raise
         delivery_errors = self._delivery_errors
         self._delivery_errors = []
         if undelivered:
@@ -281,6 +360,12 @@ class AsyncKafkaEventTransport(IAsyncEventTransport, IAsyncService):
     """Producer bound to its loop while the application runs, None outside it."""
     _confirmed_topics: set[str]
     """Topics the broker confirmed exist, so send() does not look them up again."""
+    _stop_event: locks.Event
+    """Application shutdown signal. Set while the application stops its services.
+
+    Publishers on other event loops read it too, so the transport only checks
+    whether it is set and never waits on it.
+    """
 
     def __init__(self, config: KafkaConnectionConfig) -> None:
         """Initialize the async Kafka transport with connection config."""
@@ -288,26 +373,65 @@ class AsyncKafkaEventTransport(IAsyncEventTransport, IAsyncService):
         self.admin = AdminClient(self.config.connection_configuration_dict)
         self._running = None
         self._confirmed_topics = set()
+        self._stop_event = locks.Event()
 
     async def _create_topic(self, topic: str) -> None:
         """Create the topic once, waiting at most `topic_creation_timeout`.
 
         The admin client blocks its calling thread until the broker answers, so
         it runs on a worker thread and the event loop keeps running meanwhile.
+        While the application stops, no new lookup starts, and a lookup that
+        still waits on the broker is given up.
+
+        Raises:
+            EventTransportNotRunningError: The application is stopping.
         """
         if topic in self._confirmed_topics:
             return
-        if await to_thread(
-            ensure_topic,
-            self.admin,
-            NewTopic(
-                topic=topic,
-                num_partitions=self.config.number_of_partitions,
-                replication_factor=self.config.replication_factor,
-            ),
-            self.config.topic_creation_timeout,
-        ):
+        if self._stop_event.is_set():
+            raise EventTransportNotRunningError
+        lookup = wrap_future(
+            start_topic_lookup(
+                self.admin,
+                NewTopic(
+                    topic=topic,
+                    num_partitions=self.config.number_of_partitions,
+                    replication_factor=self.config.replication_factor,
+                ),
+                self.config.topic_creation_timeout,
+            )
+        )
+        if await self._until_stopping(lookup):
             self._confirmed_topics.add(topic)
+
+    async def _until_stopping[ResultT](
+        self, waiting: Future[ResultT], timeout: float | None = None
+    ) -> ResultT:
+        """Await `waiting` until it ends, `timeout` passes, or the application stops.
+
+        `waiting` is cancelled when the wait ends early.
+
+        Raises:
+            TimeoutError: `timeout` seconds passed first.
+            EventTransportNotRunningError: The application is stopping.
+        """
+        deadline = None if timeout is None else monotonic() + timeout
+        try:
+            while not waiting.done():
+                interval = _STOP_CHECK_INTERVAL
+                if deadline is not None:
+                    remaining = deadline - monotonic()
+                    if remaining <= 0:
+                        raise TimeoutError
+                    interval = min(interval, remaining)
+                await wait({waiting}, timeout=interval)
+                if not waiting.done() and self._stop_event.is_set():
+                    raise EventTransportNotRunningError
+        finally:
+            if not waiting.done():
+                waiting.cancel()
+                await wait({waiting})
+        return waiting.result()
 
     @property
     def _running_producer(self) -> _LoopBoundProducer:
@@ -365,8 +489,12 @@ class AsyncKafkaEventTransport(IAsyncEventTransport, IAsyncService):
         The flush waits at most `producer_delivery_timeout` seconds. When it runs
         out, the flush fails with `KafkaTimeoutError`, a transport-wide failure.
         The records stay with the producer, which can still deliver them later.
+        While the application stops, the flush stops waiting on the broker, and
+        the stop delivers what the broker still takes.
 
         Raises:
+            EventTransportNotRunningError: The application is stopping, and the
+                broker has not acknowledged every buffered record yet.
             EventDeliveryRejectedError: The broker refused at least one record
                 as too large.
             aiokafka.errors.KafkaTimeoutError: The broker did not acknowledge
@@ -374,14 +502,17 @@ class AsyncKafkaEventTransport(IAsyncEventTransport, IAsyncService):
         """
         timeout = self.config.producer_delivery_timeout
         try:
-            async with within(timeout):
-                await producer.flush()
+            await self._until_stopping(create_task(producer.flush()), timeout)
         except TimeoutError as error:
             for delivery in deliveries:
                 delivery.add_done_callback(_retrieve_outcome)
             raise KafkaTimeoutError(
                 f"Broker did not acknowledge buffered records within {timeout}s"
             ) from error
+        except EventTransportNotRunningError:
+            for delivery in deliveries:
+                delivery.add_done_callback(_retrieve_outcome)
+            raise
         await self._raise_failed_deliveries(deliveries)
 
     @staticmethod
@@ -415,7 +546,12 @@ class AsyncKafkaEventTransport(IAsyncEventTransport, IAsyncService):
 
     @override
     def set_stop_event(self, stop_event: locks.Event) -> None:
-        """Ignore the shutdown signal: publishing is on demand, with no loop to stop."""
+        """Keep the application shutdown signal.
+
+        Once it is set, a flush or a topic lookup stops waiting on the broker,
+        and send() does not start a new topic lookup.
+        """
+        self._stop_event = stop_event
 
     @override
     async def start_async(self) -> None:
@@ -484,14 +620,17 @@ class AsyncKafkaEventTransport(IAsyncEventTransport, IAsyncService):
                 Kafka assign partitions round-robin.
 
         The first send to a topic creates the topic when it is missing, waiting
-        at most `topic_creation_timeout` for the broker on a worker thread. The
+        at most `topic_creation_timeout` for the broker on a worker thread.
+        While the application stops, send() does not look up a topic it has not
+        confirmed yet. The
         producer then gets at most `producer_delivery_timeout` to take the
         record, which it spends only while it waits for the topic's metadata or
         for room in its buffer.
 
         Raises:
             EventTransportNotRunningError: When the application has not started
-                the transport's producer, or has already stopped it.
+                the transport's producer, has already stopped it, or is stopping
+                while the topic is not confirmed yet.
             EventDeliveryRejectedError: The producer rejected this record as too
                 large.
             confluent_kafka.KafkaException: The broker did not confirm the topic
@@ -553,7 +692,8 @@ class AsyncKafkaEventTransport(IAsyncEventTransport, IAsyncService):
 
         Raises:
             EventTransportNotRunningError: When the application has not started
-                the transport's producer, or has already stopped it.
+                the transport's producer, has already stopped it, or is stopping
+                while the broker has not acknowledged every record yet.
             EventDeliveryRejectedError: When the broker rejected one or more of
                 this publisher's records as too large. Any other delivery failure
                 keeps its original exception type.
