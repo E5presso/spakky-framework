@@ -240,6 +240,76 @@ class OAuthClient:
             nonce=pending.nonce,
         )
 
+    async def exchange_authorization_code(
+        self,
+        client: OAuthClientName,
+        code: OAuthAuthorizationCode,
+        code_verifier: SecretStr,
+        redirect_uri: OAuthRedirectUri,
+        *,
+        client_id: OAuthClientId | None = None,
+    ) -> OAuthTokenSet:
+        """Exchange an authorization code the caller obtained outside this client.
+
+        Use this when the code and its PKCE verifier come from another channel,
+        such as a device code flow whose server answers with an authorization
+        code instead of tokens. The plugin's token and authorization-state
+        stores are neither read nor written.
+
+        Args:
+            client: Name of the configured registration.
+            code: The authorization code to exchange.
+            code_verifier: The PKCE verifier bound to ``code`` (RFC 7636).
+            redirect_uri: The redirect URI the server bound to ``code``.
+            client_id: Client id the code was issued to, when it differs from
+                the registered one.
+
+        Returns:
+            The issued token set. When the server reports no scope, the
+            registration's scopes are used.
+
+        Raises:
+            OAuthAuthorizationRequestError: An argument is blank.
+            OAuthAuthorizationRequiredError: The server rejected the grant
+                (``invalid_grant``); the flow must start again.
+            OAuthTokenEndpointError: The server rejected the request for any
+                other reason; it carries the HTTP status and ``error`` code.
+            OAuthTokenResponseError: The response is not a usable token set.
+            OAuthTransportError: The server could not be reached.
+        """
+        registration = self._registration(client)
+        if (
+            code.strip() == ""
+            or code_verifier.get_secret_value().strip() == ""
+            or redirect_uri.strip() == ""
+            or (client_id is not None and client_id.strip() == "")
+        ):
+            raise OAuthAuthorizationRequestError
+        effective_client_id = (
+            client_id if client_id is not None else registration.client_id
+        )
+        response = await self._post(
+            registration,
+            registration.token_endpoint,
+            {
+                **registration.token_parameters,
+                "grant_type": "authorization_code",
+                "code": code,
+                "code_verifier": code_verifier.get_secret_value(),
+                "redirect_uri": redirect_uri,
+            },
+            client_id=effective_client_id,
+        )
+        if self._grant_rejected(response):
+            raise OAuthAuthorizationRequiredError
+        return self._token_set(
+            response,
+            client_id=effective_client_id,
+            default_scopes=registration.scopes,
+            previous_refresh_token=None,
+            previous_id_token=None,
+        )
+
     async def access_token(
         self,
         client: OAuthClientName,

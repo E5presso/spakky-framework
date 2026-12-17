@@ -1046,6 +1046,146 @@ async def test_refresh_tokens_for_unknown_client_expect_not_configured() -> None
         await _Harness().client.refresh_tokens("missing", SecretStr("refresh"))
 
 
+async def test_exchange_authorization_code_with_post_client_expect_token_set_and_stores_untouched(
+    server: _Server,
+) -> None:
+    """A code obtained elsewhere is exchanged with its verifier and redirect URI."""
+    harness = _Harness(
+        _registration(
+            auth_method=OAuthClientAuthMethod.CLIENT_SECRET_POST,
+            client_secret="post-secret",
+        )
+    )
+    server.replies = [_token_reply(id_token="id-1", scope="openid email")]
+
+    tokens = await harness.client.exchange_authorization_code(
+        "example",
+        "outside-code",
+        SecretStr("outside-verifier"),
+        "https://auth.example.test/device/callback",
+    )
+
+    assert str(server.requests[0].url) == "https://auth.example.test/token"
+    assert server.form() == {
+        "resource": "https://api.example.test",
+        "grant_type": "authorization_code",
+        "code": "outside-code",
+        "code_verifier": "outside-verifier",
+        "redirect_uri": "https://auth.example.test/device/callback",
+        "client_id": "my-app",
+        "client_secret": "post-secret",
+    }
+    assert tokens.client_id == "my-app"
+    assert tokens.access_token.get_secret_value() == "access-2"
+    assert tokens.refresh_token == SecretStr("refresh-2")
+    assert tokens.id_token == SecretStr("id-1")
+    assert tokens.expires_at == _NOW + timedelta(seconds=3600)
+    assert tokens.scopes == ("openid", "email")
+    assert await harness.tokens.load(_KEY) is None
+
+
+async def test_exchange_authorization_code_with_basic_client_and_issued_id_expect_it_used(
+    server: _Server,
+) -> None:
+    """The code is exchanged under the client id it was issued to."""
+    harness = _Harness(
+        _registration(
+            auth_method=OAuthClientAuthMethod.CLIENT_SECRET_BASIC,
+            client_secret="basic-secret",
+        )
+    )
+    server.replies = [_token_reply(refresh_token=None)]
+
+    tokens = await harness.client.exchange_authorization_code(
+        "example",
+        "outside-code",
+        SecretStr("outside-verifier"),
+        "https://auth.example.test/device/callback",
+        client_id="issued-id",
+    )
+
+    assert _basic_credentials(server.requests[0]) == ("issued-id", "basic-secret")
+    assert "client_id" not in server.form()
+    assert tokens.client_id == "issued-id"
+    assert tokens.refresh_token is None
+    assert tokens.scopes == ("openid", "offline_access")
+
+
+async def test_exchange_authorization_code_with_invalid_grant_expect_authorization_required(
+    server: _Server,
+) -> None:
+    """A rejected code means the flow must start again."""
+    server.replies = [httpx.Response(400, json={"error": "invalid_grant"})]
+
+    with pytest.raises(OAuthAuthorizationRequiredError):
+        await _Harness().client.exchange_authorization_code(
+            "example",
+            "used-code",
+            SecretStr("outside-verifier"),
+            "https://auth.example.test/device/callback",
+        )
+
+
+async def test_exchange_authorization_code_with_bad_client_expect_endpoint_error_details(
+    server: _Server,
+) -> None:
+    """A request-level rejection is told apart from a rejected grant."""
+    server.replies = [httpx.Response(401, json={"error": "invalid_client"})]
+
+    with pytest.raises(OAuthTokenEndpointError) as raised:
+        await _Harness().client.exchange_authorization_code(
+            "example",
+            "outside-code",
+            SecretStr("outside-verifier"),
+            "https://auth.example.test/device/callback",
+        )
+
+    assert raised.value.status_code == 401
+    assert raised.value.error == "invalid_client"
+
+
+@pytest.mark.parametrize(
+    ("code", "code_verifier", "redirect_uri", "client_id"),
+    [
+        (" ", "verifier", "https://app.example.test/cb", None),
+        ("code", " ", "https://app.example.test/cb", None),
+        ("code", "verifier", " ", None),
+        ("code", "verifier", "https://app.example.test/cb", " "),
+    ],
+)
+async def test_exchange_authorization_code_with_blank_argument_expect_request_error(
+    server: _Server,
+    code: str,
+    code_verifier: str,
+    redirect_uri: str,
+    client_id: str | None,
+) -> None:
+    """Blank exchange arguments never reach the server."""
+    with pytest.raises(OAuthAuthorizationRequestError):
+        await _Harness().client.exchange_authorization_code(
+            "example",
+            code,
+            SecretStr(code_verifier),
+            redirect_uri,
+            client_id=client_id,
+        )
+
+    assert server.requests == []
+
+
+async def test_exchange_authorization_code_for_unknown_client_expect_not_configured() -> (
+    None
+):
+    """Exchanging needs a configured registration."""
+    with pytest.raises(OAuthClientNotConfiguredError):
+        await _Harness().client.exchange_authorization_code(
+            "missing",
+            "code",
+            SecretStr("verifier"),
+            "https://app.example.test/cb",
+        )
+
+
 async def test_revoke_token_with_hint_expect_rfc7009_request(server: _Server) -> None:
     """A caller-stored token is revoked with its hint and client authentication."""
     harness = _Harness(
