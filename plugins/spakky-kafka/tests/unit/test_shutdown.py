@@ -160,9 +160,7 @@ async def test_close_producer_internals_missing_expect_error_logged_and_producer
     with caplog.at_level(logging.ERROR):
         await close_producer(producer, SILENT_BROKER_TIMEOUT, owner="transport")
 
-    assert (
-        "transport: cannot fail the records the producer still holds" in caplog.text
-    )
+    assert "transport: cannot fail the records the producer still holds" in caplog.text
     assert "dropped" not in caplog.text
     producer.stop.assert_awaited_once()
 
