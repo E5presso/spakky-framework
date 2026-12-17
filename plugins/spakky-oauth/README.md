@@ -16,13 +16,14 @@
 - Revocation endpoint 호출과 local token 삭제
 - Confidential client 인증(`client_secret_basic`, `client_secret_post`)
 - 애플리케이션이 직접 저장한 token의 갱신(`refresh_tokens`)과 RFC 7009 폐기(`revoke_token`)
+- 다른 경로로 받은 authorization code와 PKCE verifier의 교환(`exchange_authorization_code`)
 - 오류에 HTTP 상태와 OAuth `error` 값(`OAuthTokenEndpointError.status_code`, `.error`)
 
 ## 포함하지 않는 것
 
 - 로그인·callback HTTP route. Application의 inbound adapter(FastAPI 등)가 `OAuthClient`를 호출합니다.
 - ID token 서명·claim 검증. `OAuthAuthorizationResult`가 `tokens.id_token`과 `nonce`를 돌려주므로 application이 검증합니다.
-- `private_key_jwt` 등 secret 외의 client 인증, device code, client credentials grant.
+- `private_key_jwt` 등 secret 외의 client 인증, device code grant(RFC 8628), client credentials grant.
 - 여러 process 사이의 분산 잠금. 저장소 구현이 필요하면 직접 제공합니다.
 
 ## 설치
@@ -193,6 +194,27 @@ Server가 응답에서 `scope`를 생략하면 RFC 6749 section 6에 따라 원�
 
 `revocation_endpoint`가 없는 registration으로 `revoke_token()`을 부르면 `OAuthRevocationNotSupportedError`입니다.
 빈 token이나 빈 `client_id` override는 요청 전에 `OAuthAuthorizationRequestError`입니다.
+
+## 밖에서 받은 authorization code의 교환
+
+`begin_authorization()`을 거치지 않고 다른 경로로 authorization code와 PKCE `code_verifier`를 받았다면 `exchange_authorization_code()`로 token을 받습니다. 예를 들어 어떤 server의 device code 흐름은 사용자가 승인하면 token 대신 code와 verifier를 돌려주고, 정해진 `redirect_uri`로 교환하게 합니다. 그 흐름의 요청과 polling은 application이 맡고, 교환만 이 API가 합니다.
+
+```python
+from pydantic import SecretStr
+
+tokens = await oauth.exchange_authorization_code(
+    "assistant",
+    authorization_code,
+    SecretStr(code_verifier),
+    "https://auth.example.com/device/callback",
+)
+```
+
+| 메서드 | 동작 |
+| --- | --- |
+| `exchange_authorization_code(client, code, code_verifier, redirect_uri, *, client_id=None) -> OAuthTokenSet` | `grant_type=authorization_code`로 `code`, `code_verifier`, `redirect_uri`와 registration의 `token_parameters`, client 인증을 보내고 token set을 돌려줍니다. Server가 scope를 알려주지 않으면 registration의 `scopes`를 넣습니다. |
+
+`refresh_tokens()`처럼 token 저장소와 authorization state 저장소를 읽거나 쓰지 않습니다. 받은 `OAuthTokenSet`은 application이 저장하거나, `IOAuthTokenStore`에 직접 넣어 `access_token()`으로 쓸 수 있습니다. 오류는 `refresh_tokens()`의 표와 같습니다. `invalid_grant`는 `OAuthAuthorizationRequiredError`, 그 밖의 거절은 `OAuthTokenEndpointError(status_code, error)`입니다. 빈 code, verifier, `redirect_uri`, `client_id` override는 요청 전에 `OAuthAuthorizationRequestError`입니다.
 
 ## 사용법
 
