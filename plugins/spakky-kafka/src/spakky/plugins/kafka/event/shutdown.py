@@ -7,6 +7,7 @@ offers no delivery timeout and no timeout on `stop()`, so the close is bounded
 here instead.
 """
 
+from asyncio import Task, create_task, wait
 from asyncio import timeout as within
 from logging import getLogger
 
@@ -16,24 +17,70 @@ from aiokafka.errors import KafkaTimeoutError
 logger = getLogger(__name__)
 
 
-def _drop_buffered_records(producer: AIOKafkaProducer) -> int:
-    """Fail every record the producer still holds and return how many there were.
+def _drop_buffered_records(
+    producer: AIOKafkaProducer, timeout: float, owner: str
+) -> None:
+    """Fail every record the producer still holds and log how many there were.
 
     The record futures resolve with `KafkaTimeoutError`, so a publisher still
     awaiting one is told the record was not delivered. With no batch left to
     wait for, `stop()` no longer blocks on the accumulator.
 
     `aiokafka` has no public call for this. `MessageAccumulator.fail_all` is what
-    its own sender runs when the sender task dies.
+    its own sender runs when the sender task dies. The private names read here
+    (`AIOKafkaProducer._message_accumulator`, `MessageAccumulator._batches`,
+    `MessageAccumulator._pending_batches`, `MessageAccumulator.fail_all`,
+    `MessageBatch._msg_futures`) exist in aiokafka 0.13.0, 0.14.0 and 0.15.0.
+    When a later version changes them, the error is logged instead, and the
+    close goes on to stop the producer and close its connections.
     """
-    accumulator = producer._message_accumulator
-    batches = [
-        *(batch for queue in accumulator._batches.values() for batch in queue),
-        *accumulator._pending_batches,
-    ]
-    dropped = sum(len(batch._msg_futures) for batch in batches)
-    accumulator.fail_all(KafkaTimeoutError())
-    return dropped
+    try:
+        accumulator = producer._message_accumulator
+        batches = [
+            *(batch for queue in accumulator._batches.values() for batch in queue),
+            *accumulator._pending_batches,
+        ]
+        dropped = sum(len(batch._msg_futures) for batch in batches)
+        accumulator.fail_all(KafkaTimeoutError())
+    except (AttributeError, TypeError):
+        logger.exception(
+            f"{owner}: cannot fail the records the producer still holds; "
+            "the aiokafka internals this close reads have changed"
+        )
+        return
+    logger.error(
+        f"{owner}: dropped {dropped} records the broker did not acknowledge "
+        f"within {timeout}s of shutdown"
+    )
+
+
+def _cancel_sender(producer: AIOKafkaProducer, owner: str) -> None:
+    """Cancel the task that sends the producer's batches to the brokers.
+
+    `stop()` waits on the sender task through `asyncio.wait`, and cancelling a
+    task blocked in `asyncio.wait` does not cancel the tasks it waits on. So the
+    sender task is cancelled here. `stop()` itself cancels it once more, which
+    also cancels the request the sender still waits for. `Sender.sender_task` is
+    public, but the producer keeps the sender in the private `_sender`, which
+    exists in aiokafka 0.13.0, 0.14.0 and 0.15.0. When a later version changes
+    it, the error is logged instead.
+    """
+    try:
+        sender_task = producer._sender.sender_task
+    except AttributeError:
+        logger.exception(
+            f"{owner}: cannot cancel the producer's sender task; "
+            "the aiokafka internals this close reads have changed"
+        )
+        return
+    if sender_task is not None:
+        sender_task.cancel()
+
+
+async def _finished_within(task: Task[None], timeout: float) -> bool:
+    """Wait up to `timeout` seconds for `task` without cancelling it."""
+    done, _ = await wait({task}, timeout=timeout)
+    return task in done
 
 
 async def close_producer(
@@ -44,12 +91,21 @@ async def close_producer(
     1. `flush()` gets `timeout` seconds. When the broker does not acknowledge
        every buffered record in time, the remaining records are failed and an
        error log reports how many were dropped.
-    2. `stop()` gets `timeout` seconds more. When it does not finish, it is
-       cancelled, which also cancels the sender task, and the connections are
-       closed directly.
+    2. `stop()` gets `timeout` seconds more.
+    3. When `stop()` does not finish, the records it still waits for are failed
+       and the sender task is cancelled. Cancelling `stop()` instead would leave
+       the sender task and the task that closes the accumulator running, because
+       `stop()` waits on them through `asyncio.wait`. With no record left and
+       the sender cancelled, `stop()` returns and leaves no task behind. It gets
+       `timeout` seconds more for this. When it still does not finish, it is
+       cancelled and an error log reports that tasks of the producer may still
+       run. Then the connections are closed directly.
 
-    Closing therefore takes at most twice `timeout` while the broker does not
-    answer, and only as long as the broker needs while it does.
+    Closing therefore takes at most three times `timeout`, plus the time to
+    close the connections, while the broker does not answer. The third
+    `timeout` is spent only when `stop()` does not return after its sender task
+    was cancelled. While the broker answers, closing takes only as long as the
+    broker needs.
 
     Args:
         producer: The started producer to close.
@@ -60,17 +116,24 @@ async def close_producer(
         async with within(timeout):
             await producer.flush()
     except TimeoutError:
-        dropped = _drop_buffered_records(producer)
+        _drop_buffered_records(producer, timeout, owner)
+    stopping = create_task(producer.stop())
+    if await _finished_within(stopping, timeout):
+        stopping.result()
+        return
+    logger.error(
+        f"{owner}: producer did not close within {timeout}s; "
+        "dropping its records and cancelling its sender"
+    )
+    _drop_buffered_records(producer, timeout, owner)
+    _cancel_sender(producer, owner)
+    if not await _finished_within(stopping, timeout):
+        stopping.cancel()
+        await wait({stopping})
         logger.error(
-            f"{owner}: dropped {dropped} records the broker did not acknowledge "
-            f"within {timeout}s of shutdown"
+            f"{owner}: producer did not finish closing within {timeout}s after "
+            "its sender was cancelled; tasks of the producer may still run"
         )
-    try:
-        async with within(timeout):
-            await producer.stop()
-    except TimeoutError:
-        logger.error(
-            f"{owner}: producer did not close within {timeout}s; "
-            "closing its connections"
-        )
-        await producer.client.close()
+    elif not stopping.cancelled() and (failure := stopping.exception()) is not None:
+        logger.error(f"{owner}: producer failed to close", exc_info=failure)
+    await producer.client.close()

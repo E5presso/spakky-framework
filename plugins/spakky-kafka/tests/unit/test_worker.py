@@ -1162,6 +1162,7 @@ def test_async_worker_close_broker_silent_expect_closed_within_timeout(
     harness.producer._message_accumulator = MagicMock(
         _batches={}, _pending_batches=set()
     )
+    harness.producer._sender = MagicMock(sender_task=None)
 
     with caplog.at_level(logging.ERROR):
         harness.close()
@@ -1170,6 +1171,36 @@ def test_async_worker_close_broker_silent_expect_closed_within_timeout(
     assert "Subscriber group test-group: producer did not close within 0.01s" in (
         caplog.text
     )
+    harness.producer.client.close.assert_awaited_once()
+    harness.consumer.close.assert_awaited_once()
+
+
+def test_async_worker_close_aiokafka_internals_missing_expect_group_left(
+    config: KafkaConnectionConfig, caplog: pytest.LogCaptureFixture
+) -> None:
+    """aiokafka의 비공개 속성이 없어도 오류를 로그로 남기고 producer를 닫은 뒤 group을 떠난다."""
+    harness = AsyncWorkerHarness(config, None)
+    harness.config.dead_letter_delivery_timeout = 0.01
+
+    async def broker_never_answers() -> None:
+        await asyncio.Event().wait()
+
+    harness.producer.flush.side_effect = broker_never_answers
+    harness.producer.stop.side_effect = broker_never_answers
+    harness.producer._message_accumulator = MagicMock(spec=[])
+    harness.producer._sender = MagicMock(spec=[])
+
+    with caplog.at_level(logging.ERROR):
+        harness.close()
+
+    assert (
+        "Subscriber group test-group: cannot fail the records the producer still holds"
+        in caplog.text
+    )
+    assert "Subscriber group test-group: cannot cancel the producer's sender task" in (
+        caplog.text
+    )
+    harness.producer.stop.assert_awaited_once()
     harness.producer.client.close.assert_awaited_once()
     harness.consumer.close.assert_awaited_once()
 

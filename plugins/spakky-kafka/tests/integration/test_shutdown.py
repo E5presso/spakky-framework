@@ -5,12 +5,15 @@ package broker is shared with the other integration tests.
 """
 
 import logging
+from asyncio import Task, all_tasks
 from collections.abc import Generator
 from time import monotonic
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
 import pytest
+from aiokafka import AIOKafkaProducer
+from aiokafka.errors import KafkaTimeoutError
 from confluent_kafka import Consumer
 from testcontainers.kafka import (
     KafkaContainer,  # type: ignore[import-untyped]  # testcontainers lacks type stubs
@@ -18,6 +21,7 @@ from testcontainers.kafka import (
 
 from spakky.plugins.kafka.common.config import KafkaConnectionConfig
 from spakky.plugins.kafka.common.constants import SPAKKY_KAFKA_CONFIG_ENV_PREFIX
+from spakky.plugins.kafka.event.shutdown import close_producer
 from spakky.plugins.kafka.event.transport import AsyncKafkaEventTransport
 
 CLOSE_TIMEOUT = 2.0
@@ -56,6 +60,15 @@ def config_fixture(
     return KafkaConnectionConfig()
 
 
+def _tasks_left_by(tasks_before_start: set[Task[object]]) -> list[str]:
+    """Name the tasks still running that were not in `tasks_before_start`."""
+    return [
+        repr(task.get_coro())
+        for task in all_tasks() - tasks_before_start
+        if not task.done()
+    ]
+
+
 def _read_values(config: KafkaConnectionConfig, topic: str) -> list[bytes]:
     """Read every record of a topic from its beginning."""
     consumer = Consumer(
@@ -86,12 +99,14 @@ async def test_async_transport_stop_broker_answers_expect_buffered_record_delive
 ) -> None:
     """브로커가 답하면 종료가 버퍼에 남은 레코드를 브로커에 보낸 뒤 끝난다."""
     topic = f"ShutdownDelivered{uuid4().hex}"
+    tasks_before_start = all_tasks()
     transport = AsyncKafkaEventTransport(config)
     await transport.start_async()
 
     await transport.send(topic, b"buffered", {})
     await transport.stop_async()
 
+    assert _tasks_left_by(tasks_before_start) == []
     assert _read_values(config, topic) == [b"buffered"]
 
 
@@ -101,8 +116,9 @@ async def test_async_transport_stop_broker_paused_expect_stopped_within_timeout(
     config: KafkaConnectionConfig,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """브로커가 답하지 않아도 종료가 제한 시간 안에 끝나고, 버린 레코드 수를 로그로 남긴다."""
+    """브로커가 답하지 않아도 종료가 제한 시간 안에 끝나고, 버린 레코드 수를 로그로 남기며, producer가 만든 태스크를 남기지 않는다."""
     topic = f"ShutdownDropped{uuid4().hex}"
+    tasks_before_start = all_tasks()
     transport = AsyncKafkaEventTransport(config)
     await transport.start_async()
     await transport.send(topic, b"delivered", {})
@@ -119,8 +135,44 @@ async def test_async_transport_stop_broker_paused_expect_stopped_within_timeout(
         with caplog.at_level(logging.ERROR):
             await transport.stop_async()
         elapsed = monotonic() - started
+        tasks_left = _tasks_left_by(tasks_before_start)
     finally:
         broker.get_wrapped_container().unpause()
 
     assert elapsed < SHUTDOWN_BOUND
+    assert tasks_left == []
     assert "Kafka event transport: dropped 1 records" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_close_producer_record_after_flush_broker_paused_expect_no_task_left(
+    broker: KafkaContainer,
+    config: KafkaConnectionConfig,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """flush 뒤에 받은 레코드가 남은 채 브로커가 답하지 않아도, 닫기가 제한 시간 안에 끝나고 producer가 만든 태스크를 남기지 않는다."""
+    topic = f"ShutdownAfterFlush{uuid4().hex}"
+    tasks_before_start = all_tasks()
+    producer = AIOKafkaProducer(**config.async_producer_configuration_dict)
+    await producer.start()
+    await producer.send_and_wait(topic, b"delivered")
+
+    broker.get_wrapped_container().pause()
+    try:
+        delivery = await producer.send(topic, b"unanswered")
+        # The record arrives after the flush, so stop() still has it to deliver.
+        monkeypatch.setattr(producer, "flush", AsyncMock())
+
+        started = monotonic()
+        with caplog.at_level(logging.ERROR):
+            await close_producer(producer, CLOSE_TIMEOUT, owner="producer")
+        elapsed = monotonic() - started
+        tasks_left = _tasks_left_by(tasks_before_start)
+    finally:
+        broker.get_wrapped_container().unpause()
+
+    assert elapsed < SHUTDOWN_BOUND
+    assert tasks_left == []
+    assert "producer: dropped 1 records" in caplog.text
+    assert isinstance(delivery.exception(), KafkaTimeoutError)
