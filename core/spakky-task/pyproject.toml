@@ -1,12 +1,12 @@
 [project]
 name = "spakky-task"
-version = "16.4.2"
+version = "16.4.3"
 description = "Task queue abstraction for Spakky Framework (@TaskHandler, @task)"
 readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "MIT" }
 authors = [{ name = "Spakky", email = "sejong418@icloud.com" }]
-dependencies = ["spakky>=16.4.2"]
+dependencies = ["spakky>=16.4.3"]
 
 [dependency-groups]
 dev = ["spakky-auth>=6.5.0"]

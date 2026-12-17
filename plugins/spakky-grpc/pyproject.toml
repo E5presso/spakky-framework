@@ -1,6 +1,6 @@
 [project]
 name = "spakky-grpc"
-version = "16.4.2"
+version = "16.4.3"
 description = "gRPC plugin for Spakky framework"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -13,9 +13,9 @@ dependencies = [
     "protobuf>=6.33.0",
     "pydantic>=2.4",
     "pydantic-settings>=2.13.1",
-    "spakky>=16.4.2",
-    "spakky-auth>=16.4.2",
-    "spakky-tracing>=16.4.2",
+    "spakky>=16.4.3",
+    "spakky-auth>=16.4.3",
+    "spakky-tracing>=16.4.3",
 ]
 
 [project.scripts]
