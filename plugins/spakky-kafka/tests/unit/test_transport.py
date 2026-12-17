@@ -11,7 +11,9 @@ from asyncio import (
     locks,
     new_event_loop,
     run_coroutine_threadsafe,
+    sleep,
 )
+import gc
 import logging
 from threading import Event, Thread
 from typing import Any
@@ -36,6 +38,7 @@ from spakky.plugins.kafka.event.transport import (
     AsyncKafkaEventTransport,
     KafkaEventTransport,
     _pending_deliveries,
+    _retrieve_outcome,
 )
 
 
@@ -275,6 +278,7 @@ def test_sync_transport_batch_expect_single_flush_for_two_sends(
     mock_admin_cls.return_value = mock_admin
 
     mock_producer = MagicMock()
+    mock_producer.flush.return_value = 0
     mock_producer_cls.return_value = mock_producer
 
     transport = KafkaEventTransport(config)
@@ -283,7 +287,9 @@ def test_sync_transport_batch_expect_single_flush_for_two_sends(
     transport.flush()
 
     assert mock_producer.produce.call_count == 2
-    mock_producer.flush.assert_called_once()
+    mock_producer.flush.assert_called_once_with(config.producer_delivery_timeout)
+    # The second send reuses the topic the first one confirmed.
+    mock_admin.list_topics.assert_called_once()
 
 
 @patch("spakky.plugins.kafka.event.transport.Producer")
@@ -924,7 +930,8 @@ def test_sync_transport_flush_rejected_record_expect_broker_error_raised(
     mock_admin = MagicMock()
     mock_admin.list_topics.return_value.topics.keys.return_value = {"TestEvent"}
     mock_admin_cls.return_value = mock_admin
-    mock_producer_cls.return_value = MagicMock()
+    # flush() reports no record left in the queue: the broker acknowledged all.
+    mock_producer_cls.return_value = MagicMock(**{"flush.return_value": 0})
 
     transport = KafkaEventTransport(config)
     transport.send("TestEvent", b"{}", {})
@@ -947,7 +954,8 @@ def test_sync_transport_flush_transport_failure_expect_kafka_error_propagated(
     mock_admin = MagicMock()
     mock_admin.list_topics.return_value.topics.keys.return_value = {"TestEvent"}
     mock_admin_cls.return_value = mock_admin
-    mock_producer_cls.return_value = MagicMock()
+    # flush() reports no record left in the queue: the broker acknowledged all.
+    mock_producer_cls.return_value = MagicMock(**{"flush.return_value": 0})
     transport_failure = KafkaError(KafkaError._TRANSPORT)
 
     transport = KafkaEventTransport(config)
@@ -980,7 +988,8 @@ def test_sync_transport_flush_mixed_failures_expect_transport_failure_first(
     mock_admin = MagicMock()
     mock_admin.list_topics.return_value.topics.keys.return_value = {"TestEvent"}
     mock_admin_cls.return_value = mock_admin
-    mock_producer_cls.return_value = MagicMock()
+    # flush() reports no record left in the queue: the broker acknowledged all.
+    mock_producer_cls.return_value = MagicMock(**{"flush.return_value": 0})
     delivery_errors = [KafkaError(code) for code in error_codes]
     transport_failure = next(
         error for error in delivery_errors if error.code() == KafkaError._TRANSPORT
@@ -1010,7 +1019,8 @@ def test_sync_transport_flush_after_rejection_expect_next_batch_unaffected(
     mock_admin = MagicMock()
     mock_admin.list_topics.return_value.topics.keys.return_value = {"TestEvent"}
     mock_admin_cls.return_value = mock_admin
-    mock_producer_cls.return_value = MagicMock()
+    # flush() reports no record left in the queue: the broker acknowledged all.
+    mock_producer_cls.return_value = MagicMock(**{"flush.return_value": 0})
 
     transport = KafkaEventTransport(config)
     transport._message_delivery_report(
@@ -1021,3 +1031,244 @@ def test_sync_transport_flush_after_rejection_expect_next_batch_unaffected(
 
     transport.send("TestEvent", b"{}", {})
     transport.flush()
+
+
+@patch("spakky.plugins.kafka.event.transport.Producer")
+@patch("spakky.plugins.kafka.event.transport.AdminClient")
+def test_sync_transport_send_topic_refused_expect_looked_up_again(
+    mock_admin_cls: MagicMock,
+    mock_producer_cls: MagicMock,
+    config: KafkaConnectionConfig,
+) -> None:
+    """broker가 토픽 생성을 거부하면 레코드는 보내고, 다음 send가 토픽을 다시 확인한다."""
+    refused = MagicMock()
+    refused.result.side_effect = KafkaException(
+        KafkaError(KafkaError.TOPIC_AUTHORIZATION_FAILED)
+    )
+    mock_admin = MagicMock()
+    mock_admin.list_topics.return_value.topics.keys.return_value = set()
+    mock_admin.create_topics.return_value = {"TestEvent": refused}
+    mock_admin_cls.return_value = mock_admin
+
+    transport = KafkaEventTransport(config)
+    transport.send("TestEvent", b"{}", {})
+    transport.send("TestEvent", b"{}", {})
+
+    assert mock_admin.list_topics.call_count == 2
+    assert mock_producer_cls.return_value.produce.call_count == 2
+
+
+@patch("spakky.plugins.kafka.event.transport.Producer")
+@patch("spakky.plugins.kafka.event.transport.AdminClient")
+def test_sync_transport_send_topic_unanswered_expect_timed_out_without_produce(
+    mock_admin_cls: MagicMock,
+    mock_producer_cls: MagicMock,
+    config: KafkaConnectionConfig,
+) -> None:
+    """broker가 토픽 조회에 답하지 않으면 send가 레코드를 넣지 않고 실패한다."""
+    mock_admin = MagicMock()
+    mock_admin.list_topics.side_effect = KafkaException(
+        KafkaError(KafkaError._TIMED_OUT)
+    )
+    mock_admin_cls.return_value = mock_admin
+
+    transport = KafkaEventTransport(config)
+
+    with pytest.raises(KafkaException):
+        transport.send("TestEvent", b"{}", {})
+
+    mock_admin.list_topics.assert_called_once_with(
+        timeout=config.topic_creation_timeout
+    )
+    mock_producer_cls.return_value.produce.assert_not_called()
+
+
+@patch("spakky.plugins.kafka.event.transport.Producer")
+@patch("spakky.plugins.kafka.event.transport.AdminClient")
+def test_sync_transport_flush_records_unacknowledged_expect_timed_out(
+    mock_admin_cls: MagicMock,
+    mock_producer_cls: MagicMock,
+    config: KafkaConnectionConfig,
+) -> None:
+    """제한 시간 안에 broker가 모든 레코드에 답하지 않으면 flush가 _TIMED_OUT으로 실패한다."""
+    mock_producer_cls.return_value = MagicMock(**{"flush.return_value": 1})
+    transport = KafkaEventTransport(config)
+    transport._message_delivery_report(
+        KafkaError(KafkaError.MSG_SIZE_TOO_LARGE), MagicMock()
+    )
+
+    with pytest.raises(KafkaException) as raised:
+        transport.flush()
+
+    assert raised.value.args[0].code() == KafkaError._TIMED_OUT
+    mock_producer_cls.return_value.flush.assert_called_once_with(
+        config.producer_delivery_timeout
+    )
+    # The timed-out flush reported the batch, so the next one starts clean.
+    mock_producer_cls.return_value.flush.return_value = 0
+    transport.flush()
+
+
+@pytest.mark.asyncio
+@patch("spakky.plugins.kafka.event.transport.AIOKafkaProducer")
+@patch("spakky.plugins.kafka.event.transport.AdminClient")
+async def test_async_transport_send_topic_lookup_blocked_expect_loop_keeps_running(
+    mock_admin_cls: MagicMock,
+    mock_aio_producer_cls: MagicMock,
+    config: KafkaConnectionConfig,
+) -> None:
+    """토픽 조회가 막혀도 이벤트 루프는 계속 돌고, 확인한 토픽은 다시 조회하지 않는다."""
+    lookup_started = Event()
+    broker_answers = Event()
+
+    def blocking_lookup(timeout: float) -> MagicMock:
+        lookup_started.set()
+        broker_answers.wait(timeout)
+        metadata = MagicMock()
+        metadata.topics.keys.return_value = {"TestEvent"}
+        return metadata
+
+    mock_admin = MagicMock()
+    mock_admin.list_topics.side_effect = blocking_lookup
+    mock_admin_cls.return_value = mock_admin
+    mock_producer = AsyncMock()
+    mock_producer.send.side_effect = lambda **_: _delivered_record()
+    mock_aio_producer_cls.return_value = mock_producer
+
+    transport = AsyncKafkaEventTransport(config)
+    await transport.start_async()
+    sending = create_task(transport.send("TestEvent", b"{}", {}))
+    loop = get_running_loop()
+    # The loop runs the wait for the lookup itself, which a blocked loop cannot.
+    await loop.run_in_executor(None, lookup_started.wait)
+    assert not sending.done()
+    broker_answers.set()
+    await sending
+    await transport.send("TestEvent", b"{}", {})
+
+    mock_admin.list_topics.assert_called_once_with(
+        timeout=config.topic_creation_timeout
+    )
+    assert mock_producer.send.await_count == 2
+
+
+@pytest.mark.asyncio
+@patch("spakky.plugins.kafka.event.transport.AIOKafkaProducer")
+@patch("spakky.plugins.kafka.event.transport.AdminClient")
+async def test_async_transport_send_producer_never_takes_record_expect_timed_out(
+    mock_admin_cls: MagicMock,
+    mock_aio_producer_cls: MagicMock,
+    config: KafkaConnectionConfig,
+) -> None:
+    """producer가 레코드를 받지 못하고 기다리면 send가 제한 시간에 KafkaTimeoutError로 실패한다."""
+    mock_admin = MagicMock()
+    mock_admin.list_topics.return_value.topics.keys.return_value = {"TestEvent"}
+    mock_admin_cls.return_value = mock_admin
+
+    async def metadata_never_arrives(**_: object) -> Future[RecordMetadata]:
+        await locks.Event().wait()
+        raise AssertionError
+
+    mock_producer = AsyncMock()
+    mock_producer.send.side_effect = metadata_never_arrives
+    mock_aio_producer_cls.return_value = mock_producer
+    config.producer_delivery_timeout = 0.01
+
+    transport = AsyncKafkaEventTransport(config)
+    await transport.start_async()
+
+    with pytest.raises(KafkaTimeoutError):
+        await transport.send("TestEvent", b"{}", {})
+
+    assert _claimed_deliveries() == []
+
+
+@pytest.mark.asyncio
+@patch("spakky.plugins.kafka.event.transport.AIOKafkaProducer")
+@patch("spakky.plugins.kafka.event.transport.AdminClient")
+async def test_async_transport_flush_broker_silent_expect_timed_out(
+    mock_admin_cls: MagicMock,
+    mock_aio_producer_cls: MagicMock,
+    config: KafkaConnectionConfig,
+) -> None:
+    """broker가 답하지 않으면 flush가 제한 시간에 KafkaTimeoutError로 실패한다."""
+    mock_admin = MagicMock()
+    mock_admin.list_topics.return_value.topics.keys.return_value = {"TestEvent"}
+    mock_admin_cls.return_value = mock_admin
+    unanswered: Future[RecordMetadata] = get_running_loop().create_future()
+
+    async def broker_never_answers() -> None:
+        await locks.Event().wait()
+
+    mock_producer = AsyncMock()
+    mock_producer.send.return_value = unanswered
+    mock_producer.flush.side_effect = broker_never_answers
+    mock_aio_producer_cls.return_value = mock_producer
+    config.producer_delivery_timeout = 0.01
+
+    transport = AsyncKafkaEventTransport(config)
+    await transport.start_async()
+    await transport.send("TestEvent", b"{}", {})
+
+    with pytest.raises(KafkaTimeoutError):
+        await transport.flush()
+
+    assert _claimed_deliveries() == []
+
+
+@pytest.mark.asyncio
+async def test_retrieve_outcome_abandoned_delivery_fails_later_expect_no_unretrieved_log(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """flush가 포기한 레코드가 나중에 실패해도 asyncio가 회수되지 않은 예외로 로그하지 않는다."""
+    abandoned: Future[RecordMetadata] = get_running_loop().create_future()
+    abandoned.add_done_callback(_retrieve_outcome)
+
+    abandoned.set_exception(KafkaTimeoutError())
+    await sleep(0)
+    del abandoned
+    gc.collect()
+
+    assert "exception was never retrieved" not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_retrieve_outcome_cancelled_delivery_expect_no_error() -> None:
+    """flush가 포기한 레코드가 취소되면 결과를 꺼내지 않고 넘어간다."""
+    abandoned: Future[RecordMetadata] = get_running_loop().create_future()
+    abandoned.add_done_callback(_retrieve_outcome)
+
+    abandoned.cancel()
+    await sleep(0)
+
+    assert abandoned.cancelled()
+
+
+@pytest.mark.asyncio
+@patch("spakky.plugins.kafka.event.transport.AIOKafkaProducer")
+@patch("spakky.plugins.kafka.event.transport.AdminClient")
+async def test_async_transport_send_topic_refused_expect_looked_up_again(
+    mock_admin_cls: MagicMock,
+    mock_aio_producer_cls: MagicMock,
+    config: KafkaConnectionConfig,
+) -> None:
+    """broker가 토픽 생성을 거부하면 비동기 send도 레코드는 보내고, 다음 send가 토픽을 다시 확인한다."""
+    refused = MagicMock()
+    refused.result.side_effect = KafkaException(
+        KafkaError(KafkaError.TOPIC_AUTHORIZATION_FAILED)
+    )
+    mock_admin = MagicMock()
+    mock_admin.list_topics.return_value.topics.keys.return_value = set()
+    mock_admin.create_topics.return_value = {"TestEvent": refused}
+    mock_admin_cls.return_value = mock_admin
+    mock_producer = AsyncMock()
+    mock_producer.send.side_effect = lambda **_: _delivered_record()
+    mock_aio_producer_cls.return_value = mock_producer
+
+    transport = AsyncKafkaEventTransport(config)
+    await transport.start_async()
+    await transport.send("TestEvent", b"{}", {})
+    await transport.send("TestEvent", b"{}", {})
+
+    assert mock_admin.list_topics.call_count == 2
+    assert mock_producer.send.await_count == 2

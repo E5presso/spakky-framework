@@ -71,6 +71,8 @@ export SPAKKY_KAFKA__POLL_TIMEOUT=1.0
 | `dead_letter_delivery_timeout` | `SPAKKY_KAFKA__DEAD_LETTER_DELIVERY_TIMEOUT` | `10.0` | retry·dead-letter 레코드 배달을 기다리는 최대 시간 (초). 구독자를 멈출 때 producer의 전송과 닫기에도 각각 적용 |
 | `redrive_timeout` | `SPAKKY_KAFKA__REDRIVE_TIMEOUT` | `10.0` | redrive가 dead letter 없이 브로커를 기다리는 최대 시간 (초) |
 | `producer_close_timeout` | `SPAKKY_KAFKA__PRODUCER_CLOSE_TIMEOUT` | `10.0` | 애플리케이션을 멈출 때 transport producer가 브로커를 기다리는 최대 시간 (초). 비동기 transport는 전송과 닫기에 각각 적용 — [Producer 수명주기](#producer-lifecycle) 참조 |
+| `topic_creation_timeout` | `SPAKKY_KAFKA__TOPIC_CREATION_TIMEOUT` | `10.0` | 토픽으로 처음 보낼 때 토픽을 조회하고 없으면 만드는 데 브로커를 기다리는 최대 시간 (초). 조회와 생성이 이 시간을 나눠 씀 — [Producer 수명주기](#producer-lifecycle) 참조 |
+| `producer_delivery_timeout` | `SPAKKY_KAFKA__PRODUCER_DELIVERY_TIMEOUT` | `10.0` | 발행 중에 transport producer가 브로커를 기다리는 최대 시간 (초). 배치 끝의 `flush()`와 비동기 `send()`가 레코드를 producer에 넘기는 단계에 각각 적용 |
 | `consumer_overrides` | `SPAKKY_KAFKA__CONSUMER_OVERRIDES` (JSON) | `{}` | 모든 구독자·redrive consumer에 덧붙이는 librdkafka 설정 |
 | `subscriber_consumer_overrides` | `SPAKKY_KAFKA__SUBSCRIBER_CONSUMER_OVERRIDES` (JSON) | `{}` | 구독자 이름별로 그 구독자의 consumer에만 덧붙이는 설정. `consumer_overrides` 위에 덮음 |
 
@@ -563,9 +565,38 @@ if maintenance_pending:
 - `send()`는 레코드를 producer에 넘기기만 하고, 배치 끝의 `flush()`가 전송을 확정합니다. `DirectEventBus`는 발행 1건마다, Outbox Relay는 배치 1개마다 `flush()`를 부릅니다.
 - 레코드 크기 초과(동기 `MSG_SIZE_TOO_LARGE`, 비동기 `MessageSizeTooLargeError`)만 `EventDeliveryRejectedError`로 바꿉니다. `BufferError`, 그 밖의 `KafkaException`, 연결·timeout 오류는 원래 예외 타입으로 올라갑니다. 한 `flush()`에 두 종류가 섞이면 원래 예외 타입이 우선합니다.
 - 비동기 `flush()`는 그 발행자가 넘긴 레코드만 확정합니다. 그래서 한 배치의 `send()`와 `flush()`는 같은 asyncio 태스크에서 불러야 합니다.
+- 토픽으로 처음 보낼 때 transport가 토픽을 조회하고, 없으면 `number_of_partitions`와 `replication_factor`로 만듭니다. 조회와 생성은 합쳐서 `topic_creation_timeout`(기본 10초)까지만 브로커를 기다립니다. 브로커가 그 안에 답하지 않으면 `send()`가 `KafkaException`(코드 `_TIMED_OUT`)으로 실패하고 레코드를 producer에 넣지 않습니다. 브로커가 있다고 확인한 토픽은 다시 조회하지 않습니다. 그래서 transport가 실행되는 동안 토픽을 지우면 transport는 그 토픽을 다시 만들지 않습니다. 다른 client가 같은 때에 만든 토픽은 있는 토픽으로 봅니다. 브로커가 생성을 거부하면(권한 부족 등) 오류 로그를 남기고 레코드는 그대로 보냅니다. 이 토픽은 확인한 것으로 기록하지 않아서 다음 `send()`가 다시 조회합니다.
+- 비동기 transport는 토픽 조회와 생성을 worker 스레드에서 돌립니다. confluent-kafka의 `AdminClient`는 브로커가 답할 때까지 부른 스레드를 막기 때문입니다. 그래서 조회가 브로커를 기다리는 동안에도 이벤트 루프는 다른 태스크와 애플리케이션의 정지를 처리합니다.
+- 배치 끝의 `flush()`는 `producer_delivery_timeout`(기본 10초)까지만 브로커를 기다립니다. 그 안에 브로커가 모든 레코드를 받았다고 답하지 않으면 transport 장애로 실패합니다. 동기 transport는 `KafkaException`(코드 `_TIMED_OUT`)을, 비동기 transport는 `KafkaTimeoutError`를 올립니다. 이 제한이 없으면 비동기 멱등 producer는 브로커가 답할 때까지, 동기 producer는 librdkafka의 `message.timeout.ms`(기본 300초)가 레코드를 만료시킬 때까지 기다립니다. 실패한 배치의 레코드는 producer에 남아 있어서 브로커가 돌아오면 나중에 도착할 수 있습니다. outbox relay는 실패한 배치를 다시 보내므로 이 레코드는 두 번 도착할 수 있습니다(at-least-once).
+- 비동기 `send()`는 레코드를 producer에 넘기는 단계도 `producer_delivery_timeout`까지만 기다립니다. producer는 토픽의 metadata가 없거나 버퍼가 찼을 때만 이 단계에서 기다립니다. 시간을 넘기면 `KafkaTimeoutError`로 실패하고, 그 레코드는 보내지 않습니다.
 - 애플리케이션을 멈출 때 producer가 브로커를 기다리는 시간은 `producer_close_timeout`(기본 10초)으로 제한합니다. 동기 transport는 마지막 `flush()`를 이 시간까지만 기다립니다. 비동기 transport는 남은 레코드를 보내는 단계와 producer를 닫는 단계를 각각 이 시간까지만 기다립니다. 닫는 단계가 시간을 넘기면 producer의 sender 태스크를 취소해 태스크가 남지 않게 하고, 취소한 뒤 producer가 닫히기를 이 시간까지 한 번 더 기다립니다. 그래도 닫히지 않으면 연결을 직접 닫습니다. 그래서 브로커가 답하지 않으면 정지는 최대 세 배의 시간(기본값이면 30초)에 연결을 닫는 시간을 더한 만큼 걸립니다. sender를 취소한 뒤 producer가 바로 닫히면 두 배를 조금 넘는 시간에 끝납니다. 정지 도중 호출한 쪽이 취소되면 남은 레코드를 버리고 sender를 취소한 뒤 producer가 닫히기를 이 시간까지만 기다리고, 연결을 닫은 다음 취소를 다시 올립니다. 그때까지 브로커가 받았다고 답하지 않은 레코드는 버리고 그 수를 오류 로그로 남깁니다. aiokafka의 멱등 producer는 이미 보낸 배치를 브로커가 답할 때까지 재시도하고, `flush()`와 `stop()`에는 시간 제한이 없어서 이 제한이 없으면 브로커 장애 중의 정지가 끝나지 않습니다. 구독자 worker의 producer는 같은 방식으로 `dead_letter_delivery_timeout`까지 기다립니다.
 - aiokafka producer는 생성된 event loop에 묶입니다. 다른 loop에서 발행하면 transport가 producer의 loop로 호출을 넘깁니다.
 - retry·dead-letter 레코드는 구독자별 worker가 자기 producer로 발행합니다.
+
+### 정지의 최악 시간 { #shutdown-bound }
+
+애플리케이션은 서비스를 시작한 순서의 반대로 하나씩 멈춥니다. 그래서 브로커가 답하지 않을 때 정지에 걸리는 시간은 아래 항목의 합입니다. 기호의 뜻은 다음과 같습니다.
+
+- `T_t` = `topic_creation_timeout`, `T_d` = `producer_delivery_timeout`, `T_c` = `producer_close_timeout`, `T_dl` = `dead_letter_delivery_timeout`, `T_p` = `poll_timeout`
+- `N` = 구독자 worker의 수(이름 있는 구독자마다 하나, 이름 없는 구독자 하나)
+- `H` = 정지 신호를 받을 때 worker가 처리하던 메시지의 handler 시간
+- `C` = consumer 하나를 닫는 시간. 프레임워크가 제한하지 않습니다.
+- `L` = 비동기 producer의 연결을 직접 닫는 시간
+
+| 정지 단계 | 동기 구성 | 비동기 구성 |
+|---|---|---|
+| outbox relay가 진행 중인 배치를 끝냄 | `T_t + 2·T_d` | `T_t + 2·T_d` |
+| event transport의 producer를 닫음 | `T_c` | `3·T_c + L` |
+| 구독자 worker의 poll loop가 끝남 | `T_p + H + T_dl` | `T_p + H + T_dl` |
+| 구독자 worker의 producer와 consumer를 닫음 | `N·(T_dl + C)` | `N·(3·T_dl + L + C)` |
+
+- 동기 구성: `정지 ≤ (T_t + 2·T_d) + T_c + (T_p + H + T_dl) + N·(T_dl + C)`
+- 비동기 구성: `정지 ≤ (T_t + 2·T_d) + (3·T_c + L) + (T_p + H + T_dl) + N·(3·T_dl + L + C)`
+
+기본값이면 동기 구성은 `51 + H + N·(10 + C)`초, 비동기 구성은 `71 + H + L + N·(30 + L + C)`초 안에 끝납니다(`T_p` = 1초).
+
+- outbox relay의 배치는 transport 장애를 처음 만나면 멈춥니다. 배치는 토픽 확인(`T_t`), 배치 `flush()`(`T_d`), 실패한 배치를 하나씩 다시 확인하는 첫 `flush()`(`T_d`)까지만 브로커를 기다립니다. outbox relay를 쓰지 않으면 이 항은 0입니다.
+- 비동기 transport와 비동기 worker의 producer 닫기가 세 배인 이유는 위 `producer_close_timeout` 항목에 있습니다. sender를 취소한 뒤 producer가 바로 닫히면 두 배를 조금 넘습니다.
 
 ---
 
