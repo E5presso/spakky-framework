@@ -6,8 +6,10 @@ So both calls get one shared deadline here, and a broker that does not answer
 turns into a `KafkaException` instead of a call that never returns.
 """
 
+from concurrent.futures import Future
 from concurrent.futures import TimeoutError as FutureTimeoutError
 from logging import getLogger
+from threading import Thread
 from time import monotonic
 
 from confluent_kafka import KafkaError, KafkaException
@@ -76,3 +78,44 @@ def ensure_topic(admin: AdminClient, new_topic: NewTopic, timeout: float) -> boo
         logger.error(f"Broker refused to create topic {new_topic.topic}: {reason}")
         return False
     return True
+
+
+def _resolve_lookup(
+    lookup: Future[bool], admin: AdminClient, new_topic: NewTopic, timeout: float
+) -> None:
+    """Run `ensure_topic` and put its outcome on `lookup`."""
+    if not lookup.set_running_or_notify_cancel():
+        return
+    try:
+        lookup.set_result(ensure_topic(admin, new_topic, timeout))
+    except BaseException as error:
+        lookup.set_exception(error)
+
+
+def start_topic_lookup(
+    admin: AdminClient, new_topic: NewTopic, timeout: float
+) -> Future[bool]:
+    """Run `ensure_topic` on a daemon thread and return its pending outcome.
+
+    The admin client blocks its calling thread until the broker answers, and
+    the call cannot be interrupted. A caller that waits on the returned future
+    can therefore stop waiting when the application stops, and leave the thread
+    to end on its own deadline. The thread is a daemon, so it does not keep the
+    process alive after the application stopped.
+
+    Args:
+        admin: Admin client of the transport.
+        new_topic: Topic to look up, with the settings to create it with.
+        timeout: Seconds the lookup and the creation together wait for the broker.
+
+    Returns:
+        A future with the result of `ensure_topic`, or the error it raised.
+    """
+    lookup: Future[bool] = Future()
+    Thread(
+        target=_resolve_lookup,
+        args=(lookup, admin, new_topic, timeout),
+        name=f"kafka-topic-lookup-{new_topic.topic}",
+        daemon=True,
+    ).start()
+    return lookup

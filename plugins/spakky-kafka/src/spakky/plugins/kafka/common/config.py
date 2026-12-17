@@ -218,8 +218,8 @@ class KafkaConnectionConfig(BaseSettings):
     """Seconds the event transport's producer waits for the broker when stopping.
 
     The synchronous transport bounds its final flush by it. The asynchronous
-    transport bounds the flush and then the close of its producer by it, each
-    step separately. Without it a broker outage would block shutdown: an
+    transport bounds the flush and the close of its producer together by it.
+    Without it a broker outage would block shutdown: an
     idempotent `aiokafka` producer retries a sent batch until the broker answers.
     Records still unacknowledged when it runs out are dropped with an error log.
     Subscriber workers bound their own producer by `dead_letter_delivery_timeout`.
@@ -230,7 +230,9 @@ class KafkaConnectionConfig(BaseSettings):
 
     The first send to a topic looks it up and creates it when it is missing.
     The lookup and the creation share this one limit; a topic the broker
-    confirmed is not looked up again. Without it the admin client waits forever
+    confirmed is not looked up again. Once the application starts stopping, no
+    new lookup starts and a running one is given up. Without it the admin client
+    waits forever
     for a broker that does not answer. When it runs out, send() fails with a
     `KafkaException` whose code is `_TIMED_OUT`.
     """
@@ -239,8 +241,9 @@ class KafkaConnectionConfig(BaseSettings):
     """Seconds the event transport waits for the broker while it publishes.
 
     It bounds the flush at the end of a publisher's batch, and how long the
-    asynchronous producer may wait to take one record in send(). When it runs
-    out, the call fails as a transport-wide error and the publisher learns
+    asynchronous producer may wait to take one record in send(). Once the
+    application starts stopping, a flush stops waiting before it runs out. When
+    it runs out, the call fails as a transport-wide error and the publisher learns
     that its records were not confirmed. Without it the asynchronous idempotent
     producer waits until the broker answers, and the synchronous producer until
     `message.timeout.ms` (300 seconds by default) expires its records.

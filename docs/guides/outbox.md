@@ -181,6 +181,7 @@ Relay는 claim한 메시지를 순서대로 `send()`하되, 직접 거부되거�
 - 1건씩 재확인하던 중 transport 장애가 나면, 그 전에 성공한 레코드의 발행 완료와 이미 확정된 레코드 거부의 retry/abandon 갱신은 유지됩니다. 장애가 난 현재 레코드와 아직 방문하지 않은 레코드는 미확정으로 남고, 이 transport 장애 때문에 예산을 쓰지는 않습니다. 브로커가 앞선 레코드를 이미 받았을 가능성은 남아 있어 다음 claim의 재전송은 중복을 만들 수 있습니다. 이것이 at-least-once 전달에서 소비자 멱등성이 필요한 이유입니다.
 - 재확인은 실패 경로에서만 일어납니다. 정상 경로는 claim한 메시지 중 Transport에 넘긴 레코드 집합당 `flush` 1회이므로 처리량이 바뀌지 않습니다.
 - 애플리케이션 종료로 transport가 닫히면(`EventTransportNotRunningError`) 미확정 레코드를 그대로 두고 릴레이를 멈춥니다. 종료는 전달 실패가 아니므로 retry count를 소모하지 않습니다.
+- 정지 신호를 받은 뒤에는 처리 중인 배치에서 아직 넘기지 않은 메시지를 보내지 않고, 배치 `flush` 실패 뒤의 1건씩 재확인도 하지 않습니다. 정지 중에 transport가 `flush`를 그만두면(`EventTransportNotRunningError`) 그 배치도 그대로 둡니다. 남은 메시지는 발행 완료로 표시하지 않고 claim만 풀어 두므로 다음 기동에서 다시 보냅니다(at-least-once). 그래서 브로커가 답하지 않아도 릴레이의 정지가 브로커를 메시지마다 기다리지 않습니다.
 - 위의 어느 경로든 발행 완료나 발행 포기로 끝나지 않은 메시지는 그 읽기가 끝날 때 `release_claim()`으로 claim을 풉니다. claim timeout까지 묶이지 않고 다음 읽기에서 다시 나갑니다. claim 해제가 DB 오류로 실패하면 로그만 남기며, 그 claim은 `claim_timeout_seconds` 뒤에 풀립니다.
 - `fetch_pending()`·`mark_published()` 같은 저장소 호출이 DB 오류로 실패해도 릴레이 루프는 끝나지 않습니다. 오류를 로그에 남기고 다음 읽기에서 다시 시도합니다.
 

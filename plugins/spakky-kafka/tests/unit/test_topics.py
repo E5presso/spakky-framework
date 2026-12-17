@@ -8,7 +8,11 @@ import pytest
 from confluent_kafka import KafkaError, KafkaException
 from confluent_kafka.admin import NewTopic
 
-from spakky.plugins.kafka.event.topics import ensure_topic
+from spakky.plugins.kafka.event.topics import (
+    _resolve_lookup,
+    ensure_topic,
+    start_topic_lookup,
+)
 
 TIMEOUT = 5.0
 """Seconds `ensure_topic` gets in these tests."""
@@ -132,3 +136,32 @@ def test_ensure_topic_lookup_used_whole_time_expect_timed_out_without_creation()
 
     assert raised.value.args[0].code() == KafkaError._TIMED_OUT
     admin.create_topics.assert_not_called()
+
+
+def test_start_topic_lookup_existing_topic_expect_true_on_future() -> None:
+    """다른 스레드에서 돈 토픽 조회의 결과가 돌려받은 future에 담긴다."""
+    lookup = start_topic_lookup(_admin({"Created"}), NewTopic("Created", 1, 1), TIMEOUT)
+
+    assert lookup.result(timeout=TIMEOUT) is True
+
+
+def test_start_topic_lookup_unanswered_expect_error_on_future() -> None:
+    """다른 스레드에서 돈 토픽 조회가 실패하면 그 예외가 돌려받은 future에 담긴다."""
+    admin = MagicMock()
+    admin.list_topics.side_effect = KafkaException(KafkaError(KafkaError._TIMED_OUT))
+
+    lookup = start_topic_lookup(admin, NewTopic("Created", 1, 1), TIMEOUT)
+
+    with pytest.raises(KafkaException):
+        lookup.result(timeout=TIMEOUT)
+
+
+def test_resolve_lookup_cancelled_before_start_expect_no_lookup() -> None:
+    """조회가 시작되기 전에 취소된 future면 브로커에 묻지 않는다."""
+    admin = _admin({"Created"})
+    lookup: ThreadFuture[bool] = ThreadFuture()
+    lookup.cancel()
+
+    _resolve_lookup(lookup, admin, NewTopic("Created", 1, 1), TIMEOUT)
+
+    admin.list_topics.assert_not_called()

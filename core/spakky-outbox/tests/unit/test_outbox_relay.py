@@ -1633,3 +1633,202 @@ async def test_async_relay_database_error_expect_logged_and_loop_continues(
             await relay.stop_async()
 
     assert "Outbox relay batch failed" in caplog.text
+
+
+# ── Shutdown during a batch ──
+
+
+class StopSignallingSyncTransport(IEventTransport):
+    """Transport during whose first send the application starts stopping.
+
+    The flush either succeeds, fails as a stopped transport, or fails as an
+    unreachable broker.
+    """
+
+    def __init__(
+        self, stop_event: threading.Event, flush_failure: Exception | None
+    ) -> None:
+        self.stop_event = stop_event
+        self.flush_failure = flush_failure
+        self.sent_payloads: list[bytes] = []
+        self.flush_count = 0
+
+    def send(
+        self,
+        event_name: str,
+        payload: bytes,
+        headers: dict[str, str],
+        partition_key: str | None = None,
+    ) -> None:
+        self.sent_payloads.append(payload)
+        self.stop_event.set()
+
+    def flush(self) -> None:
+        self.flush_count += 1
+        if self.flush_failure is not None:
+            raise self.flush_failure
+
+
+class StopSignallingAsyncTransport(IAsyncEventTransport):
+    """Async transport during whose first send the application starts stopping."""
+
+    def __init__(
+        self, stop_event: asyncio.Event, flush_failure: Exception | None
+    ) -> None:
+        self.stop_event = stop_event
+        self.flush_failure = flush_failure
+        self.sent_payloads: list[bytes] = []
+        self.flush_count = 0
+
+    async def send(
+        self,
+        event_name: str,
+        payload: bytes,
+        headers: dict[str, str],
+        partition_key: str | None = None,
+    ) -> None:
+        self.sent_payloads.append(payload)
+        self.stop_event.set()
+
+    async def flush(self) -> None:
+        self.flush_count += 1
+        if self.flush_failure is not None:
+            raise self.flush_failure
+
+
+def _stopping_sync_relay(
+    messages: list[OutboxMessage], flush_failure: Exception | None
+) -> tuple[
+    OutboxRelayBackgroundService, InMemorySyncOutboxStorage, StopSignallingSyncTransport
+]:
+    stop_event = threading.Event()
+    storage = InMemorySyncOutboxStorage(pending=messages)
+    transport = StopSignallingSyncTransport(stop_event, flush_failure)
+    relay = OutboxRelayBackgroundService(
+        storage, transport, _make_config(), OutboxRelayWakeup()
+    )
+    relay.set_stop_event(stop_event)
+    return relay, storage, transport
+
+
+def _stopping_async_relay(
+    messages: list[OutboxMessage], flush_failure: Exception | None
+) -> tuple[
+    AsyncOutboxRelayBackgroundService,
+    InMemoryAsyncOutboxStorage,
+    StopSignallingAsyncTransport,
+]:
+    stop_event = asyncio.Event()
+    storage = InMemoryAsyncOutboxStorage(pending=messages)
+    transport = StopSignallingAsyncTransport(stop_event, flush_failure)
+    relay = AsyncOutboxRelayBackgroundService(
+        storage, transport, _make_config(), OutboxRelayWakeup()
+    )
+    relay.set_stop_event(stop_event)
+    return relay, storage, transport
+
+
+def _three_messages() -> list[OutboxMessage]:
+    return [
+        _make_message(RelayTestIntegrationEvent(order_id=f"ORD-{index}"))
+        for index in range(3)
+    ]
+
+
+def test_relay_batch_stop_signalled_during_batch_expect_rest_left_pending() -> None:
+    """묶음을 보내는 중에 정지 신호가 오면 남은 행을 보내지 않고, 넘긴 행만 확정하고, 남은 행은 미전송으로 돌려놓는다."""
+    messages = _three_messages()
+    relay, storage, transport = _stopping_sync_relay(messages, flush_failure=None)
+
+    relay._relay_batch()
+
+    assert transport.sent_payloads == [messages[0].payload]
+    assert storage.published_ids == [messages[0].id]
+    assert storage.released_ids == [messages[1].id, messages[2].id]
+    assert storage.retried_ids == []
+
+
+def test_relay_batch_flush_stopped_by_shutdown_expect_batch_pending_without_replay() -> (
+    None
+):
+    """정지로 transport가 flush를 그만두면 한 건씩 다시 보내지 않고 묶음 전체를 미전송으로 돌려놓는다."""
+    messages = _three_messages()
+    relay, storage, transport = _stopping_sync_relay(
+        messages, flush_failure=EventTransportNotRunningError()
+    )
+
+    relay._relay_batch()
+
+    assert transport.sent_payloads == [messages[0].payload]
+    assert transport.flush_count == 1
+    assert storage.published_ids == []
+    assert storage.retried_ids == []
+    assert storage.released_ids == [message.id for message in messages]
+
+
+def test_relay_batch_flush_failed_while_stopping_expect_no_replay() -> None:
+    """정지 중에 flush가 브로커 장애로 실패하면 한 건씩 다시 보내지 않고 묶음을 미전송으로 돌려놓는다."""
+    messages = _three_messages()
+    relay, storage, transport = _stopping_sync_relay(
+        messages, flush_failure=RuntimeError("broker unreachable")
+    )
+
+    relay._relay_batch()
+
+    assert transport.sent_payloads == [messages[0].payload]
+    assert transport.flush_count == 1
+    assert storage.published_ids == []
+    assert storage.retried_ids == []
+    assert storage.released_ids == [message.id for message in messages]
+
+
+@pytest.mark.asyncio
+async def test_async_relay_batch_stop_signalled_during_batch_expect_rest_left_pending() -> (
+    None
+):
+    """비동기 전달기도 묶음을 보내는 중에 정지 신호가 오면 남은 행을 보내지 않고 미전송으로 돌려놓는다."""
+    messages = _three_messages()
+    relay, storage, transport = _stopping_async_relay(messages, flush_failure=None)
+
+    await relay._relay_batch()
+
+    assert transport.sent_payloads == [messages[0].payload]
+    assert storage.published_ids == [messages[0].id]
+    assert storage.released_ids == [messages[1].id, messages[2].id]
+    assert storage.retried_ids == []
+
+
+@pytest.mark.asyncio
+async def test_async_relay_batch_flush_stopped_by_shutdown_expect_batch_pending_without_replay() -> (
+    None
+):
+    """비동기 전달기도 정지로 transport가 flush를 그만두면 한 건씩 다시 보내지 않고 묶음을 미전송으로 돌려놓는다."""
+    messages = _three_messages()
+    relay, storage, transport = _stopping_async_relay(
+        messages, flush_failure=EventTransportNotRunningError()
+    )
+
+    await relay._relay_batch()
+
+    assert transport.sent_payloads == [messages[0].payload]
+    assert transport.flush_count == 1
+    assert storage.published_ids == []
+    assert storage.retried_ids == []
+    assert storage.released_ids == [message.id for message in messages]
+
+
+@pytest.mark.asyncio
+async def test_async_relay_batch_flush_failed_while_stopping_expect_no_replay() -> None:
+    """비동기 전달기도 정지 중에 flush가 브로커 장애로 실패하면 한 건씩 다시 보내지 않는다."""
+    messages = _three_messages()
+    relay, storage, transport = _stopping_async_relay(
+        messages, flush_failure=RuntimeError("broker unreachable")
+    )
+
+    await relay._relay_batch()
+
+    assert transport.sent_payloads == [messages[0].payload]
+    assert transport.flush_count == 1
+    assert storage.published_ids == []
+    assert storage.retried_ids == []
+    assert storage.released_ids == [message.id for message in messages]

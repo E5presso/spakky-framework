@@ -54,6 +54,9 @@ class OutboxRelayBackgroundService(AbstractBackgroundService):
         self._config = config
         self._wakeup = wakeup
         self._wake_event = Event()
+        # Replaced by the application's shutdown signal when the relay is
+        # registered as a service; until then nothing stops the relay.
+        self._stop_event = Event()
 
     @override
     def initialize(self) -> None:
@@ -132,8 +135,16 @@ class OutboxRelayBackgroundService(AbstractBackgroundService):
         stops the replay untouched, because an outage is no message's fault.
         The replay can re-deliver a record the failed flush had already accepted
         — delivery stays at-least-once, which consumers already assume.
+        Once the application is stopping, the replay ends and the rest of the
+        batch stays pending, so the shutdown does not wait on the broker once
+        per message.
         """
         for message in messages:
+            if self._stop_event.is_set():
+                logger.info(
+                    "Relay stopping; leaving unconfirmed outbox messages pending"
+                )
+                return
             if message.partition_key in halted_partition_keys:
                 continue
             try:
@@ -206,6 +217,15 @@ class OutboxRelayBackgroundService(AbstractBackgroundService):
         # claim and keep skipping past failures as before.
         halted_partition_keys: set[str] = set()
         for message in messages:
+            if self._stop_event.is_set():
+                # The application is stopping. Rows not handed over yet stay
+                # pending for the next start instead of waiting on the broker
+                # while the shutdown waits on this batch.
+                logger.info(
+                    "Relay stopping; leaving %d outbox messages pending",
+                    len(messages) - len(relayed),
+                )
+                break
             if message.partition_key in halted_partition_keys:
                 continue
             try:
@@ -244,6 +264,14 @@ class OutboxRelayBackgroundService(AbstractBackgroundService):
         # that never left the client stays pending.
         try:
             self._transport.flush()
+        except EventTransportNotRunningError:
+            # The transport stopped waiting because the application is
+            # stopping. The batch stays pending; the next start sends it again.
+            logger.info(
+                "Transport stopped while flushing; deferring %d outbox messages",
+                len(relayed),
+            )
+            return
         except Exception:
             logger.exception(
                 "Failed to flush %d relayed outbox messages",
@@ -287,6 +315,9 @@ class AsyncOutboxRelayBackgroundService(AbstractAsyncBackgroundService):
         self._wakeup = wakeup
         self._wake_event = AsyncEvent()
         self._loop = None
+        # Replaced by the application's shutdown signal when the relay is
+        # registered as a service; until then nothing stops the relay.
+        self._stop_event = AsyncEvent()
 
     @override
     async def initialize_async(self) -> None:
@@ -381,8 +412,16 @@ class AsyncOutboxRelayBackgroundService(AbstractAsyncBackgroundService):
         stops the replay untouched, because an outage is no message's fault.
         The replay can re-deliver a record the failed flush had already accepted
         — delivery stays at-least-once, which consumers already assume.
+        Once the application is stopping, the replay ends and the rest of the
+        batch stays pending, so the shutdown does not wait on the broker once
+        per message.
         """
         for message in messages:
+            if self._stop_event.is_set():
+                logger.info(
+                    "Relay stopping; leaving unconfirmed outbox messages pending"
+                )
+                return
             if message.partition_key in halted_partition_keys:
                 continue
             try:
@@ -457,6 +496,15 @@ class AsyncOutboxRelayBackgroundService(AbstractAsyncBackgroundService):
         # claim and keep skipping past failures as before.
         halted_partition_keys: set[str] = set()
         for message in messages:
+            if self._stop_event.is_set():
+                # The application is stopping. Rows not handed over yet stay
+                # pending for the next start instead of waiting on the broker
+                # while the shutdown waits on this batch.
+                logger.info(
+                    "Relay stopping; leaving %d outbox messages pending",
+                    len(messages) - len(relayed),
+                )
+                break
             if message.partition_key in halted_partition_keys:
                 continue
             try:
@@ -497,6 +545,14 @@ class AsyncOutboxRelayBackgroundService(AbstractAsyncBackgroundService):
         # that never left the client stays pending.
         try:
             await self._transport.flush()
+        except EventTransportNotRunningError:
+            # The transport stopped waiting because the application is
+            # stopping. The batch stays pending; the next start sends it again.
+            logger.info(
+                "Transport stopped while flushing; deferring %d outbox messages",
+                len(relayed),
+            )
+            return
         except Exception:
             logger.exception(
                 "Failed to flush %d relayed outbox messages",
