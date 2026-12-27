@@ -1,4 +1,5 @@
 from itertools import chain
+from pathlib import Path
 from types import ModuleType
 
 import pytest
@@ -28,6 +29,43 @@ def test_list_modules_expect_fail() -> None:
     """패키지가 아닌 모듈 스캔 시 CannotScanNonPackageModuleError가 발생함을 검증한다."""
     with pytest.raises(CannotScanNonPackageModuleError):
         assert list_modules(module_a)
+
+
+def test_list_modules_circular_import_expect_import_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """서로 import하는 모듈이 있으면 건너뛰지 않고 ImportError를 올림을 검증한다."""
+    package = tmp_path / "circular_scan_package"
+    package.mkdir()
+    (package / "__init__.py").write_text("")
+    (package / "first.py").write_text(
+        "from circular_scan_package.second import Second\nclass First: ...\n"
+    )
+    (package / "second.py").write_text(
+        "from circular_scan_package.first import First\nclass Second: ...\n"
+    )
+    monkeypatch.syspath_prepend(tmp_path)
+
+    with pytest.raises(ImportError, match="circular_scan_package"):
+        list_modules("circular_scan_package")
+
+
+def test_list_modules_excluded_broken_module_expect_skipped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """import할 수 없는 모듈도 exclude에 있으면 나머지 모듈만 조회함을 검증한다."""
+    package = tmp_path / "excluded_scan_package"
+    package.mkdir()
+    (package / "__init__.py").write_text("")
+    (package / "broken.py").write_text("import module_that_does_not_exist\n")
+    (package / "healthy.py").write_text("")
+    monkeypatch.syspath_prepend(tmp_path)
+
+    modules = list_modules(
+        "excluded_scan_package", exclude={"excluded_scan_package.broken"}
+    )
+
+    assert {module.__name__ for module in modules} == {"excluded_scan_package.healthy"}
 
 
 def test_list_classes_expect_success() -> None:

@@ -154,6 +154,7 @@ def list_modules(
 
     Raises:
         CannotScanNonPackageModuleError: If the module is not a package.
+        ImportError: If a module that is not excluded fails to import.
     """
     package = resolve_module(package)
     if not is_package(package):
@@ -165,11 +166,7 @@ def list_modules(
     for _, name, _ in pkgutil.walk_packages(package.__path__, prefix=prefix):
         if is_subpath_of(name, exclude):
             continue
-        try:
-            module = importlib.import_module(name)
-        except ImportError:  # pragma: no cover - coverage boundary
-            continue
-        modules.add(module)
+        modules.add(importlib.import_module(name))
     return modules
 
 

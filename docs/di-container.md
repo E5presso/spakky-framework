@@ -508,6 +508,10 @@ app.scan(path="myapp.services")  # 특정 패키지 스캔
 app.scan(exclude={"myapp.tests"})  # 제외 패턴
 ```
 
+스캔하는 모듈의 import가 실패하면 `scan()`은 `ImportError`를 그대로 올리고 기동을
+멈춥니다. 순환 import나 빠진 의존성도 같습니다. 일부러 건너뛸 모듈은 `exclude`로
+지정합니다.
+
 반복 startup에서 scan discovery 결과를 재사용하려면 manifest를 명시적으로
 활성화합니다. manifest는 container cache가 아니라 scan artifact이며, 입력이
 바뀌거나 schema가 stale하면 fresh discovery로 돌아갑니다.
