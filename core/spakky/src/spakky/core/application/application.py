@@ -383,6 +383,7 @@ class SpakkyApplication:
 
         Raises:
             CannotDetermineScanPathError: If path is None and cannot determine caller's package.
+            ImportError: If a scanned module that is not excluded fails to import.
         """
         modules: set[ModuleType]
         caller_module: ModuleType | None = None

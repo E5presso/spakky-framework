@@ -1,6 +1,6 @@
 """Test core importing edge cases for complete coverage."""
 
-from spakky.core.common.importing import is_root_package, is_subpath_of, list_modules
+from spakky.core.common.importing import is_root_package, is_subpath_of
 
 
 def test_is_subpath_of_with_wildcard_pattern() -> None:
@@ -37,14 +37,3 @@ def test_is_root_package_with_sys_path() -> None:
     result = is_root_package(tests)
     # Result depends on sys.path configuration
     assert isinstance(result, bool)
-
-
-def test_list_modules_with_import_error() -> None:
-    """list_modules가 ImportError를 우아하게 처리함을 검증한다."""
-    import tests.dummy
-
-    # This should work and skip modules that can't be imported
-    modules = list_modules(tests.dummy)
-
-    # Should have some modules
-    assert len(modules) > 0

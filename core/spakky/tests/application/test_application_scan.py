@@ -8,6 +8,7 @@ import pytest
 
 from spakky.core.application.discovery_manifest import (
     DISCOVERY_MANIFEST_DETAIL_KEY,
+    DISCOVERY_MANIFEST_SCHEMA_VERSION,
     DEFAULT_DISCOVERY_MANIFEST_PATH,
     DiscoveryManifestCandidate,
     DiscoveryManifestDecision,
@@ -18,6 +19,7 @@ from spakky.core.application.application import SpakkyApplication
 from spakky.core.application.application_context import ApplicationContext
 from spakky.core.application.application import STARTUP_PHASE_SCAN
 from spakky.core.application.startup_diagnostics import StartupPhaseRecord
+from spakky.core.common.importing import resolve_module
 
 
 def _scan_record(app: SpakkyApplication) -> StartupPhaseRecord:
@@ -150,6 +152,39 @@ def test_scan_discovery_manifest_stale_schema_expect_fresh_discovery(
         _manifest_decision(_scan_record(app)) == DiscoveryManifestDecision.STALE_SCHEMA
     )
     assert len(app.container.pods) > 0
+
+
+def test_scan_discovery_manifest_omitting_broken_module_expect_import_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """깨진 모듈을 빼고 저장한 옛 schema의 manifest를 재사용하지 않고 ImportError를 올린다."""
+    package = tmp_path / "broken_manifest_package"
+    package.mkdir()
+    (package / "__init__.py").write_text("")
+    (package / "broken.py").write_text("import module_that_does_not_exist\n")
+    monkeypatch.syspath_prepend(tmp_path)
+    fingerprint = DiscoveryManifestFingerprint.from_scan_input(
+        resolve_module("broken_manifest_package"), set()
+    ).to_json()
+    fingerprint["schema_version"] = 1
+    manifest_path = tmp_path / "discovery-manifest.json"
+    manifest_path.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "fingerprint": fingerprint,
+                "module_names": [],
+                "candidates": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+    app = SpakkyApplication(ApplicationContext()).enable_discovery_manifest(
+        manifest_path
+    )
+
+    with pytest.raises(ImportError, match="module_that_does_not_exist"):
+        app.scan("broken_manifest_package")
 
 
 def test_scan_discovery_manifest_stale_exclude_expect_fresh_discovery(
@@ -323,9 +358,14 @@ def test_discovery_manifest_fingerprint_in_memory_module_expect_no_sources() -> 
     [
         [],
         {"schema_version": "1"},
-        {"schema_version": 1, "fingerprint": [], "module_names": [], "candidates": []},
         {
-            "schema_version": 1,
+            "schema_version": DISCOVERY_MANIFEST_SCHEMA_VERSION,
+            "fingerprint": [],
+            "module_names": [],
+            "candidates": [],
+        },
+        {
+            "schema_version": DISCOVERY_MANIFEST_SCHEMA_VERSION,
             "fingerprint": {
                 "schema_version": "1",
                 "python_version": "3.12",
@@ -338,9 +378,9 @@ def test_discovery_manifest_fingerprint_in_memory_module_expect_no_sources() -> 
             "candidates": [],
         },
         {
-            "schema_version": 1,
+            "schema_version": DISCOVERY_MANIFEST_SCHEMA_VERSION,
             "fingerprint": {
-                "schema_version": 1,
+                "schema_version": DISCOVERY_MANIFEST_SCHEMA_VERSION,
                 "python_version": 311,
                 "module_name": "tests.dummy.dummy_package",
                 "is_package": True,
@@ -351,9 +391,9 @@ def test_discovery_manifest_fingerprint_in_memory_module_expect_no_sources() -> 
             "candidates": [],
         },
         {
-            "schema_version": 1,
+            "schema_version": DISCOVERY_MANIFEST_SCHEMA_VERSION,
             "fingerprint": {
-                "schema_version": 1,
+                "schema_version": DISCOVERY_MANIFEST_SCHEMA_VERSION,
                 "python_version": "3.12",
                 "module_name": 311,
                 "is_package": True,
@@ -364,9 +404,9 @@ def test_discovery_manifest_fingerprint_in_memory_module_expect_no_sources() -> 
             "candidates": [],
         },
         {
-            "schema_version": 1,
+            "schema_version": DISCOVERY_MANIFEST_SCHEMA_VERSION,
             "fingerprint": {
-                "schema_version": 1,
+                "schema_version": DISCOVERY_MANIFEST_SCHEMA_VERSION,
                 "python_version": "3.12",
                 "module_name": "tests.dummy.dummy_package",
                 "is_package": "true",
@@ -377,9 +417,9 @@ def test_discovery_manifest_fingerprint_in_memory_module_expect_no_sources() -> 
             "candidates": [],
         },
         {
-            "schema_version": 1,
+            "schema_version": DISCOVERY_MANIFEST_SCHEMA_VERSION,
             "fingerprint": {
-                "schema_version": 1,
+                "schema_version": DISCOVERY_MANIFEST_SCHEMA_VERSION,
                 "python_version": "3.12",
                 "module_name": "tests.dummy.dummy_package",
                 "is_package": True,
@@ -439,9 +479,9 @@ def test_discovery_manifest_malformed_nested_element_expect_store_miss(
     manifest_path.write_text(
         json.dumps(
             {
-                "schema_version": 1,
+                "schema_version": DISCOVERY_MANIFEST_SCHEMA_VERSION,
                 "fingerprint": {
-                    "schema_version": 1,
+                    "schema_version": DISCOVERY_MANIFEST_SCHEMA_VERSION,
                     "python_version": "3.12",
                     "module_name": "tests.dummy.dummy_package",
                     "is_package": True,

@@ -10,7 +10,7 @@ from typing import Self
 from spakky.core.common.importing import Module, is_package, resolve_module
 from spakky.core.common.mutability import Immutable
 
-DISCOVERY_MANIFEST_SCHEMA_VERSION = 1
+DISCOVERY_MANIFEST_SCHEMA_VERSION = 2
 DISCOVERY_MANIFEST_DETAIL_KEY = "discovery_manifest_decision"
 DEFAULT_DISCOVERY_MANIFEST_PATH = Path(".spakky") / "cache" / "discovery-manifest.json"
 
